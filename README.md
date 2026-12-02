@@ -7,6 +7,8 @@
 
 **Desk ist Projektverwaltung für kleine Teams, die Kundenaufträge auf dem eigenen Server organisieren.** Du erfasst Anfragen, planst Aufgaben, Personal und Material und behältst Lagerbestand und Projektkosten im Blick. Der Ablauf reicht vom ersten Kontakt bis zur dokumentierten Rechnungsreferenz.
 
+[Kurzdemo zur Büroinstallation (MP4)](docs/media/desk-kurzdemo.mp4) · [Installation mit Docker Compose ohne Zammad](docs/installation.md#eigenständiger-start-mit-docker-compose) · [English overview](README.en.md)
+
 [![Lizenz AGPL-3.0-only](docs/marke/badge-lizenz.svg)](LICENSE)
 [![Betrieb mit Docker](docs/marke/badge-betrieb.svg)](docs/installation.md)
 
