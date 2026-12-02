@@ -561,7 +561,6 @@ describe('API und Integrationen',()=>{
   test('Unklaren Zammad-Versand im Verlauf wiederfinden, ohne erneut zu senden',async()=>{
     const { send,reviewOutgoing }=await import('../src/server/zammad');
     const data=await fixture(saveCore,'Zammad-Verlauf');
-    await db.unsafe('UPDATE projects SET zammad_ticket_id=$1 WHERE id=$2',[Math.floor(Math.random()*1_000_000)+100,data.project]);
     let article: {id:number;body:string}|undefined;
     let sends=0;
     let remoteMode:'unknown'|'reject'|'accept'='unknown';
@@ -581,6 +580,9 @@ describe('API und Integrationen',()=>{
     const priorToken=process.env.ZAMMAD_TOKEN;
     try {
       process.env.ZAMMAD_URL=`http://127.0.0.1:${service.port}`;process.env.ZAMMAD_TOKEN='demo-token';
+      await db.unsafe(`UPDATE projects SET zammad_ticket_id=$1,zammad_ticket_origin=$3,
+        zammad_ticket_revision=gen_random_uuid() WHERE id=$2`,
+        [Math.floor(Math.random()*1_000_000)+100,data.project,service.url.origin]);
       const id=crypto.randomUUID();
       const message={id,recipient:'muster@example.test',subject:'Musterangebot',body:'Angebot anbei',
         attachment:{name:'angebot.pdf',data:Buffer.from('%PDF-1.7').toString('base64')}};

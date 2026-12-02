@@ -50,6 +50,7 @@ export const projectResponse = z.strictObject({
     url:z.url(), invoiceLink:z.url().nullable(), fetchedAt:z.iso.datetime(),
   }).nullable(),
   cost_center:z.string(), zammad_ticket_id:z.number().int().positive().nullable(),
+  zammad_ticket_origin:z.string().nullable(), zammad_ticket_revision:id.nullable(),
 });
 export const reservationInput = z.strictObject({
   project_id: id, user_id: id.optional(), item_id: id.optional(), location_id: id.optional(),

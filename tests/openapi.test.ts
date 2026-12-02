@@ -158,7 +158,8 @@ test('Projektliste und Projektdetail entsprechen den ausgelieferten JSON-Schemat
     const second=await saveCore('projects',{name:'Büroinstallation',contact_id:contact.id,due:'2032-05-17'}) as {id:string};
     const offerId=crypto.randomUUID();
     const linkedOffer={status:'offen',url:`https://haben.example.test/angebote/${offerId}`,invoiceLink:null,fetchedAt:'2032-04-01T08:00:00.000Z'};
-    await db.unsafe('UPDATE projects SET haben_offer_id=$1,haben_offer=($2::text)::jsonb,zammad_ticket_id=42,stage=$3 WHERE id=$4',
+    await db.unsafe(`UPDATE projects SET haben_offer_id=$1,haben_offer=($2::text)::jsonb,zammad_ticket_id=42,
+      zammad_ticket_revision=gen_random_uuid(),stage=$3 WHERE id=$4`,
       [offerId,JSON.stringify(linkedOffer),'offered',second.id]);
     const plain=await read('/projects/'+first.id);
     const linked=await read('/projects/'+second.id);

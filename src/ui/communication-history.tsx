@@ -43,9 +43,10 @@ export function TicketActivity({loading,problem,articles,hasTicket,search,setSea
   </div>;
 }
 
-export function SendingAttempts({entries,attempt,request,refresh,run,outgoingKey,setConfirmation}:{
+export function SendingAttempts({entries,attempt,request,refresh,run,outgoingKey,setConfirmation,readOnly}:{
   entries:Conversation['outgoing']; attempt:ReturnType<typeof useSendingAttempt>; request:RequestZammad;
   refresh:()=>Promise<Conversation|undefined>; run:Run; outgoingKey:string; setConfirmation:(confirmation:Confirmation)=>void;
+  readOnly:boolean;
 }) {
   const {retryVersion,retryInProgress,applyAttemptResult,draft,setUnresolvedRetry}=attempt;
   const focusedAttempt=useAttemptFocus(entries);
@@ -63,9 +64,10 @@ export function SendingAttempts({entries,attempt,request,refresh,run,outgoingKey
     const reference=(counts.get(attemptContextKey(entry))??0)>1?entry.id:undefined;
     const context=[subjectId,timestamp?timeId:undefined].filter(Boolean).join(' ');
     return {key:entry.id,cells:[<span id={subjectId} tabIndex={-1}>{entry.subject}
-      {reference && <small className="booking-details">Referenz {reference}</small>}</span>,<WorkStatus label={attemptLabels[entry.status]} {...deliveryStatus[entry.status]}/>,
+      {reference && <small className="booking-details">Referenz {reference}</small>}</span>,
+        <WorkStatus label={attemptLabels[entry.status]} {...deliveryStatus[entry.status]} {...(readOnly ? {detail:undefined} : {})}/>,
           timestamp ? <time id={timeId} dateTime={entry.attempted_at}>{timestamp}</time> : '–',
-        entry.status==='sent' ? '–' : <RowActions>
+        entry.status==='sent' || readOnly ? '–' : <RowActions>
           <button type="button" aria-describedby={context} onFocus={()=>{focusedAttempt.current=entry.id;}} onClick={()=>run(async(isCurrent)=>{
             const version=retryVersion.current;
             const result=await request(`outgoing/${entry.id}`,{retry:false});

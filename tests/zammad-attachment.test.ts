@@ -49,7 +49,8 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
   try{
     process.env.ZAMMAD_URL=service.url.origin;
     process.env.ZAMMAD_TOKEN='muster-zammad-token';
-    await db.unsafe('UPDATE projects SET zammad_ticket_id=$1 WHERE id=$2',[ticket,project.id]);
+    await db.unsafe(`UPDATE projects SET zammad_ticket_id=$1,zammad_ticket_origin=$3,
+      zammad_ticket_revision=gen_random_uuid() WHERE id=$2`,[ticket,project.id,service.url.origin]);
     expect((await select(ticket,12,41,false)).status).toBe(401);
     expect((await select(other,12,41)).status).toBe(404);
     expect((await select(ticket,13,41)).status).toBe(404);
@@ -71,7 +72,8 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
     const pending=select(ticket,12,41);
     try{
       await Promise.race([held.promise,pending.then(()=>{throw new Error('Binäranfrage nicht erreicht.');})]);
-      await db.unsafe('UPDATE projects SET zammad_ticket_id=$1 WHERE id=$2',[other,project.id]);
+      await db.unsafe('UPDATE projects SET zammad_ticket_id=$1,zammad_ticket_revision=gen_random_uuid() WHERE id=$2',
+        [other,project.id]);
     }finally{
       release.resolve();
     }

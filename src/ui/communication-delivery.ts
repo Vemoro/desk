@@ -5,7 +5,10 @@ import type { ReplyTarget } from './communication-editor';
 import { ConfirmationRequests, type Run } from './widgets';
 
 export type AttemptStatus = 'pending'|'unknown'|'failed'|'sent';
-export type Conversation = { ticket?:{number:string;title?:string;url:string}; articles:Article[]; outgoing:(Row & {status:AttemptStatus})[] };
+export type Conversation = {
+  ticket?:{number:string;title?:string;url:string;revision?:string};
+  articles:Article[]; outgoing:(Row & {status:AttemptStatus})[]; problem?:string;
+};
 export const attemptLabels:Record<AttemptStatus,string>={
   sent:'An Zammad übergeben',pending:'Ausstehend',failed:'Abgelehnt',unknown:'Ausgang unklar',
 };
@@ -24,11 +27,11 @@ export function useTicketConversation(projectId:string,ticketId:number|null,zamm
   const outgoingKey='zammad-outgoing:'+projectId+':';
   const [loadedConversation,setConversation]=useState<Conversation|null>(null);
   const [problem,setProblem]=useState('');
-  const [loading,setLoading]=useState(Boolean(zammad && ticketId));
+  const [loading,setLoading]=useState(Boolean(ticketId));
   const refreshVersion=useRef(0);
 
   async function refresh() {
-    if (!zammad || !ticketId) return;
+    if (!ticketId) return;
     const version=++refreshVersion.current;
     setLoading(true);
     setProblem('');
@@ -37,10 +40,16 @@ export function useTicketConversation(projectId:string,ticketId:number|null,zamm
       if(version!==refreshVersion.current) return;
       onLoad(current);
       setConversation(current);
+      setProblem(current.problem ?? '');
       return current;
     }
     catch(error) {
-      if(version===refreshVersion.current) setProblem(error instanceof Error ? error.message : 'Verlauf nicht verfügbar.');
+      if(version===refreshVersion.current) {
+        if (error instanceof ApiError && error.code==='zammad_ticket_link_changed') {
+          setConversation(current=>current ? {articles:[],outgoing:current.outgoing} : null);
+        }
+        setProblem(error instanceof Error ? error.message : 'Verlauf nicht verfügbar.');
+      }
     }
     finally {
       if(version===refreshVersion.current) setLoading(false);
@@ -50,7 +59,7 @@ export function useTicketConversation(projectId:string,ticketId:number|null,zamm
   useEffect(()=>{
     setConversation(null);
     setProblem('');
-    setLoading(Boolean(ticketId && zammad));
+    setLoading(Boolean(ticketId));
     const pending=[...confirmationRequests].filter(([key])=>key.startsWith(outgoingKey)).map(([,request])=>request);
     const initial=refresh();
     let visible=true;

@@ -70,15 +70,16 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
     ...loadedConversation,outgoing:[savedDraft,...(loadedConversation?.outgoing ?? [])],
   } : loadedConversation;
   const draftActions=<DraftActions attempt={attempt} listedStatus={currentAttempt?.status} recoverDraft={recoverDraft}/>;
-  const articles=useMemo(()=>(loadedConversation?.articles ?? []).map(article=>({
+  const articles=useMemo(()=>(zammad ? loadedConversation?.articles ?? [] : []).map(article=>({
     ...article,
     subject:article.subject || 'Nachricht',
     body:article.content_type==='text/html' ? plainText(article.body) : article.body,
-  })),[loadedConversation]);
+  })),[loadedConversation,zammad]);
   const updatedReply=reply && articles.find(article=>article.id===reply.id)?.reply;
   const forwarding=reply?.forwardBody!==undefined;
   const replyChanged=Boolean(reply && !forwarding && loadedConversation?.ticket && (!updatedReply || updatedReply.recipient!==reply.recipient));
-  const ticket=loadedConversation?.ticket;
+  const ticket=zammad ? loadedConversation?.ticket : undefined;
+  const canCommunicate=Boolean(ticket);
   const requester=articles.find(article=>article.kind==='incoming-email' && article.from)?.from;
 
   return <div className={ticketId && zammad ? 'communication-layout communication-ticket' : 'communication-layout'}>
@@ -86,15 +87,15 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
       headingIcon={requester ? <span className="communication-avatar communication-requester" aria-hidden="true">{articleInitials(requester)}</span> : undefined}
       action={ticketId && zammad ? <button type="button" onClick={()=>void refresh()}>Verlauf aktualisieren</button> : undefined}>
       <div className="panel-body communication-workspace">
-        {!ticketId ? <LinkTicket request={request} run={run}/> : !zammad ? <p className="subtle">Zammad ist nicht eingerichtet. Der Ticketverlauf kann gerade nicht geladen werden.</p> : <>
+        {!ticketId ? <LinkTicket request={request} run={run}/> : <>
           <TicketActivity loading={loading} problem={problem} articles={articles} hasTicket={Boolean(ticket)}
             search={search} setSearch={setSearch} attachmentDownloads={attachmentDownloads} projectId={project.id} ticketId={ticketId}
             replyId={reply?.id} forwarding={forwarding} locked={locked} replyTo={replyTo} forward={forward} quote={quote}>
             <SendingAttempts entries={conversation?.outgoing ?? []} attempt={attempt} request={request} refresh={refresh}
-              run={run} outgoingKey={outgoingKey} setConfirmation={setConfirmation}/>
+              run={run} outgoingKey={outgoingKey} setConfirmation={setConfirmation} readOnly={!canCommunicate}/>
           </TicketActivity>
-          <TicketEditors composer={composer} locked={locked} updatedReply={updatedReply} replyChanged={replyChanged}
-            forwarding={forwarding} draftNote={draft.current?.note} draftActions={draftActions} sendMessage={sendMessage}/>
+          {canCommunicate && <TicketEditors composer={composer} locked={locked} updatedReply={updatedReply} replyChanged={replyChanged}
+            forwarding={forwarding} draftNote={draft.current?.note} draftActions={draftActions} sendMessage={sendMessage}/>}
         </>}
       </div>
     </Panel>
