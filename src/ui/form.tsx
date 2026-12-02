@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from './client';
 import { Field, fieldError, invalidFormFields } from './field';
 import { ObjectChoice, type ObjectOption } from './object-choice';
@@ -138,6 +138,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
 }) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
+  const errorId=useId();
   const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
   const [choices,setChoices]=useState<Fields>({});
   const submitting=useRef(false);
@@ -210,7 +211,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
     {fields.map(field=><FormField key={field.name} field={field} disabled={fieldsLocked} error={fieldErrors[field.name]}
       recheck={recheck} choiceValue={choices[field.name]??String(field.value??'')} setChoice={value=>saveChoice(field.name,value)}/>)}
     {children}
-    {error && <p role="alert" className="inline-error wide">{error}</p>}
+    {error && <p id={errorId} role="alert" className="inline-error wide">{error}</p>}
     {pending && <div className="wide">
       <p role="status">Der letzte Vorgang kann bereits gespeichert sein. Sende dieselben Angaben erneut, um ihn zu prüfen.{retryNote && <> {retryNote}</>}</p>
       <div className="actions">
@@ -222,6 +223,6 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
         </button>
       </div>
     </div>}
-    <div className="form-action"><button className="primary" disabled={busy || fieldsLocked}>{busy?busyCaption:caption}</button></div>
+    <div className="form-action"><button className="primary" disabled={busy || fieldsLocked} aria-describedby={error?errorId:undefined}>{busy?busyCaption:caption}</button></div>
   </form>;
 }

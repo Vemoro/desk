@@ -33,13 +33,15 @@ async function costs(request:APIRequestContext,reference:string) {
 }
 
 test('Belegkonflikt im Projekt erhält den vorhandenen Beleg und die Eingaben',async({page,baseURL})=>{
-  const {first,importCosts}=await setup(page,baseURL);
+  const {first,second,importCosts,capture}=await setup(page,baseURL);
   const reference='PRUEFBELEG-261';
   const seeded=await importCosts([{project_id:first.id,source:'manual',reference,name:'Musterbeleg A',cost_center:'KST-Prüfung',cents:1230}]);
   expect(seeded.ok()).toBeTruthy();
   const before=await costs(page.request,reference);
   expect(before).toHaveLength(1);
-  const originalTotal=await (await page.request.get('/api/v1/projects/'+first.id+'/controlling')).json();
+  const totals=()=>Promise.all([first,second].map(async({id})=>
+    (await page.request.get('/api/v1/projects/'+id+'/controlling')).json()));
+  const originalTotals=await totals();
   const panel=await open(page,event);
   const ref=panel.getByLabel('Belegreferenz',{exact:true});
   const name=panel.getByLabel('Bezeichnung',{exact:true});
@@ -51,13 +53,17 @@ test('Belegkonflikt im Projekt erhält den vorhandenen Beleg und die Eingaben',a
   await save.press('Enter');
 
   await expect(panel.getByRole('alert')).toHaveText(conflict);
+  await expect(save).toHaveAccessibleDescription(conflict);
   await expect(ref).toHaveValue(reference);
   await expect(name).toHaveValue('Musterbeleg B');
   await expect(amount).toHaveValue('45,60');
   expect(await costs(page.request,reference)).toEqual(before);
-  expect(await (await page.request.get('/api/v1/projects/'+first.id+'/controlling')).json()).toEqual(originalTotal);
+  expect(await totals()).toEqual(originalTotals);
 
-  await ref.focus();
+  await save.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(ref).toBeFocused();
   await page.keyboard.press('End');
   await page.keyboard.type('-B');
   await save.press('Enter');
@@ -66,6 +72,9 @@ test('Belegkonflikt im Projekt erhält den vorhandenen Beleg und die Eingaben',a
   await project(page,installation);
   await page.getByRole('link',{name:'Controlling',exact:true}).click();
   await expect(page.getByRole('table').getByText(reference,{exact:true})).toBeVisible();
+  const correction={reference,name:'Korrigierter Musterbeleg A',cents:1300};
+  expect((await capture(first.id,correction)).status()).toBe(201);
+  expect(await costs(page.request,reference)).toEqual([{...before[0],...correction}]);
 });
 
 test('Projektgebundene Belege erlauben Korrektur und schützen parallele, fremde und unzugeordnete Zuordnungen',async({page,baseURL})=>{
