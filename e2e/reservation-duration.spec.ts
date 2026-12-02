@@ -99,6 +99,8 @@ test('Zeigt gespeicherte Dauer mit Mikrosekunden und über die Zeitumstellung',a
   const response=await page.request.get('/api/v1/reservations?limit=200');
   expect(response.ok()).toBeTruthy();
   const rows=await response.json();
-  expect(rows.find((row:{id:string})=>row.id===short.id)?.duration_minutes).toBe(0);
+  const shortReservation=rows.find((row:{id:string})=>row.id===short.id);
+  expect(shortReservation?.duration_minutes).toBe(0);
+  expect(shortReservation?.starts_at_submillisecond).toBe(500);
   expect(rows.find((row:{id:string})=>row.id===daylight.id)?.duration_minutes).toBe(60);
 });

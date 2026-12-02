@@ -63,7 +63,7 @@ In der Ressourcenplanung und im Projektlager steht die Inventarnummer eines Einz
 
 **Vormerkungen als CSV herunterladen** gibt die aktuell sichtbaren Reservierungen in Tabellenreihenfolge aus. Die Datei enthält Ressource, Beginn, Ende, Menge, Status und Lagerort. Beginn und Ende verwenden die Browser-Zeitzone mit dem zum jeweiligen Zeitpunkt gültigen UTC-Offset. Bei leerer Auswahl ist der Download deaktiviert.
 
-Für den Tagesvergleich liefert `GET /api/v1/reservations` zusätzlich `ends_at_submillisecond`. Das Feld enthält als Ganzzahl von 0 bis 999 die Mikrosekunden innerhalb der in `ends_at` angegebenen Millisekunde. Die Zeitdarstellung von `starts_at` und `ends_at` bleibt gleich.
+`GET /api/v1/reservations` liefert zu `starts_at` und `ends_at` die Felder `starts_at_submillisecond` und `ends_at_submillisecond`. Sie geben die zusätzlichen Mikrosekunden innerhalb der angegebenen Millisekunde als Ganzzahl von 0 bis 999 an. Desk nutzt sie für den genauen CSV-Export und beim Ende zusätzlich für den Tagesfilter.
 
 Unter **Zeitraum** steht die verstrichene Dauer in Stunden und Minuten. Desk rundet auf volle Minuten ab. Mehr als 24 Stunden bleiben als Stunden sichtbar. Die Dauer ist unabhängig von der Browser-Zeitzone und berücksichtigt Zeitumstellungen. `GET /api/v1/reservations` liefert sie als ganze Minuten im Zahlenfeld `duration_minutes`.
 

@@ -19,7 +19,7 @@ async function openPlanning(page:Page) {
     ],
     locations:[{id:'east',name:'Musterlager Ost'},{id:'west',name:'Musterlager West'}],
     reservations:[
-      {...booking,...first,id:'person-booking',user_id:'person',location_id:null},
+      {...booking,...first,starts_at:'2028-10-29T00:15:00.001Z',starts_at_submillisecond:25,id:'person-booking',user_id:'person',location_id:null},
       {...booking,...first,id:'kit-booking',item_id:'kit'},
       {...booking,...second,id:'material-booking',item_id:'material',quantity:3},
       {...booking,starts_at:'2028-10-29T02:00:00Z',ends_at:'2028-10-29T02:30:00Z',id:'tentative-booking',item_id:'kit',status:'tentative'},
@@ -59,7 +59,7 @@ test('Vormerkungs-CSV hält Projektauswahl, Filter, Zeiten und Reihenfolge ein',
   const personnel=await personnelEvent;
   expect(await readFile((await personnel.path())!,'utf8')).toBe('\uFEFF'+[
     heading,
-    '"Noah Beispiel";"2028-10-29T02:15:00+02:00";"2028-10-29T02:45:00.123456+02:00";1;"Fest reserviert";""',
+    '"Noah Beispiel";"2028-10-29T02:15:00.001025+02:00";"2028-10-29T02:45:00.123456+02:00";1;"Fest reserviert";""',
   ].join('\r\n'));
 
   await resource.selectOption('item');

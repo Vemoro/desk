@@ -21,7 +21,7 @@ export function ReservationExport({rows,data}:{rows:Row[];data:Pick<Data,'users'
   function download() {
     const lines=rows.map(row=>[
       csvText(row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)),
-      csvText(localTimestamp(row.starts_at)),csvText(localTimestamp(row.ends_at,row.ends_at_submillisecond)),row.quantity,
+      csvText(localTimestamp(row.starts_at,row.starts_at_submillisecond)),csvText(localTimestamp(row.ends_at,row.ends_at_submillisecond)),row.quantity,
       csvText(reservationStages[row.status]??'–'),csvText(row.location_id?name(data.locations,row.location_id):''),
     ].join(';'));
     downloadBlob('vormerkungen.csv',csvFile(['Ressource;Beginn;Ende;Menge;Status;Lagerort',...lines]));
