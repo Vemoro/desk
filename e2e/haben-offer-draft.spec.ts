@@ -5,7 +5,7 @@ const customerId='a7145872-5136-4e42-93fd-14ef9c7e8080';
 const origin='https://haben.example.test';
 const offerUrl=origin+'/angebote/b98acd8e-1db2-4c0f-bfa7-786da9a9cef4';
 const confirmedPositions=[{description:'Projektservice',quantity:8000,unit:'Std.',unitPrice:6500,taxRate:1900}];
-const ready={state:'ready',customerId,taxTreatment:'regulaer',origin,url:null,confirmedPositions:confirmedPositions.slice(0,0)};
+const ready={state:'ready',customerId,taxTreatment:'regulaer',origin,url:null,retryBlocker:null,confirmedPositions:confirmedPositions.slice(0,0)};
 
 test.afterEach(async({page})=>{
   await page.unrouteAll({behavior:'wait'});
@@ -66,3 +66,27 @@ test('Bestätigt Einheiten und Steuersätze und findet einen unklaren Vorgang wi
   await expect(dialog.getByRole('link',{name:'Angebot in Haben öffnen'})).toHaveAttribute('href',offerUrl);
   expect(attempts).toBe(1);
 });
+
+for (const scenario of [
+  {state:'pending', retryBlocker:'notConfigured', haben:false, hint:'Haben ist derzeit nicht eingerichtet.'},
+  {state:'review', retryBlocker:'notConfigured', haben:false, hint:'Haben ist derzeit nicht eingerichtet.'},
+  {state:'linked', retryBlocker:'differentOrigin', haben:true, hint:'Die konfigurierte Haben-Adresse wurde geändert.'},
+]) {
+  test(`Zeigt die gespeicherte Haben-Übergabe bei ${scenario.state} und ${scenario.retryBlocker}`,async({page})=>{
+    await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:scenario.haben,zammad:false}}));
+    const writes:string[]=[];
+    await page.route('**/api/v1/projects/*/haben-offer-draft**',route=>{
+      if (route.request().method()!=='GET') writes.push(route.request().method());
+      return route.fulfill({json:{...ready,state:scenario.state,retryBlocker:scenario.retryBlocker,confirmedPositions}});
+    });
+    await signIn(page);
+    const dialog=await openPreview(page);
+    const transfer=dialog.getByRole('region',{name:'Haben-Angebotsentwurf'});
+    await expect(transfer.getByText(scenario.hint,{exact:false})).toBeVisible();
+    await expect(transfer.getByText('8 Std.',{exact:true})).toBeVisible();
+    await expect(transfer.getByRole('link')).toHaveCount(0);
+    await expect(transfer.getByRole('button')).toHaveCount(0);
+    await expect(dialog.getByRole('button',{name:'CSV herunterladen'})).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+}

@@ -172,7 +172,7 @@ export function Project({project,data,dataVersion,run,flags,accountId,back,tab}:
     {tab==='overview' && <Overview project={project} data={data} run={run} haben={flags.haben}/>}
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} dataVersion={dataVersion}
       users={data.users} run={run}/>}
-    {tab==='planning' && <Planning project={project} data={data} run={run} accountId={accountId} haben={flags.haben}/>}
+    {tab==='planning' && <Planning project={project} data={data} run={run} accountId={accountId}/>}
     {tab==='finance' && <Controlling project={project} data={data} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run}/>}
     {tab==='history' && <ProjectHistory projectId={project.id}/>}
@@ -223,7 +223,7 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
 
 type ProjectPlanningProps={project:Row;data:Data;run:Run;accountId:string};
 
-function Planning(props:ProjectPlanningProps & {haben:boolean}) {
+function Planning(props:ProjectPlanningProps) {
   return <><ProjectReservations {...props}/><ProjectCalculation {...props}/></>;
 }
 
@@ -358,14 +358,14 @@ function CalculationTotals({lines}:{lines:Row[]}) {
   </div>;
 }
 
-function ProjectCalculation({project,data,run,haben}:Omit<ProjectPlanningProps,'accountId'> & {haben:boolean}) {
+function ProjectCalculation({project,data,run}:Omit<ProjectPlanningProps,'accountId'>) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const calculationPanel=useRef<HTMLElement>(null);
   const lines=data.lines.filter((row)=>row.project_id===project.id);
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const customer=contact && {name:contact.name,haben_id:contact.haben_id};
   return <>
-    <Panel title="Kalkulation" focusRef={calculationPanel} action={<OfferExport project={project} customer={customer} haben={haben} run={run}/>}>
+    <Panel title="Kalkulation" focusRef={calculationPanel} action={<OfferExport project={project} customer={customer} run={run}/>}>
       <div className="panel-body">
         <CalculationTotals lines={lines}/>
         <Expand title="Position anlegen"><Form caption="Position speichern" fields={[

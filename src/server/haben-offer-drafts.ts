@@ -24,6 +24,7 @@ export const habenOfferTransferView=z.strictObject({
   taxTreatment:habenOfferTaxTreatment.nullable(),
   origin:z.string().nullable(),
   url:z.string().nullable(),
+  retryBlocker:z.enum(['notConfigured','differentOrigin']).nullable(),
   confirmedPositions:z.array(z.object({
     description:z.string(),quantity:z.number().int(),unit:z.string(),unitPrice:z.number().int(),taxRate:z.number().int(),
   })),
@@ -72,11 +73,15 @@ export async function habenOfferTransferStatus(projectId:string):Promise<View> {
   if (transfer?.state==='pending') state='pending';
   if (includesSavedOffer) state=project.haben_offer_id===transfer.offer_id ? 'linked' : 'review';
   const usesSnapshot=transfer && ['pending','known'].includes(transfer.state);
+  let retryBlocker:View['retryBlocker']=null;
+  if (usesSnapshot && !haben) retryBlocker='notConfigured';
+  if (usesSnapshot && haben && transfer.origin!==haben.origin) retryBlocker='differentOrigin';
   return {
     state,customerId:usesSnapshot ? transfer.snapshot.customerId : project.customer_id,
     origin:usesSnapshot ? transfer.origin : configuration?.haben.origin ?? null,
     taxTreatment:usesSnapshot ? transfer.snapshot.taxTreatment : configuration?.treatment ?? null,
     url:includesSavedOffer && transfer.origin===haben?.origin ? transfer.origin+'/angebote/'+transfer.offer_id : null,
+    retryBlocker,
     confirmedPositions:usesSnapshot ? transfer.snapshot.lines : [],
   };
 }

@@ -132,9 +132,16 @@ test('Behält die bekannte Haben-ID trotz parallel gesetzter manueller Referenz 
       .toEqual({offer_ref:'Extern 42',haben_offer_id:null});
     expect(await retryHabenOffer(projectId)).toMatchObject({state:'missing'});
     expect(posts).toBe(1);
+    delete process.env.HABEN_TOKEN;
+    expect(await habenOfferTransferStatus(projectId)).toMatchObject({
+      state:'review',url:null,retryBlocker:'notConfigured',confirmedPositions:[{description:'Montage'}],
+    });
+    process.env.HABEN_TOKEN='erneuert';
     process.env.HABEN_URL=origin.replace('127.0.0.1','localhost');
-    expect(await habenOfferTransferStatus(projectId)).toMatchObject({state:'review',url:null});
+    expect(await habenOfferTransferStatus(projectId)).toMatchObject({state:'review',url:null,retryBlocker:'differentOrigin'});
     await expect(retryHabenOffer(projectId)).rejects.toThrow('Haben-Adresse');
+    process.env.HABEN_URL=origin;
+    expect(await habenOfferTransferStatus(projectId)).toMatchObject({state:'review',url:origin+'/angebote/'+id,retryBlocker:null});
     expect(posts).toBe(1);
   });
 });
