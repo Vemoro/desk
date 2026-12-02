@@ -5,7 +5,10 @@ const customerId='a7145872-5136-4e42-93fd-14ef9c7e8080';
 const origin='https://haben.example.test';
 const offerUrl=origin+'/angebote/b98acd8e-1db2-4c0f-bfa7-786da9a9cef4';
 const confirmedPositions=[{description:'Projektservice',quantity:8000,unit:'Std.',unitPrice:6500,taxRate:1900}];
-const ready={state:'ready',customerId,taxTreatment:'regulaer',origin,url:null,retryBlocker:null,confirmedPositions:confirmedPositions.slice(0,0)};
+const ready={
+  state:'ready',customerId,taxTreatment:'regulaer',origin,url:null,
+  retryBlocker:null,customerOriginProblem:null,confirmedPositions:confirmedPositions.slice(0,0),
+};
 
 test.afterEach(async({page})=>{
   await page.unrouteAll({behavior:'wait'});
@@ -90,3 +93,17 @@ for (const scenario of [
     expect(writes).toEqual([]);
   });
 }
+
+test('Erklärt die fremde Kontaktzuordnung in der Vorschau und erhält die CSV',async({page})=>{
+  const reason='Diese Kontaktzuordnung gehört zu einer anderen Haben-Adresse.';
+  await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
+  await page.route('**/api/v1/projects/*/haben-offer-draft',route=>{
+    expect(route.request().method()).toBe('GET');
+    return route.fulfill({json:{...ready,customerOriginProblem:reason}});
+  });
+  await signIn(page);
+  const dialog=await openPreview(page);
+  await expect(dialog.getByText(reason,{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Entwurf in Haben anlegen'})).toHaveCount(0);
+  await expect(dialog.getByRole('button',{name:'CSV herunterladen'})).toBeVisible();
+});
