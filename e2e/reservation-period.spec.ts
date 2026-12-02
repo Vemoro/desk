@@ -26,6 +26,9 @@ test('Feste Personalbuchung lÃ¤sst sich ohne Freigabe und ohne konkurrierendes Ã
   const before=await current.json();
   expect(before).toMatchObject({id,...original});
   const update=(period:typeof original,revision:string)=>api.patch(path,{headers,data:{...period,revision}});
+  const outside={starts_at:'9999-12-31T23:00:00-03:00',ends_at:'9999-12-31T23:30:00-03:00'};
+  expect((await update(outside,before.revision)).status()).toBe(400);
+  expect(await (await api.get(path)).json()).toEqual(before);
   const shifted=await update(moved,before.revision);
   expect(shifted.status(),await shifted.text()).toBe(200);
   const after=await shifted.json();

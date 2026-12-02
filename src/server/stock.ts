@@ -125,9 +125,15 @@ const periodColumns = `id,period_revision AS revision,
   to_char(starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS starts_at,
   to_char(ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ends_at`;
 
+const periodBounds = `starts_at >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+  AND ends_at < TIMESTAMPTZ '10000-01-01 00:00:00+00'`;
+const periodRangeMessage = 'Der Zeitraum muss in UTC zwischen den Jahren 0001 und 9999 liegen.';
+
 export async function readReservationPeriod(id: string, query: Query = db) {
-  return required(await first<Period & {id:string}>(query,
-    `SELECT ${periodColumns} FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
+  const {supported,...period} = required(await first<Period & {id:string;supported:boolean}>(query,
+    `SELECT ${periodColumns},(${periodBounds}) AS supported FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
+  if (!supported) throw new DeskError(409,periodRangeMessage);
+  return period;
 }
 
 async function checkReschedule(query: Query, current: Reservation, input: Period) {
@@ -136,13 +142,16 @@ async function checkReschedule(query: Query, current: Reservation, input: Period
     throw new DeskError(409,'Diese Reservierung kann nicht mehr verschoben werden.');
   }
   if (current.user_id) await requireAvailableAssignee(query,current.user_id);
-  const check = required(await first<{future:boolean;ordered:boolean;unchanged:boolean;moved:boolean}>(query,`
+  const check = required(await first<{future:boolean;ordered:boolean;bounded:boolean;unchanged:boolean;moved:boolean}>(query,`
     SELECT starts_at>statement_timestamp() AND $2::timestamptz>statement_timestamp() AS future,
       $3::timestamptz>$2::timestamptz AS ordered,
+      ($2::timestamptz >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
+        AND $3::timestamptz < TIMESTAMPTZ '10000-01-01 00:00:00+00') AS bounded,
       starts_at=$2::timestamptz AND ends_at=$3::timestamptz AS unchanged,
       EXISTS(SELECT 1 FROM movements WHERE reservation_id=$1) AS moved
     FROM reservations WHERE id=$1`, [current.id,input.starts_at,input.ends_at]));
   if (!check.ordered) throw new DeskError(400,'Das Ende muss nach dem Beginn liegen.');
+  if (!check.bounded) throw new DeskError(400,periodRangeMessage);
   if (!check.future) throw new DeskError(409,'Der bisherige und der neue Beginn müssen in der Zukunft liegen.');
   if (check.moved) throw new DeskError(409,'Für diese Reservierung gibt es bereits eine Lagerbewegung.');
   return check.unchanged;
@@ -152,7 +161,7 @@ export async function rescheduleReservation(id: string, input: Period, actorId: 
   return db.begin(async transaction => {
     await lockPlanning(transaction);
     const before = await readReservationPeriod(id,transaction);
-    if (before.revision !== input.revision) {
+    if (before.revision !== input.revision.toLowerCase()) {
       throw new DeskError(409,'Der Zeitraum wurde inzwischen geändert. Öffne die Reservierung erneut.');
     }
     const current = await reservation(transaction,id);
