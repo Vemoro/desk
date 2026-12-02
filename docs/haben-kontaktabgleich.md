@@ -35,7 +35,7 @@ Nach der Migration bleiben vorhandene Haben-IDs, gespeicherte Feldstände und au
 
 Bis zur Bestätigung sind der Einzelabgleich, die Wiederaufnahme einer Anlage und die Nutzung der Kunden-ID für einen Haben-Entwurf gesperrt. Lokale Kontakte und die CSV-Vorschau bleiben verwendbar.
 
-Mit administrativem Shell-Zugriff und der Desk-Datenbankkonfiguration lege zuerst eine Vorschau für die ausgewählten Desk-Kontakt-IDs an. Der Befehl erwartet die derzeit konfigurierte Haben-Basisadresse. Mehrere IDs derselben belegten Adresse können gemeinsam übergeben werden.
+Wende zuerst die Desk-Migrationen bis einschließlich `014_haben_contact_origin.sql` an. Führe die folgenden Befehle mit administrativem Shell-Zugriff aus. Setze `DATABASE_URL` für die Desk-Datenbank und `HABEN_URL` passend zur laufenden Desk-Instanz im Prozess, der den Befehl ausführt. Dann erstelle eine Vorschau für die ausgewählten Desk-Kontakt-IDs. Mehrere IDs derselben belegten Adresse können gemeinsam übergeben werden.
 
 ```sh
 bun run haben:kontakt-herkunft preview https://haben.example.test 289af062-ba48-4003-bc70-9df14ed899ba > haben-auswahl.json
@@ -47,9 +47,20 @@ Prüfe die Adresse, die lokalen IDs, die vorhandenen Haben-IDs und den jeweils g
 bun run haben:kontakt-herkunft apply https://haben.example.test haben-auswahl.json
 ```
 
-Die Bestätigung arbeitet ausschließlich in der Desk-Datenbank. Sie ändert weder Kontaktdaten noch Projektbezüge. Wurde ein ausgewählter Eintrag zwischenzeitlich geändert, erstelle eine neue Vorschau. Die erfolgreiche Wiederholung derselben Bestätigung meldet null weitere Änderungen.
+Die Bestätigung arbeitet ausschließlich in der Desk-Datenbank. Sie ändert weder Kontaktdaten noch Projektbezüge. Wurde ein ausgewählter Eintrag zwischenzeitlich geändert, erstelle eine neue Vorschau für die weiterhin ungebundenen Einträge. Die erfolgreiche Wiederholung derselben Bestätigung meldet null weitere Änderungen.
 
-Im Laufzeitimage heißt der Befehl `bun scripts/haben-contact-origin.ts`. Übergib die lokal geprüfte Vorschaudatei einem administrativen Lauf, beispielsweise über einen schreibgeschützten Bind-Mount. Die Vorschau enthält interne IDs und bleibt bei der Administration.
+In der eigenständigen Compose-Installation erhält der Befehl die Datenbank- und Haben-Konfiguration aus dem Desk-Dienst. Erstelle die Vorschau und bestätige anschließend die lokal geprüfte Datei über einen schreibgeschützten Bind-Mount.
+
+```sh
+docker compose --env-file .env.selfhost -f compose.selfhost.yaml exec -T desk \
+  bun scripts/haben-contact-origin.ts preview https://haben.example.test 289af062-ba48-4003-bc70-9df14ed899ba \
+  > haben-auswahl.json
+docker compose --env-file .env.selfhost -f compose.selfhost.yaml run --rm --no-deps -T \
+  --volume "${PWD}/haben-auswahl.json:/tmp/haben-auswahl.json:ro" desk \
+  bun scripts/haben-contact-origin.ts apply https://haben.example.test /tmp/haben-auswahl.json
+```
+
+Die Vorschau enthält interne IDs und bleibt bei der Administration.
 
 ## Erstabgleich und Änderungen
 
@@ -58,6 +69,8 @@ Im Laufzeitimage heißt der Befehl `bun scripts/haben-contact-origin.ts`. Überg
 - **Neuen Haben-Kontakt anlegen.** Suche zuerst in Haben nach einem vorhandenen Kontakt. Existiert keiner, starte **Abgleichen** mit leerem ID-Feld. Desk übernimmt die von Haben bestätigte UUID. Wenn es bereits einen Kontakt gibt, verwende dessen ID.
 - **Verknüpften Kontakt abgleichen.** Desk vergleicht die drei Felder auf beiden Seiten mit dem zuletzt bestätigten gemeinsamen Stand. Hat nur eine Seite Änderungen, übernimmt Desk deren Stand. Haben beide Seiten unterschiedliche Änderungen, wählt das Team **Desk übernehmen** oder **Haben übernehmen**. Die Auswahl gilt für die drei gemeinsamen Felder zusammen. Gleiche Werte benötigen keine Änderung in Haben.
 - **Archivierte oder fehlende Haben-Kontakte.** Desk behält den lokalen Kontakt und seine Zuordnungen. Ein archivierter Kontakt wird beim Einzelabgleich abgewiesen. Wenn Haben einen verknüpften Kontakt nicht mehr findet, zeigt Desk den Fehler zur bestehenden Zuordnung.
+
+API-Aufrufer verwenden bei einer Konfliktentscheidung mit `prefer` die in der Konfliktantwort gelieferte Adresse `origin` unverändert als `expected_origin`. Ohne dieses Feld lehnt Desk die Eingabe ab. Stimmt die Adresse inzwischen nicht mehr, antwortet Desk mit HTTP 409. Lade dann den Kontaktvergleich erneut.
 
 ## Nach Fehlern wiederholen
 

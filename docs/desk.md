@@ -151,7 +151,7 @@ Wenn die Antwort ausbleibt, zeigt die Vorschau weiterhin die bestätigten Positi
 
 Fehlen die Haben-Adresse oder der Token oder ist inzwischen eine andere Haben-Adresse eingetragen, bleiben der gespeicherte Übergabestand und die bestätigten Positionen in der Vorschau sichtbar. Wenn die ursprüngliche Verbindung wieder eingerichtet ist, öffne die Vorschau erneut, um die Übergabe abzugleichen.
 
-Für den ersten und jeden weiteren Schreibversuch muss die Haben-Adresse der Kundenverknüpfung zur Übergabe passen. Die Statusabfrage für eine bereits bekannte Angebots-ID prüft die Adresse der ursprünglichen Übergabe auch im Projektüberblick.
+Für den ersten und jeden weiteren Schreibversuch muss die Haben-Adresse der Kundenverknüpfung zur Übergabe passen. Beim Statusabgleich einer Angebots-ID aus einer gespeicherten Übergabe prüft Desk auch im Projektüberblick deren ursprüngliche Haben-Adresse.
 
 ## Zammad
 

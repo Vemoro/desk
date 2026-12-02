@@ -54,6 +54,21 @@ test('Der ausgelieferte API-Vertrag entspricht dem Schema seiner OpenAPI-Version
   expect(await specificationErrors(await servedSpecification())).toEqual([]);
 });
 
+test('OpenAPI verlangt die angezeigte Haben-Adresse bei einer Konfliktentscheidung',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const action='/paths/~1contacts~1{id}~1haben/post';
+  const schemas=new Ajv2020({formats:{uri:true,uuid:true}});
+  const input=schemas.compile(byPath.get(action+'/requestBody/content/application~1json/schema') as object);
+  const response=schemas.compile(byPath.get(action+'/responses/201/content/application~1json/schema') as object);
+  const origin='https://haben.example.test';
+  const fields={name:'Musterkontakt',email:'kontakt@example.test',phone:''};
+  expect(input({})).toBe(true);
+  expect(input({prefer:'desk'})).toBe(false);
+  expect(input({prefer:'desk',expected_origin:origin})).toBe(true);
+  expect(response({action:'conflict',haben_id:crypto.randomUUID(),origin,desk:fields,haben:fields})).toBe(true);
+  expect(response({action:'conflict',haben_id:crypto.randomUUID(),desk:fields,haben:fields})).toBe(false);
+});
+
 test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const paginated=new Set(['contacts','projects','projects~1{id}~1history','projects~1{id}~1timeline','tasks','lines','locations','items','reservations','planning~1reservations','movements','costs']);

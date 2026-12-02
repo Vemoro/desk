@@ -4,7 +4,7 @@ import { DeskError, required } from './errors';
 import { getProject, lockPlanning, type Project } from './core';
 import { recordStage } from './project-history';
 import { integration, RemoteError } from './remote';
-import { habenOfferStatus, schemas, type habenContactInput } from './contracts';
+import { habenOfferStatus, schemas, type habenContactInput, type habenContactResponse } from './contracts';
 import { requireHabenContactOrigin } from './haben-contact-origin';
 import { lockOfferTransferUpdate, requireKnownOfferOrigin } from './haben-offer-transfers';
 
@@ -21,10 +21,7 @@ type Fields = { name: string; email: string; phone: string };
 type Local = Fields & {
   id:string; haben_id:string|null; haben_origin:string|null; haben_baseline:Fields|null; haben_export_pending:boolean;
 };
-type ContactSyncResult =
-  | { action:'exported' | 'linked' | 'pulled' | 'pushed' }
-  | { action:'error'; message:string }
-  | { action:'conflict'; haben_id:string; origin:string; desk:Fields; haben:Fields };
+type ContactSyncResult=z.infer<typeof habenContactResponse>;
 const sharedFields = schemas.contacts.pick({name:true,email:true,phone:true});
 const incompatibleContact = 'Name, E-Mail oder Telefon entsprechen nicht den Desk-Kontaktfeldern. Prüfe auch, ob mehrere E-Mail-Adressen eingetragen sind.';
 const exportClaimed = Symbol('exportClaimed');
