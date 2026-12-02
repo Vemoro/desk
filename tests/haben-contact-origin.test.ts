@@ -52,3 +52,23 @@ test('Übernimmt nur die explizit bestätigten Altzuordnungen und kann dieselbe 
     await db.unsafe('DELETE FROM contacts WHERE id=ANY($1::uuid[])',[ids]);
   }
 });
+
+test('Eine zwischenzeitliche Teilübernahme bestätigt den Rest einer alten Vorschau nicht',async()=>{
+  const ids=[crypto.randomUUID(),crypto.randomUUID()];
+  const previous=process.env.HABEN_URL;
+  try {
+    process.env.HABEN_URL=origin;
+    await db.unsafe(`
+      INSERT INTO contacts(id,name,haben_export_pending) VALUES
+      ($1,'Musterexport A',true),($2,'Musterexport B',true)
+    `,ids);
+    const complete=await previewHabenContactOrigins(origin,ids);
+    const partial=await previewHabenContactOrigins(origin,ids.slice(0,1));
+    expect(await applyHabenContactOrigins(origin,partial)).toEqual({origin,updated:1});
+    await expect(applyHabenContactOrigins(origin,complete)).rejects.toThrow('seit der Vorschau geändert');
+    expect((await previewHabenContactOrigins(origin,ids.slice(1))).contacts.map(contact=>contact.id)).toEqual(ids.slice(1));
+  } finally {
+    if (previous===undefined) delete process.env.HABEN_URL; else process.env.HABEN_URL=previous;
+    await db.unsafe('DELETE FROM contacts WHERE id=ANY($1::uuid[])',[ids]);
+  }
+});

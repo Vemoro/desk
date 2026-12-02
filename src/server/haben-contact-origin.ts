@@ -59,11 +59,14 @@ export async function applyHabenContactOrigins(address:string,preview:unknown) {
   const expected=new Map(plan.contacts.map(contact=>[contact.id,contact]));
   return db.begin(async transaction=>{
     const current=await selectedContacts(transaction,ids,true);
-    if (current.length!==ids.length || current.some(contact=>!matchesPreview(contact,expected.get(contact.id),origin))) {
+    const unbound=current.filter(contact=>contact.haben_origin===null);
+    if (current.length!==ids.length || (unbound.length>0 && unbound.length!==current.length) ||
+        current.some(contact=>!matchesPreview(contact,expected.get(contact.id),origin))) {
       throw new DeskError(409,'Die Auswahl hat sich seit der Vorschau geändert. Erstelle eine neue Vorschau.');
     }
-    const unbound=current.filter(contact=>contact.haben_origin===null).map(contact=>contact.id);
-    await transaction.unsafe('UPDATE contacts SET haben_origin=$1 WHERE id=ANY($2::uuid[])',[origin,unbound]);
+    if (unbound.length) {
+      await transaction.unsafe('UPDATE contacts SET haben_origin=$1 WHERE id=ANY($2::uuid[])',[origin,ids]);
+    }
     return {origin,updated:unbound.length};
   });
 }
