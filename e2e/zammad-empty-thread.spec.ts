@@ -145,22 +145,32 @@ test('Ein Adresskonflikt schließt die Wiederholung und lässt den lokalen Versu
   await expect(retry).toHaveCount(0);
 });
 
-test('Ein beim Prüfen gemeldeter Adresskonflikt sperrt die externen Aktionen',async({page})=>{
+test('Ein beim Prüfen gemeldeter Adresskonflikt hat Vorrang vor einem laufenden Abruf',async({page})=>{
   const problem='Dieses Ticket gehört zu einer anderen Zammad-Adresse.';
-  await page.route(path,route=>route.fulfill({json:{
+  const previous={
     ...thread('Alter Verlauf'),outgoing:[{id:'muster-versuch',subject:'Prüfung Montageangebot',status:'unknown'}],
-  }}));
+  };
+  await page.route(path,route=>route.fulfill({json:previous}));
   await page.route(path+'/outgoing/muster-versuch',route=>route.fulfill({
     status:409,json:{error:problem,code:'zammad_ticket_origin_conflict'},
   }));
   await openTarget(page);
   const history=page.getByRole('region',{name:'Ticketverlauf'});
   await expect(history.getByText('Alter Verlauf')).toBeVisible();
+  const pending=holdRoute();
+  await page.route(path,route=>pending.resolve(route),{times:1});
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  const refresh=await pending.request;
   await page.getByRole('button',{name:'Prüfen',exact:true}).click();
+  await expect(history.getByRole('alert')).toHaveText(problem);
+  await settleResponse(page,refresh,previous);
   await expect(history.getByRole('alert')).toHaveText(problem);
   await expect(history.getByText('Alter Verlauf')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Erneut senden'})).toHaveCount(0);
   await expect(page.getByRole('row',{name:/Prüfung Montageangebot.*Ausgang unklar/})).toBeVisible();
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  await expect(history.getByText('Alter Verlauf')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Erneut senden'})).toBeVisible();
 });
 
 function thread(subject:string) {

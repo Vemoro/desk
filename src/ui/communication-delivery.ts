@@ -36,6 +36,8 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
   const refreshVersion=useRef(0);
 
   function blockLink(message:string) {
+    refreshVersion.current++;
+    setLoading(false);
     setAccess('blocked');
     setConversation(current=>current ? {articles:[],outgoing:current.outgoing} : null);
     setProblem(message);
