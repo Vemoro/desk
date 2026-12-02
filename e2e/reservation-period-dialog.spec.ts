@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect,test,type Page } from '@playwright/test';
 import { project,signIn } from './session';
 
@@ -32,7 +33,7 @@ async function planningFixture(page:Page) {
 test('Zeitraumdialog behält Eingaben bei Konflikt und setzt den Fokus bei ausgefilterter Buchung zurück',async({page})=>{
   const {reserve,openPlanning}=await planningFixture(page);
   const day=new Date(Date.now()+43*86400000).toISOString().slice(0,10);
-  const next=new Date(Date.now()+44*86400000).toISOString().slice(0,10);
+  const next=new Date(Date.now()+50*86400000).toISOString().slice(0,10);
   const id=await reserve(day+'T08:00:00Z',day+'T11:00:00Z',true);
   await reserve(day+'T12:00:00Z',day+'T13:00:00Z',true);
   await openPlanning();
@@ -45,6 +46,11 @@ test('Zeitraumdialog behält Eingaben bei Konflikt und setzt den Fokus bei ausge
   const start=dialog.getByLabel('Von',{exact:true});
   const end=dialog.getByLabel('Bis',{exact:true});
   const save=dialog.getByRole('button',{name:'Zeitraum speichern',exact:true});
+  await expect(start).toBeFocused();
+  await start.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.press('Enter');
   await expect(start).toBeFocused();
   const originalStart=(await start.inputValue()).slice(11);
   const originalEnd=(await end.inputValue()).slice(11);
@@ -64,11 +70,26 @@ test('Zeitraumdialog behält Eingaben bei Konflikt und setzt den Fokus bei ausge
   await expect(page.getByRole('row').filter({hasText:'Mira Muster'})).toHaveCount(1);
   const period=await (await page.request.get('/api/v1/reservations/'+id+'/period')).json();
   expect(period.starts_at).toBe(next+'T08:00:00.000000Z');
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Vormerkungen als CSV herunterladen',exact:true}).click();
+  const csv=await readFile((await (await download).path())!,'utf8');
+  expect(csv).toContain(next+'T'+originalStart+':00');
+  expect(csv).not.toContain(day+'T'+originalStart+':00');
 
   await page.getByRole('link',{name:'Verlauf',exact:true}).click();
   const event=page.getByRole('row').filter({hasText:'Zeitraum geändert'});
   await expect(event.getByText('Mira Muster',{exact:true}).last()).toBeVisible();
   await expect(event.locator('time[datetime="'+period.starts_at+'"]')).toBeVisible();
+
+  await page.getByRole('button',{name:'Wochenplanung',exact:true}).click();
+  const week=page.getByLabel('Datum der Woche',{exact:true});
+  const booking=page.locator('.week-booking').filter({hasText:projectName});
+  await week.fill(day);
+  await expect(booking).toHaveCount(1);
+  await expect(booking).not.toContainText(originalStart);
+  await week.fill(next);
+  await expect(booking).toHaveCount(1);
+  await expect(booking).toContainText(originalStart);
 });
 
 test('Zeitumstellung erhält einen unveränderten exakten Zeitpunkt und lehnt neue doppelte Ortszeiten ab',async({page})=>{
