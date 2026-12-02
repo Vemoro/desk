@@ -6,8 +6,8 @@ import { HabenOfferDraft } from './haben-offer-draft';
 
 type Preview = {status:'loading'} | {status:'failed'} | {status:'ready';positions:OfferPosition[]};
 
-export function OfferExport({project,customer,haben,run}:{
-  project:Pick<Row,'id'>;customer?:{name:string;haben_id?:string};haben:boolean;run:Run;
+export function OfferExport({project,customer,run}:{
+  project:Pick<Row,'id'>;customer?:{name:string;haben_id?:string};run:Run;
 }) {
   const titleId=useId();
   const dialog=useRef<HTMLDialogElement>(null);
@@ -62,7 +62,7 @@ export function OfferExport({project,customer,haben,run}:{
         <div className="dialog-content offer-preview-list" tabIndex={positions.length ? 0 : undefined}
           role={positions.length ? 'region' : undefined} aria-label={positions.length ? 'Verkaufspositionen' : undefined}>
           <PreviewContent preview={preview}/>
-          {haben && preview.status==='ready' &&
+          {preview.status==='ready' &&
             <HabenOfferDraft projectId={project.id} customer={customer} positions={positions} run={run} onCanCreate={setCanCreate}/>}
         </div>
         <div className="actions">

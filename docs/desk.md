@@ -149,6 +149,8 @@ Die Administration legt ein Token mit `angebote:entwuerfe` an. Es enthält `ange
 
 Wenn die Antwort ausbleibt, zeigt die Vorschau weiterhin die bestätigten Positionen. Prüfe zuerst in Haben, ob der Entwurf vorhanden ist. **Übergabe erneut versuchen** sendet dieselben Angaben an dieselbe Haben-Adresse. Dazu müssen die bestätigte Steuerbehandlung und der Projektkontakt weiterhin übereinstimmen. Das Projekt darf noch keine Angebotsreferenz haben. Ein gelöschter Entwurf kann bei der Wiederholung neu angelegt werden, solange Desk seine ID noch nicht kennt. Für eine bekannte ID fragt **Haben-Stand prüfen** das vorhandene Angebot lesend ab. Bei abweichenden Angebotsdaten oder geänderter Projektzuordnung öffne das Angebot zur Kontrolle und verknüpfe es bei Bedarf bewusst unter **Haben-Angebot** im Projektüberblick.
 
+Fehlen die Haben-Adresse oder der Token oder ist inzwischen eine andere Haben-Adresse eingetragen, bleiben der gespeicherte Übergabestand und die bestätigten Positionen in der Vorschau sichtbar. Die Aktionen zum Abgleich stehen wieder zur Verfügung, sobald die ursprüngliche Verbindung eingerichtet ist.
+
 ## Zammad
 
 `ZAMMAD_URL`, `ZAMMAD_TOKEN` und die Ticketgruppe `ZAMMAD_GROUP` setzen. Der Zammad-Zugang benötigt für die Gruppe die passenden Agentenrechte. Desk verwendet das Ticket für den Nachrichtenverlauf und die Übergabe ausgehender Antworten. Der Versand bleibt in Zammad nachvollziehbar. Ausgehende PDF-Anhänge sind bis 5 MB möglich. Ohne Zammad sind Kommunikationslink und Notiz im Projekt verfügbar.
