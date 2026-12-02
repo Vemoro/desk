@@ -73,6 +73,14 @@ In der Ressourcenplanung und im Projektlager steht die Inventarnummer eines Einz
 
 Unter **Zeitraum** steht die verstrichene Dauer in Stunden und Minuten. Desk rundet auf volle Minuten ab. Mehr als 24 Stunden bleiben als Stunden sichtbar. Die Dauer ist unabhängig von der Browser-Zeitzone und berücksichtigt Zeitumstellungen. `GET /api/v1/reservations` liefert sie als ganze Minuten im Zahlenfeld `duration_minutes`.
 
+### Reservierungszeitraum ändern
+
+Wähle unter **Ressourcen & Kalkulation** bei einer künftigen Buchung **Zeitraum ändern**. Passe **Von** oder **Bis** an und speichere. Desk verwendet die angezeigte Browser-Zeitzone. Kommt eine neu eingegebene Uhrzeit bei der Zeitumstellung zweimal vor, wähle eine eindeutige Uhrzeit. Bereits gespeicherte Zeitpunkte bleiben für unveränderte Felder genau erhalten.
+
+Eine feste Buchung bleibt fest. Bei einer festen Buchung prüft Desk, ob die Person bereits fest eingeplant ist oder der freie Bestand für den neuen Zeitraum reicht. Bei einem Konflikt erscheint der Hinweis direkt am Formular. Der bisherige Zeitraum und deine Eingaben bleiben erhalten. Vorläufige Vormerkungen dürfen sich überschneiden. Im **Verlauf** stehen beide Zeiträume und die ausführende Person. Für freigegebene oder begonnene Buchungen, gesperrte Personen, abgeschlossene oder abgesagte Projekte und Reservierungen mit Lagerbewegungen ist die Zeitänderung gesperrt.
+
+Die API liest und ändert den Zeitraum mit `GET` und `PATCH /api/v1/reservations/{id}/period`. Sende beim Ändern beide Zeitpunkte als `starts_at` und `ends_at` mit Zeitzone sowie die gelesene `revision`. Im erweiterten Projektverlauf unter `GET /api/v1/projects/{id}/timeline` erscheinen auch Zeitänderungen. Der bisherige Endpunkt `GET /api/v1/projects/{id}/history` behält seinen Antwortvertrag.
+
 ### Offene Geräteausgaben in der Ressourcenplanung
 
 **Noch ausgegeben** zeigt bei einer Gerätereservierung, wie viele Geräte zurückgegeben werden müssen. Die Zahl bleibt auch unter **Freigegeben** sichtbar. Nach einer Teilrückgabe sinkt sie um die zurückgegebene Menge. Sind alle Geräte zurück, zeigt die Spalte **0**. Bei Personal und Verbrauchsmaterial steht ein Gedankenstrich. Rückgaben buchst du im **Projektlager**. **Nur offene Geräteausgaben** grenzt die Ressourcenplanung auf Geräte mit mindestens einer ausstehenden Rückgabe ein. Die Auswahl lässt sich mit Ressourcentyp, Status und Datum kombinieren. Bei aktiver Auswahl entfallen vollständig zurückgegebene Reservierungen beim nächsten Laden der Daten. **Filter zurücksetzen** deaktiviert die Auswahl.
@@ -87,11 +95,11 @@ Für denselben Datensatz liefert `GET /api/v1/planning/reservations` die offenen
 
 ### Projektverlauf ansehen
 
-Öffne im Projekt **Verlauf**. Desk zeigt Statuswechsel, feste Reservierungen, Freigaben und projektbezogene Lagerbewegungen. Die neuesten Ereignisse stehen oben. Die Ansicht nennt Zeitpunkt und ausführende Person, soweit sie gespeichert sind. Statuswechsel durch den Haben-Angebotsabgleich und automatische Freigaben beim Wechsel auf **Abgesagt** oder **Abgerechnet** sind gekennzeichnet.
+Öffne im Projekt **Verlauf**. Desk zeigt Statuswechsel, feste Reservierungen, Freigaben, Zeitänderungen und projektbezogene Lagerbewegungen. Die neuesten Ereignisse stehen oben. Die Ansicht nennt Zeitpunkt und ausführende Person, soweit sie gespeichert sind. Statuswechsel durch den Haben-Angebotsabgleich und automatische Freigaben beim Wechsel auf **Abgesagt** oder **Abgerechnet** sind gekennzeichnet.
 
-Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_project_history.sql` auf. Vorhandene projektbezogene Lagerbewegungen erscheinen mit ihren ursprünglichen Buchungszeiten. Führe die Migration mit dem Befehl für deinen Installationsweg aus, bevor du die neue Version startest.
+Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_project_history.sql` sowie Zeitänderungen ab `012_reservation_periods.sql` auf. Vorhandene projektbezogene Lagerbewegungen erscheinen mit ihren ursprünglichen Buchungszeiten. Führe die Migration mit dem Befehl für deinen Installationsweg aus, bevor du die neue Version startest.
 
-Über die API liefert `GET /api/v1/projects/{id}/history` denselben Verlauf. Mit `limit` und `offset` kannst du seitenweise lesen. Im Feld `source` kennzeichnet `haben` den manuellen Haben-Abgleich und `project` die automatische Freigabe durch Statuswechsel. `desk` steht für die übrigen Ereignisse.
+Über die API liefert `GET /api/v1/projects/{id}/timeline` denselben Verlauf. `GET /api/v1/projects/{id}/history` liefert die bisher unterstützten Ereignisarten. Mit `limit` und `offset` kannst du seitenweise lesen. Im Feld `source` kennzeichnet `haben` den manuellen Haben-Abgleich und `project` die automatische Freigabe durch Statuswechsel. `desk` steht für die übrigen Ereignisse.
 
 ### Wareneingang mit Lieferscheinreferenz
 
