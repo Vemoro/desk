@@ -4,11 +4,11 @@ import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
-import { zammadNoteInput } from './contracts';
+import { reservationPeriodInput, reservationPeriodResponse, zammadNoteInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse } from './contracts';
 import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
-import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, setReservation } from './stock';
+import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { checkZammadConnection, conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
 import { integrationStatus } from './remote';
@@ -109,6 +109,10 @@ get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',({sear
 action('POST','/reservations','Ressource vormerken',reservationInput,({actor,requestKey},input)=>
   createReservation(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true});
 action('PATCH','/reservations/{id}','Reservierung festlegen oder freigeben',reservationStatus,({actor,path},input)=>setReservation(path[1],input.status,actor.id));
+get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
+  ({path})=>readReservationPeriod(id.parse(path[1])),{response:reservationPeriodResponse});
+action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
+  ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),{response:reservationPeriodResponse});
 get('/stock','Lagerbestand je Lagerort',()=>listStock());
 get('/movements','Lagerbewegungen',({limit,offset})=>listMovements(limit,offset),{pageOrder:'Zeitpunkt absteigend, ID'});
 action('POST','/movements','Lagerbewegung erfassen',movementInput,({actor,requestKey},input)=>createMovement(input,actor.id,requestKey),{keyed:true});

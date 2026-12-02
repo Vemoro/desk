@@ -4,7 +4,7 @@ import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
 import { getProject, lockPlanning } from './core';
 import { recordReservation } from './project-history';
-import type { movementInput, movementCorrection, reservationInput } from './contracts';
+import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput } from './contracts';
 
 type Reservation = {
   id: string; project_id: string; user_id: string | null; item_id: string | null; location_id: string | null;
@@ -19,8 +19,9 @@ type Stock = { item_id: string; location_id: string; physical: number; reserved:
 type WriteRequest = { actorId:string; key:string };
 const item = async (query: Query, id: string) =>
   required(await first<Item>(query, 'SELECT id,kind,inventory_number FROM items WHERE id=$1', [id]), 'Artikel fehlt.');
+const reservationColumns='id,project_id,user_id,item_id,location_id,quantity,starts_at,ends_at,status';
 const reservation = async (query: Query, id: string) =>
-  required(await first<Reservation>(query, 'SELECT * FROM reservations WHERE id=$1', [id]), 'Reservierung fehlt.');
+  required(await first<Reservation>(query, `SELECT ${reservationColumns} FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
 
 const physicalDelta = "CASE WHEN action IN ('receive','return','correct_consume') THEN quantity ELSE -quantity END";
 const consumedDelta = "CASE WHEN action='consume' THEN quantity WHEN action='correct_consume' THEN -quantity ELSE 0 END";
@@ -64,8 +65,11 @@ async function reservedCapacity(query: Query, material: Item, locationId: string
 async function reserveCapacity(query: Query, request: Reservation) {
   if (request.user_id) {
     await requireAvailableAssignee(query,request.user_id);
-    const conflict = await first(query, `SELECT id FROM reservations WHERE user_id=$1 AND status='firm' AND id<>$2
-      AND starts_at<$4 AND ends_at>$3 LIMIT 1`, [request.user_id, request.id, request.starts_at, request.ends_at]);
+    const conflict = await first(query, `SELECT other.id FROM reservations other
+      JOIN reservations requested ON requested.id=$2
+      WHERE other.user_id=$1 AND other.status='firm' AND other.id<>requested.id
+        AND other.starts_at<requested.ends_at AND other.ends_at>requested.starts_at LIMIT 1`,
+    [request.user_id,request.id]);
     if (conflict) throw new DeskError(409, 'Die Person ist in diesem Zeitraum bereits fest eingeplant.');
     return;
   }
@@ -94,7 +98,7 @@ export async function createReservation(input: z.infer<typeof reservationInput>,
       if (material.inventory_number && input.quantity !== 1) throw new DeskError(400, 'Ein Einzelgerät hat die Menge 1.');
     }
     return first<Reservation>(transaction, `INSERT INTO reservations(project_id,user_id,item_id,location_id,quantity,starts_at,ends_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING ${reservationColumns}`,
       [input.project_id,input.user_id ?? null,input.item_id ?? null,input.location_id ?? null,input.quantity,input.starts_at,input.ends_at]);
   });
 }
@@ -110,9 +114,58 @@ export async function setReservation(id: string, status: 'firm' | 'released', ac
       if (!['confirmed','running'].includes(project.stage)) throw new DeskError(409, 'Zuerst den Auftrag bestätigen.');
       await reserveCapacity(transaction, current);
     }
-    const updated = await first(transaction, 'UPDATE reservations SET status=$2 WHERE id=$1 RETURNING *', [id,status]);
+    const updated = await first(transaction, `UPDATE reservations SET status=$2 WHERE id=$1 RETURNING ${reservationColumns}`, [id,status]);
     await recordReservation(transaction,current.project_id,id,actorId,status);
     return updated;
+  });
+}
+
+type Period = z.infer<typeof reservationPeriodInput>;
+const periodColumns = `id,period_revision AS revision,
+  to_char(starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS starts_at,
+  to_char(ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ends_at`;
+
+export async function readReservationPeriod(id: string, query: Query = db) {
+  return required(await first<Period & {id:string}>(query,
+    `SELECT ${periodColumns} FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
+}
+
+async function checkReschedule(query: Query, current: Reservation, input: Period) {
+  const project = await getProject(current.project_id,query);
+  if (current.status === 'released' || ['complete','cancelled'].includes(project.stage)) {
+    throw new DeskError(409,'Diese Reservierung kann nicht mehr verschoben werden.');
+  }
+  if (current.user_id) await requireAvailableAssignee(query,current.user_id);
+  const check = required(await first<{future:boolean;ordered:boolean;unchanged:boolean;moved:boolean}>(query,`
+    SELECT starts_at>statement_timestamp() AND $2::timestamptz>statement_timestamp() AS future,
+      $3::timestamptz>$2::timestamptz AS ordered,
+      starts_at=$2::timestamptz AND ends_at=$3::timestamptz AS unchanged,
+      EXISTS(SELECT 1 FROM movements WHERE reservation_id=$1) AS moved
+    FROM reservations WHERE id=$1`, [current.id,input.starts_at,input.ends_at]));
+  if (!check.ordered) throw new DeskError(400,'Das Ende muss nach dem Beginn liegen.');
+  if (!check.future) throw new DeskError(409,'Der bisherige und der neue Beginn müssen in der Zukunft liegen.');
+  if (check.moved) throw new DeskError(409,'Für diese Reservierung gibt es bereits eine Lagerbewegung.');
+  return check.unchanged;
+}
+
+export async function rescheduleReservation(id: string, input: Period, actorId: string) {
+  return db.begin(async transaction => {
+    await lockPlanning(transaction);
+    const before = await readReservationPeriod(id,transaction);
+    if (before.revision !== input.revision) {
+      throw new DeskError(409,'Der Zeitraum wurde inzwischen geändert. Öffne die Reservierung erneut.');
+    }
+    const current = await reservation(transaction,id);
+    if (await checkReschedule(transaction,current,input)) return before;
+    await transaction.unsafe(`UPDATE reservations SET starts_at=$2,ends_at=$3,period_revision=gen_random_uuid()
+      WHERE id=$1`, [id,input.starts_at,input.ends_at]);
+    if (current.status === 'firm') await reserveCapacity(transaction,current);
+    const after = await readReservationPeriod(id,transaction);
+    await transaction.unsafe(`INSERT INTO reservation_period_history
+      (project_id,reservation_id,actor_id,previous_starts_at,previous_ends_at,starts_at,ends_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    [current.project_id,id,actorId,before.starts_at,before.ends_at,after.starts_at,after.ends_at]);
+    return after;
   });
 }
 
@@ -229,7 +282,7 @@ export async function listStock() {
 }
 
 export function listReservations(limit: number, offset: number) {
-  return rows(db, `SELECT r.*, COALESCE((SELECT sum(CASE
+  return rows(db, `SELECT ${reservationColumns}, COALESCE((SELECT sum(CASE
     WHEN m.action='issue' THEN m.quantity WHEN m.action='return' THEN -m.quantity ELSE 0 END)
     FROM movements m WHERE m.reservation_id=r.id),0)::integer AS checked_out,
     EXTRACT(MICROSECONDS FROM r.starts_at)::integer % 1000 AS starts_at_submillisecond,
