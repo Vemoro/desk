@@ -53,7 +53,7 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   const revision:string|null=project.zammad_ticket_revision ?? null;
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const [search,setSearch]=useState('');
-  const {loadedConversation,setConversation,problem,loading,refresh,outgoingKey}=useTicketConversation(project.id,ticketId,revision,zammad,
+  const {loadedConversation,setConversation,problem,loading,refresh,outgoingKey,blockLink,canUseLink}=useTicketConversation(project.id,ticketId,revision,zammad,
     current=>attempt.confirmLoadedAttempt(current));
   const composer=useTicketComposer(zammadPanel);
   const attempt=useSendingAttempt(setConversation,composer.resetComposer);
@@ -62,12 +62,13 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   useNoteFocusAfterSave(composer,locked);
   const request:RequestZammad=(suffix,input)=>api('projects/'+project.id+'/zammad/'+suffix,'POST',input);
   const ticket=zammad ? loadedConversation?.ticket : undefined;
+  const actionRevision=zammad && canUseLink ? revision : null;
   const pendingDelivery=confirmation?.actionKey.startsWith(outgoingKey);
   useEffect(()=>{
-    if (!ticket && pendingDelivery) setConfirmation(undefined);
-  },[ticket,pendingDelivery]);
+    if (!actionRevision && pendingDelivery) setConfirmation(undefined);
+  },[actionRevision,pendingDelivery]);
   const attachmentDownloads=useAttachmentDownloads(ticket?.revision);
-  const {sendMessage,recoverDraft}=ticketDelivery({attempt,request,refresh,run,ticketId,revision:ticket?.revision ?? null});
+  const {sendMessage,recoverDraft}=ticketDelivery({attempt,request,refresh,run,ticketId,revision:actionRevision,blockLink});
   const draftAttempt=draft.current;
   const listedAttempt=loadedConversation?.outgoing.find(entry=>entry.id===draftAttempt?.id);
   const savedDraft=draftAttempt && draftStatus && !listedAttempt ? draftAttemptRow(draftAttempt,draftStatus) : undefined;
@@ -84,7 +85,7 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   const updatedReply=reply && articles.find(article=>article.id===reply.id)?.reply;
   const forwarding=reply?.forwardBody!==undefined;
   const replyChanged=Boolean(reply && !forwarding && loadedConversation?.ticket && (!updatedReply || updatedReply.recipient!==reply.recipient));
-  const canCommunicate=Boolean(ticket);
+  const canCommunicate=Boolean(actionRevision);
   const requester=articles.find(article=>article.kind==='incoming-email' && article.from)?.from;
 
   return <div className={ticketId && zammad ? 'communication-layout communication-ticket' : 'communication-layout'}>
@@ -97,7 +98,7 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
             search={search} setSearch={setSearch} attachmentDownloads={attachmentDownloads} projectId={project.id} ticketId={ticketId} revision={ticket?.revision}
             replyId={reply?.id} forwarding={forwarding} locked={locked} replyTo={replyTo} forward={forward} quote={quote}>
             <SendingAttempts entries={conversation?.outgoing ?? []} attempt={attempt} request={request} refresh={refresh}
-              run={run} outgoingKey={outgoingKey} setConfirmation={setConfirmation} revision={ticket?.revision}/>
+              run={run} outgoingKey={outgoingKey} setConfirmation={setConfirmation} revision={actionRevision ?? undefined}/>
           </TicketActivity>
           {canCommunicate && <TicketEditors composer={composer} locked={locked} updatedReply={updatedReply} replyChanged={replyChanged}
             forwarding={forwarding} draftNote={draft.current?.note} draftActions={draftActions} sendMessage={sendMessage}/>}
@@ -106,7 +107,7 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
     </Panel>
     <TicketDetails ticketId={ticketId} revision={revision} projectId={project.id} ticket={ticket} zammad={zammad} failed={Boolean(problem)}
       conversation={conversation} request={request} setConfirmation={setConfirmation}>{reference}</TicketDetails>
-    {confirmation && (!pendingDelivery || ticket) && <ConfirmDialog confirmation={confirmation} run={run}
+    {confirmation && (!pendingDelivery || actionRevision) && <ConfirmDialog confirmation={confirmation} run={run}
       dismiss={()=>setConfirmation(undefined)} fallbackFocus={zammadPanel}/>}
   </div>;
 }

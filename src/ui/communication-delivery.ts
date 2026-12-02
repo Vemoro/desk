@@ -28,7 +28,14 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
   const [loadedConversation,setConversation]=useState<Conversation|null>(null);
   const [problem,setProblem]=useState('');
   const [loading,setLoading]=useState(Boolean(ticketId));
+  const [access,setAccess]=useState<'unchecked'|'available'|'blocked'>('unchecked');
   const refreshVersion=useRef(0);
+
+  function blockLink(message:string) {
+    setAccess('blocked');
+    setConversation(current=>current ? {articles:[],outgoing:current.outgoing} : null);
+    setProblem(message);
+  }
 
   async function refresh() {
     if (!ticketId) return;
@@ -39,21 +46,23 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
       const current=await api<Conversation>('projects/'+projectId+'/zammad');
       if(version!==refreshVersion.current) return;
       if (current.ticket && current.ticket.revision!==revision) {
-        setConversation(null);
-        setProblem('Die Ticketverknüpfung hat sich geändert. Lade die Projektseite erneut.');
+        blockLink('Die Ticketverknüpfung hat sich geändert. Lade die Projektseite erneut.');
         return;
       }
       onLoad(current);
       setConversation(current);
+      setAccess(current.ticket ? 'available' : 'blocked');
       setProblem(current.problem ?? '');
       return current;
     }
     catch(error) {
       if(version===refreshVersion.current) {
-        if (error instanceof ApiError && error.code==='zammad_ticket_link_changed') {
-          setConversation(current=>current ? {articles:[],outgoing:current.outgoing} : null);
-        }
-        setProblem(error instanceof Error ? error.message : 'Verlauf nicht verfügbar.');
+        const message=error instanceof Error ? error.message : 'Verlauf nicht verfügbar.';
+        if (error instanceof ApiError && [502,503,504].includes(error.status)) {
+          // A temporary history error does not invalidate the project revision checked on every write.
+          setAccess(previous=>previous==='blocked' ? previous : 'available');
+          setProblem(message);
+        } else blockLink(message);
       }
     }
     finally {
@@ -63,6 +72,7 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
 
   useEffect(()=>{
     setConversation(null);
+    setAccess('unchecked');
     setProblem('');
     setLoading(Boolean(ticketId));
     const pending=[...confirmationRequests].filter(([key])=>key.startsWith(outgoingKey)).map(([,request])=>request);
@@ -75,7 +85,7 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
   },[outgoingKey,ticketId,revision,zammad,confirmationRequests]);
 
 
-  return {loadedConversation,setConversation,problem,loading,refresh,outgoingKey};
+  return {loadedConversation,setConversation,problem,loading,refresh,outgoingKey,blockLink,canUseLink:access==='available'};
 }
 
 export function useSendingAttempt(setConversation:Dispatch<SetStateAction<Conversation|null>>,
@@ -144,9 +154,9 @@ export function useSendingAttempt(setConversation:Dispatch<SetStateAction<Conver
     retryVersion,retryInProgress,clearDraft,applyAttemptResult,confirmLoadedAttempt};
 }
 
-export function ticketDelivery({attempt,request,refresh,run,ticketId,revision}:{
+export function ticketDelivery({attempt,request,refresh,run,ticketId,revision,blockLink}:{
   attempt:ReturnType<typeof useSendingAttempt>; request:RequestZammad; refresh:()=>Promise<Conversation|undefined>;
-  run:Run; ticketId:number|null; revision:string|null;
+  run:Run; ticketId:number|null; revision:string|null; blockLink:(message:string)=>void;
 }) {
   const {draft,setLocked,clearDraft,needsAttemptCheck,setNeedsAttemptCheck,missingAttempt,setMissingAttempt,draftStatus,
     draftAction,setDraftActionRunning,setReplayError,retryInProgress,applyAttemptResult}=attempt;
@@ -162,6 +172,7 @@ export function ticketDelivery({attempt,request,refresh,run,ticketId,revision}:{
         // A gateway error can arrive after Desk has already accepted the message.
         if (error instanceof ApiError && ['zammad_ticket_link_changed','zammad_ticket_origin_conflict'].includes(error.code ?? '')) {
           clearDraft();
+          blockLink(error.message);
           await refresh();
         } else if(error instanceof ApiError &&
           (error.code==='zammad_message_not_stored' || error.code==='invalid_input')) clearDraft();

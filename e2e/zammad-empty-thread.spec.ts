@@ -137,6 +137,11 @@ test('Ein Adresskonflikt schließt die Wiederholung und lässt den lokalen Versu
   await expect(dialog).toHaveCount(0);
   await expect(retry).toHaveCount(0);
   await expect(page.getByRole('row',{name:/Prüfung Montageangebot.*Ausgang unklar/})).toBeVisible();
+  await page.route(path,route=>route.fulfill({status:502,json:{error:'Verlauf vorübergehend nicht verfügbar.'}}));
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  await expect(page.getByRole('alert')).toHaveText('Verlauf vorübergehend nicht verfügbar.');
+  await expect(page.getByRole('button',{name:'Antwort schreiben'})).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
 });
 
 function thread(subject:string) {
