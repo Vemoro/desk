@@ -2,6 +2,7 @@ import { expect,test } from 'bun:test';
 import { db } from '../src/server/db';
 import { saveCore } from '../src/server/core';
 import { conversations,linkTicket,reviewOutgoing } from '../src/server/zammad';
+import { confirmZammadTickets,previewZammadConfirmation } from '../src/server/zammad-legacy-confirmation';
 import { assertTicketOrigin,assertTicketRevision,projectTicketLink,writeTicketLink } from '../src/server/zammad-ticket-link';
 
 if (!process.env.DATABASE_URL || !new URL(process.env.DATABASE_URL).pathname.endsWith('_test')) {
@@ -59,24 +60,62 @@ test('Eine fremde Ticketadresse zeigt nur den gespeicherten lokalen Sendeversuch
     process.env.ZAMMAD_URL=`http://127.0.0.1:${other.port}`;
     process.env.ZAMMAD_TOKEN='synthetischer-test-token';
     const snapshot=await conversations(project.id);
-    expect(snapshot).toMatchObject({
-      articles:[],outgoing:[expect.objectContaining({id:attempt,status:'unknown'})],
-      problem:'Dieses Ticket gehört zu einer anderen Zammad-Adresse.',
-    });
+    expect(snapshot.articles).toEqual([]);
+    expect(snapshot.outgoing).toHaveLength(1);
+    expect(snapshot.outgoing[0]).toMatchObject({id:attempt,status:'unknown'});
+    expect(snapshot.problem).toBe('Dieses Ticket gehört zu einer anderen Zammad-Adresse.');
     expect(snapshot).not.toHaveProperty('ticket');
     await expect(linkTicket(project.id,previous.ticketId)).rejects.toThrow('anderen Zammad-Adresse');
-    await expect(reviewOutgoing(project.id,attempt,true)).rejects.toThrow('anderen Zammad-Adresse');
+    const revision=(await projectTicketLink(project.id)).revision!;
+    await expect(reviewOutgoing(project.id,attempt,true,revision)).rejects.toThrow('anderen Zammad-Adresse');
     expect(requests).toBe(0);
     delete process.env.ZAMMAD_TOKEN;
-    expect(await conversations(project.id)).toMatchObject({
-      articles:[],outgoing:[expect.objectContaining({id:attempt,status:'unknown'})],problem:'Zammad ist nicht eingerichtet.',
-    });
+    const disabled=await conversations(project.id);
+    expect(disabled.articles).toEqual([]);
+    expect(disabled.outgoing).toEqual(snapshot.outgoing);
+    expect(disabled.problem).toBe('Zammad ist nicht eingerichtet.');
   } finally {
     if (original.url===undefined) delete process.env.ZAMMAD_URL; else process.env.ZAMMAD_URL=original.url;
     if (original.token===undefined) delete process.env.ZAMMAD_TOKEN; else process.env.ZAMMAD_TOKEN=original.token;
     await other.stop(true);
     await db.unsafe('DELETE FROM outgoing WHERE id=$1',[attempt]);
     await db.unsafe('DELETE FROM projects WHERE id=$1',[project.id]);
+    await db.unsafe('DELETE FROM contacts WHERE id=$1',[contact.id]);
+  }
+});
+
+test('Die administrative Vorschau bestätigt Altzuordnungen vollständig und lässt sich erneut einlesen',async()=>{
+  const contact=await saveCore('contacts',{name:'Muster Kontakt zur Altzuordnung'});
+  const base=400_000_000+crypto.getRandomValues(new Uint32Array(1))[0]!%100_000_000;
+  const projects:string[]=[];
+  const origin='https://zammad-muster.example.test';
+  try {
+    for (const name of ['Musterlager','Büroinstallation','Doppelte Ticket-ID']) {
+      projects.push((await saveCore('projects',{name,contact_id:contact.id})).id);
+    }
+    const [first,second,duplicate]=projects.sort();
+    for (const [index,projectId] of [first,second].entries()) {
+      await db.unsafe(`UPDATE projects SET zammad_ticket_id=$2,zammad_ticket_revision=gen_random_uuid() WHERE id=$1`,
+        [projectId,base+index]);
+    }
+    await db.begin(transaction=>writeTicketLink(transaction,duplicate,{ticketId:base+1,origin}));
+    const preview=await previewZammadConfirmation(origin+'/',[first,second]);
+    expect(preview.origin).toBe(origin);
+
+    await expect(confirmZammadTickets(preview)).rejects.toMatchObject({errno:'23505'});
+    expect((await projectTicketLink(first)).origin).toBeNull();
+    await db.begin(transaction=>writeTicketLink(transaction,duplicate,null));
+
+    await db.unsafe('UPDATE projects SET zammad_ticket_revision=gen_random_uuid() WHERE id=$1',[second]);
+    await expect(confirmZammadTickets(preview)).rejects.toThrow('seit der Vorschau geändert');
+    expect((await projectTicketLink(first)).origin).toBeNull();
+    const current=await previewZammadConfirmation(origin,[first,second]);
+    expect(await confirmZammadTickets(current)).toEqual({origin,updated:2});
+    expect(await confirmZammadTickets(current)).toEqual({origin,updated:0});
+    expect(await projectTicketLink(first)).toMatchObject({origin,revision:current.projects[0].confirmedRevision,ticketId:base});
+    expect(await projectTicketLink(second)).toMatchObject({origin,revision:current.projects[1].confirmedRevision,ticketId:base+1});
+  } finally {
+    await db.unsafe('DELETE FROM projects WHERE id=ANY($1::uuid[])',[projects]);
     await db.unsafe('DELETE FROM contacts WHERE id=$1',[contact.id]);
   }
 });

@@ -42,18 +42,18 @@ export function Communication({project,zammad,run}:{project:Row;zammad:boolean;r
       {reference}
     </div>;
   }
-  return <ZammadCommunication key={project.id+':'+(project.zammad_ticket_id ?? '')}
+  return <ZammadCommunication key={project.id+':'+ticket+':'+(project.zammad_ticket_revision ?? '')}
     project={project} zammad={zammad} run={run} reference={reference} zammadPanel={workspace}/>;
 }
 
 function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   project:Row; zammad:boolean; run:Run; reference:ReactNode; zammadPanel:RefObject<HTMLElement|null>;
 }) {
-  const attachmentDownloads=useAttachmentDownloads();
   const ticketId=project.zammad_ticket_id ? Number(project.zammad_ticket_id) : null;
+  const revision:string|null=project.zammad_ticket_revision ?? null;
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const [search,setSearch]=useState('');
-  const {loadedConversation,setConversation,problem,loading,refresh,outgoingKey}=useTicketConversation(project.id,ticketId,zammad,
+  const {loadedConversation,setConversation,problem,loading,refresh,outgoingKey}=useTicketConversation(project.id,ticketId,revision,zammad,
     current=>attempt.confirmLoadedAttempt(current));
   const composer=useTicketComposer(zammadPanel);
   const attempt=useSendingAttempt(setConversation,composer.resetComposer);
@@ -61,7 +61,9 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   const {reply,replyTo,forward,quote}=composer;
   useNoteFocusAfterSave(composer,locked);
   const request:RequestZammad=(suffix,input)=>api('projects/'+project.id+'/zammad/'+suffix,'POST',input);
-  const {sendMessage,recoverDraft}=ticketDelivery({attempt,request,refresh,run,ticketId});
+  const ticket=zammad ? loadedConversation?.ticket : undefined;
+  const attachmentDownloads=useAttachmentDownloads(ticket?.revision);
+  const {sendMessage,recoverDraft}=ticketDelivery({attempt,request,refresh,run,ticketId,revision:ticket?.revision ?? null});
   const draftAttempt=draft.current;
   const listedAttempt=loadedConversation?.outgoing.find(entry=>entry.id===draftAttempt?.id);
   const savedDraft=draftAttempt && draftStatus && !listedAttempt ? draftAttemptRow(draftAttempt,draftStatus) : undefined;
@@ -78,7 +80,6 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   const updatedReply=reply && articles.find(article=>article.id===reply.id)?.reply;
   const forwarding=reply?.forwardBody!==undefined;
   const replyChanged=Boolean(reply && !forwarding && loadedConversation?.ticket && (!updatedReply || updatedReply.recipient!==reply.recipient));
-  const ticket=zammad ? loadedConversation?.ticket : undefined;
   const canCommunicate=Boolean(ticket);
   const requester=articles.find(article=>article.kind==='incoming-email' && article.from)?.from;
 
@@ -89,17 +90,17 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
       <div className="panel-body communication-workspace">
         {!ticketId ? <LinkTicket request={request} run={run}/> : <>
           <TicketActivity loading={loading} problem={problem} articles={articles} hasTicket={Boolean(ticket)}
-            search={search} setSearch={setSearch} attachmentDownloads={attachmentDownloads} projectId={project.id} ticketId={ticketId}
+            search={search} setSearch={setSearch} attachmentDownloads={attachmentDownloads} projectId={project.id} ticketId={ticketId} revision={ticket?.revision}
             replyId={reply?.id} forwarding={forwarding} locked={locked} replyTo={replyTo} forward={forward} quote={quote}>
             <SendingAttempts entries={conversation?.outgoing ?? []} attempt={attempt} request={request} refresh={refresh}
-              run={run} outgoingKey={outgoingKey} setConfirmation={setConfirmation} readOnly={!canCommunicate}/>
+              run={run} outgoingKey={outgoingKey} setConfirmation={setConfirmation} revision={ticket?.revision}/>
           </TicketActivity>
           {canCommunicate && <TicketEditors composer={composer} locked={locked} updatedReply={updatedReply} replyChanged={replyChanged}
             forwarding={forwarding} draftNote={draft.current?.note} draftActions={draftActions} sendMessage={sendMessage}/>}
         </>}
       </div>
     </Panel>
-    <TicketDetails ticketId={ticketId} projectId={project.id} ticket={ticket} zammad={zammad} failed={Boolean(problem)}
+    <TicketDetails ticketId={ticketId} revision={revision} projectId={project.id} ticket={ticket} zammad={zammad} failed={Boolean(problem)}
       conversation={conversation} request={request} setConfirmation={setConfirmation}>{reference}</TicketDetails>
     {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} dismiss={()=>setConfirmation(undefined)} fallbackFocus={zammadPanel}/>}
   </div>;
@@ -134,8 +135,8 @@ function LinkTicket({request,run}:{request:RequestZammad;run:Run}) {
   </>;
 }
 
-function TicketDetails({ticketId,projectId,ticket,zammad,failed,conversation,request,setConfirmation,children}:{
-  ticketId:number|null; projectId:string; ticket:Conversation['ticket']; zammad:boolean; failed:boolean;
+function TicketDetails({ticketId,revision,projectId,ticket,zammad,failed,conversation,request,setConfirmation,children}:{
+  ticketId:number|null; revision:string|null; projectId:string; ticket:Conversation['ticket']; zammad:boolean; failed:boolean;
   conversation:{outgoing:Conversation['outgoing']}|null; request:RequestZammad;
   setConfirmation:(confirmation:Confirmation)=>void; children:ReactNode;
 }) {
@@ -147,7 +148,7 @@ function TicketDetails({ticketId,projectId,ticket,zammad,failed,conversation,req
         {ticket ? <a href={ticket.url} target="_blank" rel="noreferrer">Ticket {ticket.number} öffnen</a> : <p className="subtle">Ticket-ID {ticketId}</p>}
         {conversation?.outgoing.length ? <p className="subtle">
           Die Verknüpfung bleibt bestehen, weil für dieses Ticket Sendeversuche vorliegen.
-        </p> : <button type="button" className="danger" disabled={waiting}
+        </p> : <button type="button" className="danger" disabled={waiting || !revision}
           aria-describedby={waiting?unlinkHint:undefined}
           onClick={event=>setConfirmation({
             actionKey:'zammad-unlink:'+projectId+':'+ticketId,
@@ -155,7 +156,7 @@ function TicketDetails({ticketId,projectId,ticket,zammad,failed,conversation,req
             description:'Die Zuordnung zu Zammad-Ticket '+(ticket?.number ?? ticketId)+' wird aus dem Projekt entfernt. Das Ticket bleibt in Zammad erhalten.',
             actionLabel:'Verknüpfung lösen',danger:true,
             trigger:event.currentTarget,
-            submit:()=>request('unlink',{id:ticketId}),
+            submit:()=>request('unlink',{id:ticketId,revision}),
             feedback:'Ticketverknüpfung gelöst.',
           })}>Ticketverknüpfung lösen</button>}
         {waiting && <p id={unlinkHint} className="subtle">Die Verknüpfung lässt sich lösen, sobald der Ticketverlauf geprüft ist.</p>}

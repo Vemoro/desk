@@ -78,13 +78,16 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
   expect(paginated.size).toBe(0);
 });
 
-test('OpenAPI beschreibt den Anhangsdownload mit drei numerischen Kennungen und Binärantwort',async()=>{
+test('OpenAPI beschreibt den Anhangsdownload mit Kennungen, Zuordnungsstand und Binärantwort',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const operation='/paths/~1projects~1{id}~1zammad~1attachment/get';
   const parameters=(byPath.get(operation+'/parameters') as {in:string}[]).filter(parameter=>parameter.in==='query');
-  expect(parameters).toEqual(['ticket','article','attachment'].map(name=>expect.objectContaining({
-    name,required:true,schema:expect.objectContaining({type:'integer',exclusiveMinimum:0}),
-  })));
+  expect(parameters).toEqual([
+    ...['ticket','article','attachment'].map(name=>expect.objectContaining({
+      name,required:true,schema:expect.objectContaining({type:'integer',exclusiveMinimum:0}),
+    })),
+    expect.objectContaining({name:'revision',required:true,schema:expect.objectContaining({type:'string',format:'uuid'})}),
+  ]);
   expect(byPath.get(operation+'/responses/200/content/application~1octet-stream/schema')).toEqual({type:'string',format:'binary'});
 });
 

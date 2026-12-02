@@ -580,16 +580,17 @@ describe('API und Integrationen',()=>{
     const priorToken=process.env.ZAMMAD_TOKEN;
     try {
       process.env.ZAMMAD_URL=`http://127.0.0.1:${service.port}`;process.env.ZAMMAD_TOKEN='demo-token';
+      const revision=crypto.randomUUID();
       await db.unsafe(`UPDATE projects SET zammad_ticket_id=$1,zammad_ticket_origin=$3,
-        zammad_ticket_revision=gen_random_uuid() WHERE id=$2`,
-        [Math.floor(Math.random()*1_000_000)+100,data.project,service.url.origin]);
+        zammad_ticket_revision=$4 WHERE id=$2`,
+        [Math.floor(Math.random()*1_000_000)+100,data.project,service.url.origin,revision]);
       const id=crypto.randomUUID();
-      const message={id,recipient:'muster@example.test',subject:'Musterangebot',body:'Angebot anbei',
+      const message={id,revision,recipient:'muster@example.test',subject:'Musterangebot',body:'Angebot anbei',
         attachment:{name:'angebot.pdf',data:Buffer.from('%PDF-1.7').toString('base64')}};
       const attemptedAt=(id:string)=>first<{value:string}>(db,'SELECT attempted_at::text AS value FROM outgoing WHERE id=$1',[id]);
       expect(await send(data.project,message)).toMatchObject({status:'unknown'});
       const originalTime=required(await attemptedAt(id));
-      expect(await reviewOutgoing(data.project,id,true)).toMatchObject({status:'sent'});
+      expect(await reviewOutgoing(data.project,id,true,revision)).toMatchObject({status:'sent'});
       expect(sends).toBe(1);
       expect(await attemptedAt(id)).toEqual(originalTime);
       remoteMode='reject';
@@ -598,7 +599,7 @@ describe('API und Integrationen',()=>{
       await db.unsafe("UPDATE outgoing SET attempted_at='2026-01-01T00:00:00Z' WHERE id=$1",[rejected.id]);
       const failedTime=required(await attemptedAt(rejected.id));
       remoteMode='accept';
-      expect(await reviewOutgoing(data.project,rejected.id,true)).toMatchObject({status:'sent'});
+      expect(await reviewOutgoing(data.project,rejected.id,true,revision)).toMatchObject({status:'sent'});
       expect(sends).toBe(3);
       expect(required(await attemptedAt(rejected.id)).value).not.toBe(failedTime.value);
     } finally {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { downloadBlob, moment } from './client';
 import { Icon } from './icons';
 
@@ -28,13 +28,13 @@ export function plainText(html:string) {
 
 type DownloadStatus = {loading:boolean;problem?:string};
 
-export function useAttachmentDownloads() {
+export function useAttachmentDownloads(revision:string|undefined) {
   const requests=useRef(new Map<string,AbortController>());
   const [status,setStatus]=useState<Record<string,DownloadStatus>>({});
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const pending=requests.current;
     return ()=>{for(const controller of pending.values()) controller.abort();};
-  },[]);
+  },[revision]);
 
   async function download(filename:string,url:string) {
     if(requests.current.has(url)) return;
@@ -83,9 +83,9 @@ export type TicketArticle = Article & {subject:string};
 
 type ArticleAction = (article:TicketArticle,trigger:HTMLButtonElement)=>void;
 
-export function TicketEntry({article,attachmentDownloads,projectId,ticketId,replyId,forwarding,locked,replyTo,forward,quote}:{
+export function TicketEntry({article,attachmentDownloads,projectId,ticketId,revision,replyId,forwarding,locked,replyTo,forward,quote}:{
   article:TicketArticle; attachmentDownloads:ReturnType<typeof useAttachmentDownloads>;
-  projectId:string; ticketId:number; replyId?:number; forwarding:boolean; locked:boolean;
+  projectId:string; ticketId:number; revision?:string; replyId?:number; forwarding:boolean; locked:boolean;
   replyTo:ArticleAction; forward:ArticleAction; quote:(article:TicketArticle)=>void;
 }) {
   return <li data-kind={article.kind ?? 'unknown'}>
@@ -101,8 +101,8 @@ export function TicketEntry({article,attachmentDownloads,projectId,ticketId,repl
       <p>{article.body}</p>
       {article.attachments?.length ? <div className="communication-attachments">
         {article.attachments.map((attachment,index)=>{
-          if(!attachment.id) return <small className="communication-attachment" key={`name:${index}`}>{attachment.filename}</small>;
-          const url=`/api/v1/projects/${projectId}/zammad/attachment?ticket=${ticketId}&article=${article.id}&attachment=${attachment.id}`;
+          if(!attachment.id || !revision) return <small className="communication-attachment" key={`name:${index}`}>{attachment.filename}</small>;
+          const url=`/api/v1/projects/${projectId}/zammad/attachment?ticket=${ticketId}&article=${article.id}&attachment=${attachment.id}&revision=${revision}`;
           return <ArticleAttachment key={attachment.id} filename={attachment.filename} status={attachmentDownloads.status[url]}
             download={()=>void attachmentDownloads.download(attachment.filename,url)}/>;
         })}

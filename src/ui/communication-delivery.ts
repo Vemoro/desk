@@ -6,7 +6,7 @@ import { ConfirmationRequests, type Run } from './widgets';
 
 export type AttemptStatus = 'pending'|'unknown'|'failed'|'sent';
 export type Conversation = {
-  ticket?:{number:string;title?:string;url:string;revision?:string};
+  ticket?:{number:string;title?:string;url:string;revision:string};
   articles:Article[]; outgoing:(Row & {status:AttemptStatus})[]; problem?:string;
 };
 export const attemptLabels:Record<AttemptStatus,string>={
@@ -22,7 +22,7 @@ export function draftAttemptRow(draft:MessageDraft,status:AttemptStatus) {
 
 export type RequestZammad = (suffix:string,input:unknown)=>Promise<{id?:string;status:AttemptStatus}>;
 
-export function useTicketConversation(projectId:string,ticketId:number|null,zammad:boolean,onLoad:(current:Conversation)=>void) {
+export function useTicketConversation(projectId:string,ticketId:number|null,revision:string|null,zammad:boolean,onLoad:(current:Conversation)=>void) {
   const confirmationRequests=useContext(ConfirmationRequests);
   const outgoingKey='zammad-outgoing:'+projectId+':';
   const [loadedConversation,setConversation]=useState<Conversation|null>(null);
@@ -38,6 +38,11 @@ export function useTicketConversation(projectId:string,ticketId:number|null,zamm
     try {
       const current=await api<Conversation>('projects/'+projectId+'/zammad');
       if(version!==refreshVersion.current) return;
+      if (current.ticket && current.ticket.revision!==revision) {
+        setConversation(null);
+        setProblem('Die Ticketverknüpfung hat sich geändert. Lade die Projektseite erneut.');
+        return;
+      }
       onLoad(current);
       setConversation(current);
       setProblem(current.problem ?? '');
@@ -67,7 +72,7 @@ export function useTicketConversation(projectId:string,ticketId:number|null,zamm
       if(visible) void refresh();
     });
     return ()=>{visible=false;refreshVersion.current++;};
-  },[outgoingKey,ticketId,zammad,confirmationRequests]);
+  },[outgoingKey,ticketId,revision,zammad,confirmationRequests]);
 
 
   return {loadedConversation,setConversation,problem,loading,refresh,outgoingKey};
@@ -139,8 +144,9 @@ export function useSendingAttempt(setConversation:Dispatch<SetStateAction<Conver
     retryVersion,retryInProgress,clearDraft,applyAttemptResult,confirmLoadedAttempt};
 }
 
-export function ticketDelivery({attempt,request,refresh,run,ticketId}:{
-  attempt:ReturnType<typeof useSendingAttempt>; request:RequestZammad; refresh:()=>Promise<Conversation|undefined>; run:Run; ticketId:number|null;
+export function ticketDelivery({attempt,request,refresh,run,ticketId,revision}:{
+  attempt:ReturnType<typeof useSendingAttempt>; request:RequestZammad; refresh:()=>Promise<Conversation|undefined>;
+  run:Run; ticketId:number|null; revision:string|null;
 }) {
   const {draft,setLocked,clearDraft,needsAttemptCheck,setNeedsAttemptCheck,missingAttempt,setMissingAttempt,draftStatus,
     draftAction,setDraftActionRunning,setReplayError,retryInProgress,applyAttemptResult}=attempt;
@@ -154,7 +160,10 @@ export function ticketDelivery({attempt,request,refresh,run,ticketId}:{
     } catch(error) {
       if(isCurrent() && draft.current?.id===current.id) {
         // A gateway error can arrive after Desk has already accepted the message.
-        if(error instanceof ApiError &&
+        if (error instanceof ApiError && ['zammad_ticket_link_changed','zammad_ticket_origin_conflict'].includes(error.code ?? '')) {
+          clearDraft();
+          await refresh();
+        } else if(error instanceof ApiError &&
           (error.code==='zammad_message_not_stored' || error.code==='invalid_input')) clearDraft();
         else setNeedsAttemptCheck(true);
       }
@@ -169,9 +178,9 @@ export function ticketDelivery({attempt,request,refresh,run,ticketId}:{
 
   async function sendMessage(values:Record<string,string>,file:File|undefined,target?:ReplyTarget,note=false) {
     return run(async isCurrent=>{
-      if(draft.current) return;
+      if(draft.current || !revision) return;
       if(file && file.size>5_242_880) throw new Error('PDF-Anhänge sind bis 5 MB möglich.');
-      const message:Record<string,unknown>={...values,id:crypto.randomUUID()};
+      const message:Record<string,unknown>={...values,id:crypto.randomUUID(),revision};
       if(note) message.ticketId=ticketId;
       if(target && target.forwardBody===undefined) {
         message.recipient=target.recipient;
@@ -205,7 +214,7 @@ export function ticketDelivery({attempt,request,refresh,run,ticketId}:{
       await run(async isCurrent=>{
         if(replay) return deliver(current,isCurrent);
         try {
-          const result=await request(`outgoing/${current.id}`,{retry:false});
+          const result=await request(`outgoing/${current.id}`,{retry:false,revision:current.payload.revision});
           if(!isCurrent() || draft.current?.id!==current.id) return;
           const refreshed=await refresh();
           if(isCurrent() && retryInProgress.current!==current.id) applyAttemptResult(current.id,result.status,refreshed);

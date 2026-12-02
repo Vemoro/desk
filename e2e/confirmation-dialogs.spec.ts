@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { signIn, project } from './session';
+import { signIn, project, ticketRevision } from './session';
 
-const projectRow={id:'projekt',name:'Musterinstallation',stage:'planning',zammad_ticket_id:42};
+const projectRow={id:'projekt',name:'Musterinstallation',stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision};
 const position={id:'position',project_id:projectRow.id,kind:'sell',name:'Montagekoffer',quantity:2,unit_cents:1400};
 const attempt={id:'versuch',subject:'Angebot für die Musterinstallation',status:'unknown'};
 const dialog= (page:Page)=>page.getByRole('dialog');
@@ -79,12 +79,12 @@ for(const status of ['sent','failed','unknown','http'] as const){
     let outgoingStatus='unknown';
     let requests=0;
     await page.route('**/api/v1/projects/projekt/zammad',route=>route.fulfill({json:{
-      ticket:{id:42,number:'42',url:'https://zammad.example.test/#ticket/zoom/42'},
+      ticket:{revision:ticketRevision,id:42,number:'42',url:'https://zammad.example.test/#ticket/zoom/42'},
       articles:[],outgoing:[{...attempt,status:outgoingStatus}],
     }}));
     await page.route('**/api/v1/projects/projekt/zammad/outgoing/versuch',route=>{
       expect(route.request().method()).toBe('POST');
-      expect(route.request().postDataJSON()).toEqual({retry:true});
+      expect(route.request().postDataJSON()).toEqual({retry:true,revision:ticketRevision});
       requests++;
       if(status==='http') return route.fulfill({status:409,json:{error:'Bitte zuerst den Ticketverlauf prüfen.'}});
       outgoingStatus=status;
@@ -137,7 +137,7 @@ for(const scenario of [
       let saved=false;
       await page.route('**/api/v1/lines?*',route=>route.fulfill({json:saved ? [] : [position]}));
       await page.route('**/api/v1/projects/projekt/zammad',route=>route.fulfill({json:{
-        ticket:{id:42,number:'42',url:'https://zammad.example.test/#ticket/zoom/42'},
+        ticket:{revision:ticketRevision,id:42,number:'42',url:'https://zammad.example.test/#ticket/zoom/42'},
         articles:[],outgoing:[{...attempt,status:saved ? 'sent' : attempt.status}],
       }}));
       await page.route(scenario.path,async route=>{

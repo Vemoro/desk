@@ -1,10 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { holdRoute, project, settleResponse, signIn } from './session';
+import { holdRoute, project, settleResponse, signIn, ticketRevision } from './session';
 
 const projectName='Musterinstallation';
 const emptyLabel='Dieses Ticket enthält noch keine Nachrichten.';
 const loadingLabel='Ticketverlauf wird geladen …';
-const ticket={id:42,number:'42',title:'Anfrage vom Musterbüro',url:'https://zammad.example.test/'};
+const ticket={revision:ticketRevision,id:42,number:'42',title:'Anfrage vom Musterbüro',url:'https://zammad.example.test/'};
 const path='**/api/v1/projects/muster/zammad';
 const outgoing=[{id:'attempt',subject:'Angebot gesendet',status:'sent'}];
 
@@ -36,7 +36,7 @@ test('Der Fokus bleibt beim Tab-Umlauf im kleinen Ticketdialog sichtbar',async({
 });
 
 async function openTarget(page:Page) {
-  const record={id:'muster',name:projectName,stage:'planning',zammad_ticket_id:42};
+  const record={id:'muster',name:projectName,stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision};
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[record]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await signIn(page);
@@ -97,6 +97,26 @@ test('Fehler beim ersten Abruf zeigt keinen leeren Ticketverlauf',async({page})=
   await expect(history.getByText(emptyLabel,{exact:true})).toHaveCount(0);
   await expect(history).toHaveAttribute('aria-busy','false');
   await expect(page.getByRole('status').filter({hasText:loadingLabel})).toHaveCount(0);
+});
+
+test('Eine neue Zuordnung derselben Ticket-ID ersetzt keinen offenen Entwurf',async({page})=>{
+  let reconnected=false;
+  const nextRevision='58dd8045-3d91-4aeb-93ac-2185a4adaabe';
+  await page.route(path,route=>route.fulfill({json:reconnected ? {
+    ...thread('Neu verknüpft'),ticket:{...ticket,revision:nextRevision},
+  } : thread('Alte Zuordnung')}));
+  await openTarget(page);
+  const history=page.getByRole('region',{name:'Ticketverlauf'});
+  await expect(history.getByText('Alte Zuordnung')).toBeVisible();
+  await history.getByRole('button',{name:'In Notiz zitieren'}).click();
+  await expect(page.getByRole('textbox',{name:'Interne Notiz'})).toHaveValue(/Alte Zuordnung/);
+
+  reconnected=true;
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  await expect(history.getByRole('alert')).toHaveText('Die Ticketverknüpfung hat sich geändert. Lade die Projektseite erneut.');
+  await expect(history.getByText('Alte Zuordnung')).toHaveCount(0);
+  await expect(history.getByText('Neu verknüpft')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Notiz hinzufügen'})).toHaveCount(0);
 });
 
 function thread(subject:string) {

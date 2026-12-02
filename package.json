@@ -16,6 +16,7 @@
     "test": "bun test tests",
     "migrate": "bun scripts/migrate.ts",
     "admin": "bun scripts/admin.ts",
+    "zammad:confirm": "bun scripts/zammad-confirm.ts",
     "demo": "bun scripts/demo.ts",
     "e2e": "playwright test --project core",
     "docs:screenshots": "playwright test --project screenshots",

@@ -17,18 +17,22 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
   const project=await saveCore('projects',{name:'Büroinstallation',contact_id:contact.id}) as {id:string};
   const ticket=300_000_000+crypto.getRandomValues(new Uint32Array(1))[0]!%100_000_000;
   const other=ticket+1;
+  const revision=crypto.randomUUID();
   const file={id:41,filename:'Materialliste Westflügel.pdf'};
   const article={id:12,ticket_id:ticket,body:'Synthetische Anfrage',type:'email',sender:'Customer',internal:false,
     attachments:[file,{id:42,filename:file.filename},{filename:'Alte Anlage.pdf',id:'ohne-Nummer'}]};
   const held=Promise.withResolvers<void>();
   const release=Promise.withResolvers<void>();
   let holdDownload=false;
+  let foreignHistory=false;
+  let requests=0;
   const payloads: Record<number,string>={41:'%PDF-1.4\nMuster A\n%%EOF',42:'%PDF-1.4\nMuster B\n%%EOF'};
   let downloads=0;
   const service=Bun.serve({port:0,hostname:'127.0.0.1',async fetch(request){
     const path=new URL(request.url).pathname;
+    requests++;
     if(path===`/api/v1/tickets/${ticket}`) return Response.json({id:ticket,number:'1042',title:'Musteranfrage'});
-    if(path===`/api/v1/ticket_articles/by_ticket/${ticket}`) return Response.json([article]);
+    if(path===`/api/v1/ticket_articles/by_ticket/${ticket}`) return Response.json([foreignHistory ? {...article,ticket_id:other} : article]);
     if(path==='/api/v1/ticket_articles/12') return Response.json(article);
     if(path==='/api/v1/ticket_articles/13') return Response.json({...article,id:13,ticket_id:other});
     const number=Number(path.split('/').at(-1));
@@ -45,12 +49,12 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
     headers:authenticated ? {Authorization:`Bearer ${token.token}`} : undefined,
   }));
   const select=(selected:number,articleId:number,attachmentId:number,authenticated=true)=>
-    call(`/attachment?ticket=${selected}&article=${articleId}&attachment=${attachmentId}`,authenticated);
+    call(`/attachment?ticket=${selected}&article=${articleId}&attachment=${attachmentId}&revision=${revision}`,authenticated);
   try{
     process.env.ZAMMAD_URL=service.url.origin;
     process.env.ZAMMAD_TOKEN='muster-zammad-token';
     await db.unsafe(`UPDATE projects SET zammad_ticket_id=$1,zammad_ticket_origin=$3,
-      zammad_ticket_revision=gen_random_uuid() WHERE id=$2`,[ticket,project.id,service.url.origin]);
+      zammad_ticket_revision=$4 WHERE id=$2`,[ticket,project.id,service.url.origin,revision]);
     expect((await select(ticket,12,41,false)).status).toBe(401);
     expect((await select(other,12,41)).status).toBe(404);
     expect((await select(ticket,13,41)).status).toBe(404);
@@ -58,6 +62,11 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
     expect(downloads).toBe(0);
     const history=await (await call('')).json() as {articles:{attachments:unknown[]}[]};
     expect(history.articles[0]?.attachments).toEqual([file,{id:42,filename:file.filename},{filename:'Alte Anlage.pdf'}]);
+    foreignHistory=true;
+    const invalidHistory=await call('');
+    expect(invalidHistory.status).toBe(502);
+    expect(await invalidHistory.text()).not.toContain(file.filename);
+    foreignHistory=false;
     for(const number of [41,42]){
       const download=await select(ticket,12,number);
       expect(download.status).toBe(200);
@@ -72,12 +81,14 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
     const pending=select(ticket,12,41);
     try{
       await Promise.race([held.promise,pending.then(()=>{throw new Error('Binäranfrage nicht erreicht.');})]);
-      await db.unsafe('UPDATE projects SET zammad_ticket_id=$1,zammad_ticket_revision=gen_random_uuid() WHERE id=$2',
-        [other,project.id]);
+      await db.unsafe('UPDATE projects SET zammad_ticket_revision=gen_random_uuid() WHERE id=$1',[project.id]);
     }finally{
       release.resolve();
     }
     expect((await pending).status).toBe(404);
+    const beforeStaleRequest=requests;
+    expect((await select(ticket,12,41)).status).toBe(404);
+    expect(requests).toBe(beforeStaleRequest);
   }finally{
     if(previousUrl===undefined) delete process.env.ZAMMAD_URL; else process.env.ZAMMAD_URL=previousUrl;
     if(previousToken===undefined) delete process.env.ZAMMAD_TOKEN; else process.env.ZAMMAD_TOKEN=previousToken;
