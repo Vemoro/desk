@@ -57,7 +57,9 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
         </button>
         <Expand title="Ist-Kosten erfassen"><Form caption="Kosten speichern" fields={[
         {name:'reference',label:'Belegreferenz',required:true},{name:'name',label:'Bezeichnung',required:true},{name:'amount',label:'Netto in Euro',required:true},
-      ]} submit={(fields)=>run(()=>api('costs','POST',{entries:[{project_id:project.id,source:'manual',reference:fields.reference,name:fields.name,cents:money(fields.amount)}]}),'Ist-Kosten gespeichert.')}/></Expand></div>
+      ]} submit={(fields)=>run(()=>api(`projects/${project.id}/costs`,'POST',{
+        reference:fields.reference,name:fields.name,cents:money(fields.amount),
+      }),'Ist-Kosten gespeichert.',{reportInlineError:true})}/></Expand></div>
       {term && costs.length>0 && !visibleCosts.length
         ? <ListEmpty action={<button type="button" onClick={clearSearch}>Suche leeren</button>}>
           Keine Belege für diese Filter.

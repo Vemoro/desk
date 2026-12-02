@@ -21,7 +21,7 @@ test('Kostenquelle filtert nur Belege des offenen Projekts und lässt Projektken
     {id:'buy',project_id:'first',kind:'buy',name:'Muster-Einkauf',quantity:2,unit_cents:1250},
     {id:'sale',project_id:'first',kind:'sell',name:'Muster-Verkauf',quantity:3,unit_cents:2200},
   ]}));
-  await page.route('**/api/v1/costs',route=>{
+  await page.route('**/api/v1/projects/first/costs',route=>{
     expect(route.request().method()).toBe('POST');
     costs=++refreshes===1 ? originalCosts.filter(entry=>entry.id!=='a') : originalCosts;
     return route.fulfill({json:{inserted:1}});
