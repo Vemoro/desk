@@ -42,7 +42,11 @@ for(const example of disappearingRows) {
     await page.keyboard.press('Tab');
     await expect(period).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(oldRow.getByRole('button')).toBeFocused();
+    await expect(oldRow.getByRole('link',{name:example.old,exact:true})).toBeFocused();
+    if(example.period==='later') {
+      await page.keyboard.press('Tab');
+      await expect(oldRow.getByRole('button')).toBeFocused();
+    }
     const requests:string[]=[];
     const track=(request:Request)=>{
       if(new URL(request.url()).pathname.startsWith('/api/v1/')) requests.push(request.url());
@@ -55,7 +59,7 @@ for(const example of disappearingRows) {
     await expect(period).toHaveValue(example.period);
     await expect(assignee).toHaveValue('unassigned');
     if(example.remaining) {
-      const next=rows.filter({hasText:example.remaining}).getByRole('button');
+      const next=rows.filter({hasText:example.remaining}).getByRole('link',{name:example.remaining,exact:true});
       await page.keyboard.press('Tab');
       await expect(next).toBeFocused();
     } else {
@@ -73,11 +77,11 @@ test('Tageswechsel belässt den Fokus in einer erhaltenen Zeile',async({page})=>
   await period.focus();
   await page.keyboard.press('Tab');
   const row=rows.filter({hasText:'Lieferzeit bestätigen'});
-  const button=row.getByRole('button');
-  await expect(button).toBeFocused();
+  const taskLink=row.getByRole('link',{name:'Lieferzeit bestätigen',exact:true});
+  await expect(taskLink).toBeFocused();
   await page.clock.fastForward(45_000);
   await expect(row.getByText('Überfällig',{exact:true})).toBeVisible();
-  await expect(button).toBeFocused();
+  await expect(taskLink).toBeFocused();
 });
 
 test('Tageswechsel belässt den Fokus außerhalb der Aufgabenliste',async({page})=>{
