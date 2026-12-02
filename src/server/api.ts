@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectTimelineResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -8,7 +9,7 @@ import { zammadNoteInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse } from './contracts';
 import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
-import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, setReservation } from './stock';
+import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { checkZammadConnection, conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
 import { integrationStatus } from './remote';
@@ -95,6 +96,11 @@ get('/projects/{id}/history','Projektverlauf abrufen',async ({path,limit,offset}
   await getProject(path[1]);
   return listProjectHistory(path[1],limit,offset);
 },{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',response:projectHistoryResponse});
+get('/projects/{id}/timeline','Projektverlauf einschließlich Terminänderungen abrufen',async ({path,limit,offset})=>{
+  const projectId=id.parse(path[1]);
+  await getProject(projectId);
+  return listProjectHistory(projectId,limit,offset,true);
+},{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',response:projectTimelineResponse});
 get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
 action('POST','/projects/{id}/costs','Manuelle Ist-Kosten im Projekt speichern',projectCostInput,
   ({path},input)=>saveManualCost(id.parse(path[1]),input));
@@ -111,6 +117,10 @@ get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',({sear
 action('POST','/reservations','Ressource vormerken',reservationInput,({actor,requestKey},input)=>
   createReservation(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true});
 action('PATCH','/reservations/{id}','Reservierung festlegen oder freigeben',reservationStatus,({actor,path},input)=>setReservation(path[1],input.status,actor.id));
+get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
+  ({path})=>readReservationPeriod(id.parse(path[1])),{response:reservationPeriodResponse});
+action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
+  ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),{response:reservationPeriodResponse});
 get('/stock','Lagerbestand je Lagerort',()=>listStock());
 get('/movements','Lagerbewegungen',({limit,offset})=>listMovements(limit,offset),{pageOrder:'Zeitpunkt absteigend, ID'});
 action('POST','/movements','Lagerbewegung erfassen',movementInput,({actor,requestKey},input)=>createMovement(input,actor.id,requestKey),{keyed:true});

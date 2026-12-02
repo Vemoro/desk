@@ -15,6 +15,7 @@ import { localDayRange, useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { emptyReservationFilters, matchesReservationQuery, ReservationFilters } from './reservation-filters';
 import { ReservationExport } from './reservation-export';
+import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
 import { WorkStatus } from './work-status';
 import { contactChoices } from './object-choice';
 
@@ -235,6 +236,7 @@ function overlapsReservationDay(row:Row,{start,end}:ReturnType<typeof localDayRa
 
 function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
+  const [periodEdit,setPeriodEdit]=useState<PeriodEdit>();
   const [filters,setFilters]=useState(emptyReservationFilters);
   const resourceSelector=useRef<HTMLSelectElement>(null);
   const focusedStatusAction=useRef<HTMLButtonElement>(null);
@@ -242,6 +244,7 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
   const query=filters.query.trim().toLowerCase();
   const dayRange=day ? localDayRange(day) : undefined;
   const equipmentIds=new Set(data.items.filter(item=>item.kind==='equipment').map(item=>item.id));
+  const usedReservations=new Set(data.movements.map(movement=>movement.reservation_id));
   const visibleReservations=data.reservations.filter((row)=>
     row.project_id===project.id
     && (!resource || (row.user_id?'user':'item')===resource)
@@ -309,13 +312,17 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
         <ReservationActions row={row} resource={row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)}
           location={row.item_id?name(data.locations,row.location_id):undefined}
           canBook={['confirmed','running'].includes(project.stage)} blocked={blockedPeople.has(row.user_id)}
-          onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation}/>],
+          canReschedule={isOpenProject(project.stage) && !usedReservations.has(row.id)}
+          onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation} editPeriod={setPeriodEdit}/>],
     }))}/>}{confirmation && <ConfirmDialog confirmation={confirmation} run={run}
-      dismiss={()=>setConfirmation(undefined)} fallbackFocus={resourceSelector}/>}</Panel>;
+      dismiss={()=>setConfirmation(undefined)} fallbackFocus={resourceSelector}/>}
+    {periodEdit && <ReservationPeriodDialog edit={periodEdit} run={run}
+      dismiss={()=>setPeriodEdit(undefined)} fallbackFocus={resourceSelector}/>}</Panel>;
 }
 
-function ReservationActions({row,resource,location,canBook,blocked,onFocus,onBlur,run,confirm}:{
-  row:Row;resource:string;location?:string;canBook:boolean;blocked:boolean;run:Run;confirm:(confirmation:Confirmation)=>void;
+function ReservationActions({row,resource,location,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
+  row:Row;resource:string;location?:string;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
+  confirm:(confirmation:Confirmation)=>void;editPeriod:(edit:PeriodEdit)=>void;
   onFocus:(event:FocusEvent<HTMLButtonElement>)=>void;onBlur:(event:FocusEvent<HTMLButtonElement>)=>void;
 }) {
   const context=useId();
@@ -323,6 +330,9 @@ function ReservationActions({row,resource,location,canBook,blocked,onFocus,onBlu
   const reservation=[resource,location,`${moment(row.starts_at)} bis ${moment(row.ends_at)}`].filter(Boolean).join(' · ');
   return <RowActions>
     <span id={context} className="sr-only">{reservation}</span>
+    {canReschedule && !blocked && Date.parse(row.starts_at)>Date.now() &&
+      <button type="button" aria-describedby={context} onFocus={onFocus} onBlur={onBlur}
+        onClick={event=>editPeriod({id:row.id,resource,trigger:event.currentTarget})}>Zeitraum ändern</button>}
     <button type="button" className="danger" aria-describedby={context} onFocus={onFocus} onBlur={onBlur} onClick={event=>confirm({
       actionKey:`reservation-release:${row.id}`,title:'Reservierung freigeben',actionLabel:'Reservierung freigeben',danger:true,
       description:`Die Reservierung „${reservation}“ wird freigegeben. Wenn du die Ressource wieder einplanen möchtest, lege eine neue Reservierung an.`,

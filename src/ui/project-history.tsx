@@ -1,21 +1,31 @@
 import { useEffect, useState } from 'react';
-import type { ProjectHistoryEntry } from '../server/contracts';
+import type { ProjectTimelineEntry } from '../server/contracts';
 import { api, moment, movementStages, projectStages, reservationStages } from './client';
 import { Panel, Table } from './widgets';
+import { reservationPeriodMoment } from './reservation-period-time';
 
 const pageSize=50;
 const lastOffset=1_000_000;
 const sourceLabel={desk:'',haben:'Haben-Abgleich',project:'Automatische Freigabe'};
 
-function eventLabel(event:ProjectHistoryEntry) {
+function eventLabel(event:ProjectTimelineEntry) {
   if (event.kind==='stage') return 'Status geändert';
   if (event.kind==='reservation') return reservationStages[event.status];
+  if (event.kind==='reservation_period') return 'Zeitraum geändert';
   return movementStages[event.status];
 }
 
-function details(event:ProjectHistoryEntry) {
+function details(event:ProjectTimelineEntry) {
   if (event.kind==='stage') return `${projectStages[event.previous_status ?? '']} → ${projectStages[event.status]}`;
   const resource=event.inventory_number ? `${event.resource_name} (${event.inventory_number})` : event.resource_name;
+  if (event.kind==='reservation_period') {
+    const {previous_starts_at,previous_ends_at,starts_at,ends_at}=event.period_change;
+    return <>{[resource,event.location_name].filter(Boolean).join(' · ')}
+      <small>Vorher <time dateTime={previous_starts_at}>{reservationPeriodMoment(previous_starts_at)}</time>
+        {' bis '}<time dateTime={previous_ends_at}>{reservationPeriodMoment(previous_ends_at)}</time></small>
+      <small>Jetzt <time dateTime={starts_at}>{reservationPeriodMoment(starts_at)}</time>
+        {' bis '}<time dateTime={ends_at}>{reservationPeriodMoment(ends_at)}</time></small></>;
+  }
   return [resource && (event.location_name ? `${event.quantity} × ${resource}` : resource),
     event.location_name,event.correction_reason].filter(Boolean).join(' · ') || '–';
 }
@@ -23,12 +33,12 @@ function details(event:ProjectHistoryEntry) {
 export function ProjectHistory({projectId}:{projectId:string}) {
   const [offset,setOffset]=useState(0);
   const [attempt,setAttempt]=useState(0);
-  const [entries,setEntries]=useState<ProjectHistoryEntry[]>();
+  const [entries,setEntries]=useState<ProjectTimelineEntry[]>();
   const [problem,setProblem]=useState('');
 
   useEffect(()=>{
     let current=true;
-    void api<ProjectHistoryEntry[]>(`projects/${projectId}/history?limit=${pageSize+1}&offset=${offset}`).then(
+    void api<ProjectTimelineEntry[]>(`projects/${projectId}/timeline?limit=${pageSize+1}&offset=${offset}`).then(
       result=>{if (current) setEntries(result);},
       error=>{if (current) setProblem(error instanceof Error ? error.message : 'Der Projektverlauf konnte nicht geladen werden.');},
     );

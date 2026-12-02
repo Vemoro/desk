@@ -65,6 +65,10 @@ const planningTimestamp = z.iso.datetime({offset:true})
   .regex(/^(?!0000-)(?!.*\.\d{7})/,'Ein Zeitstempel im Jahr 0001 bis 9999 mit bis zu sechs Nachkommastellen ist erforderlich.')
   .regex(/^(?!.*[+-](?:1[6-9]|2[0-3]):\d{2}$)/,'Der Zeitzonenoffset darf höchstens 15 Stunden und 59 Minuten betragen.')
   .meta({format:'date-time'});
+export const reservationPeriodInput = z.strictObject({
+  starts_at: planningTimestamp, ends_at: planningTimestamp, revision: id,
+});
+export const reservationPeriodResponse = reservationPeriodInput.extend({ id });
 export const planningRange = z.object({
   from:planningTimestamp.describe('Beginn des Zeitfensters inklusive. Jahre 0001 bis 9999, bis zu sechs Nachkommastellen, UTC-Offset bis ±15:59.'),
   to:planningTimestamp.describe('Ende des Zeitfensters exklusive und nach from. Jahre 0001 bis 9999, bis zu sechs Nachkommastellen, UTC-Offset bis ±15:59.'),
@@ -91,14 +95,27 @@ export const movementInput = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['issue','return','consume']), reservation_id: id, quantity }),
 ]);
 export const movementCorrection = z.strictObject({ quantity, reason: memo.min(1) });
-export const projectHistoryResponse = z.array(z.strictObject({
+const projectHistoryEvent = z.strictObject({
   id, created_at:z.iso.datetime(), actor_id:id.nullable(), actor_name:z.string().nullable(),
   kind:z.enum(['stage','reservation','movement']), source:z.enum(['desk','haben','project']),
   status:z.enum([...stages,'firm','released','receive','issue','return','consume','correct_receive','correct_consume']),
   previous_status:projectStage.shape.stage.nullable(), reservation_id:id.nullable(),
   resource_name:z.string().nullable(), inventory_number:z.string().nullable(), location_name:z.string().nullable(),
   quantity:z.number().int().positive().nullable(), correction_reason:z.string().nullable(),
-}));
+});
+export const projectHistoryResponse = z.array(projectHistoryEvent);
+const periodChange = z.strictObject({
+  previous_starts_at:z.iso.datetime(), previous_ends_at:z.iso.datetime(),
+  starts_at:z.iso.datetime(), ends_at:z.iso.datetime(),
+});
+export const projectTimelineResponse = z.array(z.union([
+  projectHistoryEvent.extend({period_change:z.null()}),
+  projectHistoryEvent.extend({
+    kind:z.literal('reservation_period'), source:z.literal('desk'), status:z.literal('rescheduled'),
+    previous_status:z.null(), period_change:periodChange,
+  }),
+]));
+export type ProjectTimelineEntry = z.infer<typeof projectTimelineResponse>[number];
 export type ProjectHistoryEntry = z.infer<typeof projectHistoryResponse>[number];
 export const costInput = z.strictObject({
   project_id: id.nullable().optional(), source: title, reference: title,
