@@ -2,17 +2,16 @@ import { z } from 'zod';
 import { db, first, rows, type Query } from './db';
 import { DeskError } from './errors';
 import { integration, integrationStatus, RemoteError } from './remote';
-import type { zammadCreateInput, zammadMessage, zammadNoteInput } from './contracts';
+import { ticketId as projectTicketId, zammadRecordId, type zammadCreateInput, type zammadMessage, type zammadNoteInput } from './contracts';
 import { assertTicketOrigin, assertTicketRevision, projectTicketLink, ticketOriginProblem, writeTicketLink } from './zammad-ticket-link';
 
-const ticketSchema = z.object({ id: z.number().int().positive(), number: z.string(), title: z.string() });
+const ticketSchema = z.object({ id:projectTicketId, number:z.string(), title:z.string() });
 const attachmentSchema = z.object({ filename:z.string(), id:z.unknown().optional() });
-const zammadId = z.number().int().positive();
-const articleSchema = z.object({ id: z.number().int().positive(), body: z.string(), subject: z.string().nullable().optional(),
+const articleSchema = z.object({ id:zammadRecordId, body: z.string(), subject: z.string().nullable().optional(),
   from: z.string().nullable().optional(), created_at: z.string().optional(), content_type: z.string().optional(),
   attachments: z.array(attachmentSchema).optional() });
 const articleMetadata = z.object({
-  ticket_id:z.number().int().positive(),
+  ticket_id:projectTicketId,
   type:z.string(),
   sender:z.string(),
   internal:z.boolean(),
@@ -171,7 +170,7 @@ async function loadArticles(remote: ReturnType<typeof integration>, id: number) 
   return articles.data.map((article,index)=>{
     const context = articleContext(source[index],article,id);
     const attachments=article.attachments?.map(item=>{
-      const identifier=zammadId.safeParse(item.id);
+      const identifier=zammadRecordId.safeParse(item.id);
       return {filename:attachmentName(item.filename),...(identifier.success ? {id:identifier.data} : {})};
     });
     return { ...article, attachments, kind:context.kind, ...(context.reply ? {
@@ -186,20 +185,32 @@ export async function downloadAttachment(projectId:string,ticketId:number,articl
   const remote=integration('ZAMMAD');
   assertTicketOrigin(link,remote.origin);
   try {
-    const article=articleSchema.extend({ticket_id:zammadId}).safeParse(await remote.request(`/ticket_articles/${articleId}`));
+    const article=articleSchema.extend({ticket_id:projectTicketId}).safeParse(await remote.request(`/ticket_articles/${articleId}`));
     if(!article.success || article.data.id!==articleId || article.data.ticket_id!==ticketId) throw attachmentMissing();
     const file=article.data.attachments?.find(item=>item.id===attachmentId);
     if(!file) throw attachmentMissing();
     const upstream=await remote.download(`/ticket_attachment/${ticketId}/${articleId}/${attachmentId}`,signal);
-    try {
+    async function requireCurrentLink() {
       const current=await projectTicketLink(projectId);
-      if(current.revision!==link.revision || current.ticketId!==link.ticketId || current.origin!==link.origin) {
-        throw attachmentMissing();
-      }
+      if(current.revision!==revision || current.ticketId!==ticketId || current.origin!==link.origin) throw attachmentMissing();
+    }
+    try {
+      await requireCurrentLink();
       if(upstream.status!==200 || !upstream.body) throw new RemoteError('Zammad hat keine vollständige Datei geliefert.');
       const filename=encodeURIComponent(attachmentName(file.filename)).replace(/['()*]/g,character=>
         `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
-      return new Response(upstream.body,{headers:{
+      let firstChunk=true;
+      const checkedBody=upstream.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({
+        async transform(chunk,controller) {
+          if (firstChunk) {
+            await requireCurrentLink();
+            firstChunk=false;
+          }
+          controller.enqueue(chunk);
+        },
+        flush:requireCurrentLink,
+      }),{signal});
+      return new Response(checkedBody,{headers:{
         'Content-Type':'application/octet-stream',
         'Content-Disposition':`attachment; filename="Anhang"; filename*=UTF-8''${filename}`,
         'Cache-Control':'no-store',
@@ -308,7 +319,7 @@ async function deliver(remote: ReturnType<typeof integration>, current: Outgoing
       ...(current.in_reply_to ? { in_reply_to:current.in_reply_to } : {}),
       ...(current.attachment_name ? { attachments:[{ filename:current.attachment_name,data:current.attachment_data,'mime-type':'application/pdf' }] } : {}),
     });
-    const articleIdSchema=z.object({ id:z.number().int().positive() });
+    const articleIdSchema=z.object({ id:zammadRecordId });
     articleId = (note ? articleIdSchema.extend({internal:z.literal(true)}) : articleIdSchema).parse(result).id;
   } catch (error) {
     const status = error instanceof RemoteError && error.upstream && error.upstream >= 400 && error.upstream < 500 ? 'failed' : 'unknown';

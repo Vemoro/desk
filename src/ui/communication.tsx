@@ -62,6 +62,10 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   useNoteFocusAfterSave(composer,locked);
   const request:RequestZammad=(suffix,input)=>api('projects/'+project.id+'/zammad/'+suffix,'POST',input);
   const ticket=zammad ? loadedConversation?.ticket : undefined;
+  const pendingDelivery=confirmation?.actionKey.startsWith(outgoingKey);
+  useEffect(()=>{
+    if (!ticket && pendingDelivery) setConfirmation(undefined);
+  },[ticket,pendingDelivery]);
   const attachmentDownloads=useAttachmentDownloads(ticket?.revision);
   const {sendMessage,recoverDraft}=ticketDelivery({attempt,request,refresh,run,ticketId,revision:ticket?.revision ?? null});
   const draftAttempt=draft.current;
@@ -102,7 +106,8 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
     </Panel>
     <TicketDetails ticketId={ticketId} revision={revision} projectId={project.id} ticket={ticket} zammad={zammad} failed={Boolean(problem)}
       conversation={conversation} request={request} setConfirmation={setConfirmation}>{reference}</TicketDetails>
-    {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} dismiss={()=>setConfirmation(undefined)} fallbackFocus={zammadPanel}/>}
+    {confirmation && (!pendingDelivery || ticket) && <ConfirmDialog confirmation={confirmation} run={run}
+      dismiss={()=>setConfirmation(undefined)} fallbackFocus={zammadPanel}/>}
   </div>;
 }
 

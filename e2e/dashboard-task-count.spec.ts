@@ -18,7 +18,7 @@ test('Die Übersicht zählt alle Treffer vor dem Limit und aktualisiert sie um l
     {id:closed,name:'Abgerechnete Montage',stage:'complete'},
     {id:cancelled,name:'Abgesagte Montage',stage:'cancelled'},
   ].map(project=>({...project,contact_id:id(5),notes:'',due:null,offer_ref:'',invoice_ref:'',
-    external_link:'',communication_note:'',haben_offer_id:null,haben_offer:null,cost_center:'',zammad_ticket_id:null})));
+    external_link:'',communication_note:'',haben_offer_id:null,haben_offer:null,cost_center:'',zammad_ticket_id:null,zammad_ticket_origin:null,zammad_ticket_revision:null})));
   const task=(number:number,name:string,day:string|null,assignee_id:string|null,project_id=active,status='todo')=>({
     id:id(number),name,project_id,status,due:day && `2028-05-${day}T00:00:00.000Z`,assignee_id,kanban_position:number,
   });

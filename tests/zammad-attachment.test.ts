@@ -23,7 +23,9 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
     attachments:[file,{id:42,filename:file.filename},{filename:'Alte Anlage.pdf',id:'ohne-Nummer'}]};
   const held=Promise.withResolvers<void>();
   const release=Promise.withResolvers<void>();
+  const releaseChunk=Promise.withResolvers<void>();
   let holdDownload=false;
+  let holdBody=false;
   let foreignHistory=false;
   let requests=0;
   const payloads: Record<number,string>={41:'%PDF-1.4\nMuster A\n%%EOF',42:'%PDF-1.4\nMuster B\n%%EOF'};
@@ -39,6 +41,15 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
     if(path===`/api/v1/ticket_attachment/${ticket}/12/${number}` && payloads[number]){
       downloads++;
       if(holdDownload){held.resolve();await release.promise;}
+      if(holdBody) return new Response(new ReadableStream({
+        async start(controller) {
+          const encode=new TextEncoder();
+          controller.enqueue(encode.encode('%PDF-1.4\n'));
+          await releaseChunk.promise;
+          controller.enqueue(encode.encode('Muster Ende\n%%EOF'));
+          controller.close();
+        },
+      }));
       return new Response(payloads[number],{headers:{'Content-Type':'text/html','Content-Disposition':'inline','X-Untrusted':'discard'}});
     }
     return new Response(null,{status:404});
@@ -48,8 +59,8 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
   const call=(path:string,authenticated=true)=>handle(new Request(`http://desk.local/api/v1/projects/${project.id}/zammad${path}`,{
     headers:authenticated ? {Authorization:`Bearer ${token.token}`} : undefined,
   }));
-  const select=(selected:number,articleId:number,attachmentId:number,authenticated=true)=>
-    call(`/attachment?ticket=${selected}&article=${articleId}&attachment=${attachmentId}&revision=${revision}`,authenticated);
+  const select=(selected:number,articleId:number,attachmentId:number,authenticated=true,observed=revision)=>
+    call(`/attachment?ticket=${selected}&article=${articleId}&attachment=${attachmentId}&revision=${observed}`,authenticated);
   try{
     process.env.ZAMMAD_URL=service.url.origin;
     process.env.ZAMMAD_TOKEN='muster-zammad-token';
@@ -89,7 +100,19 @@ test('Zammad-Anhänge bleiben an Anmeldung, aktuellem Ticket und konkreter Nachr
     const beforeStaleRequest=requests;
     expect((await select(ticket,12,41)).status).toBe(404);
     expect(requests).toBe(beforeStaleRequest);
+    holdDownload=false;
+    holdBody=true;
+    const observed=crypto.randomUUID();
+    await db.unsafe('UPDATE projects SET zammad_ticket_revision=$2 WHERE id=$1',[project.id,observed]);
+    const streaming=await select(ticket,12,41,true,observed);
+    expect(streaming.status).toBe(200);
+    const reader=streaming.body!.getReader();
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('%PDF-1.4\n');
+    await db.unsafe('UPDATE projects SET zammad_ticket_revision=gen_random_uuid() WHERE id=$1',[project.id]);
+    releaseChunk.resolve();
+    await expect((async()=>{ while (!(await reader.read()).done) {} })()).rejects.toThrow('Anhang gehört nicht');
   }finally{
+    releaseChunk.resolve();
     if(previousUrl===undefined) delete process.env.ZAMMAD_URL; else process.env.ZAMMAD_URL=previousUrl;
     if(previousToken===undefined) delete process.env.ZAMMAD_TOKEN; else process.env.ZAMMAD_TOKEN=previousToken;
     service.stop(true);

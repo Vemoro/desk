@@ -91,6 +91,19 @@ test('OpenAPI beschreibt den Anhangsdownload mit Kennungen, Zuordnungsstand und 
   expect(byPath.get(operation+'/responses/200/content/application~1octet-stream/schema')).toEqual({type:'string',format:'binary'});
 });
 
+test('Der Zammad-Verlauf erlaubt Artikel- und Anhang-IDs oberhalb der Projekt-Ticketgrenze',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const schema=byPath.get('/paths/~1projects~1{id}~1zammad/get/responses/200/content/application~1json/schema');
+  const ajv=new Ajv2020({validateFormats:false});
+  const validate=ajv.compile(schema as object);
+  const ticket={id:42,number:'1042',title:'Musteranfrage',
+    revision:'ce1d8dd5-0828-478a-8203-c77b4a61e033',url:'https://zammad.example.test/'};
+  const largeId=2_147_483_648;
+  const articles=[{id:largeId,body:'Musteranfrage',kind:'internal-note',attachments:[{id:largeId,filename:'Muster.pdf'}]}];
+  expect(validate({ticket,articles,outgoing:[]})).toBe(true);
+  expect(validate({ticket:{...ticket,id:largeId},articles,outgoing:[]})).toBe(false);
+});
+
 test('Der API-Vertrag unterscheidet Sitzungen, Token und die Administrationsrolle',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   expect(byPath.get('/components/securitySchemes/session')).toMatchObject({type:'apiKey',in:'cookie',name:'desk-auth.session_token'});

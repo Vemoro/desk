@@ -119,6 +119,26 @@ test('Eine neue Zuordnung derselben Ticket-ID ersetzt keinen offenen Entwurf',as
   await expect(page.getByRole('button',{name:'Notiz hinzufügen'})).toHaveCount(0);
 });
 
+test('Ein Adresskonflikt schließt die Wiederholung und lässt den lokalen Versuch sichtbar',async({page})=>{
+  const pending=holdRoute();
+  const attempts=[{id:'muster-versuch',subject:'Prüfung Montageangebot',status:'unknown'}];
+  await page.route(path,route=>route.fulfill({json:{ticket,articles:[],outgoing:attempts}}));
+  await openTarget(page);
+  const retry=page.getByRole('button',{name:'Erneut senden'});
+  await expect(retry).toBeVisible();
+  await page.route(path,route=>pending.resolve(route));
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  const refresh=await pending.request;
+  await retry.click();
+  const dialog=page.getByRole('dialog',{name:'Zammad-Sendeversuch wiederholen'});
+  await expect(dialog).toBeVisible();
+
+  await settleResponse(page,refresh,{articles:[],outgoing:attempts,problem:'Dieses Ticket gehört zu einer anderen Zammad-Adresse.'});
+  await expect(dialog).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('row',{name:/Prüfung Montageangebot.*Ausgang unklar/})).toBeVisible();
+});
+
 function thread(subject:string) {
   return {ticket,outgoing:[],articles:[{id:1,kind:'internal-note',subject,body:'Synthetischer Ticketverlauf.'}]};
 }

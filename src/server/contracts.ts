@@ -130,7 +130,8 @@ export const costBatch = z.strictObject({ entries: z.array(costInput).min(1).max
 export const costAssignment = z.strictObject({ project_id: id.nullable() });
 export const habenOfferInput = z.strictObject({ id });
 export const habenContactInput = z.strictObject({ link_id: id.optional(), prefer: z.enum(['desk','haben']).optional() });
-export const ticketId = z.number().int().positive().max(2_147_483_647);
+export const zammadRecordId = z.number().int().positive();
+export const ticketId = zammadRecordId.max(2_147_483_647);
 export const zammadLinkInput = z.strictObject({ id: ticketId });
 export const zammadRevision = z.uuid();
 export const zammadTicketResponse = z.strictObject({
@@ -140,11 +141,11 @@ export const zammadConversationResponse = z.strictObject({
   ticket:zammadTicketResponse.optional(),
   problem:z.string().optional(),
   articles:z.array(z.object({
-    id:ticketId,body:z.string(),subject:z.string().nullable().optional(),from:z.string().nullable().optional(),
+    id:zammadRecordId,body:z.string(),subject:z.string().nullable().optional(),from:z.string().nullable().optional(),
     content_type:z.string().optional(),created_at:z.string().optional(),
     kind:z.enum(['unknown','internal-note','internal','other','incoming-email','outgoing-email']),
     reply:z.object({recipient:z.email(),subject:z.string()}).optional(),
-    attachments:z.array(z.object({id:ticketId.optional(),filename:z.string()})).optional(),
+    attachments:z.array(z.object({id:zammadRecordId.optional(),filename:z.string()})).optional(),
   })),
   outgoing:z.array(z.object({
     id,status:z.enum(['pending','unknown','sent','failed']),recipient:z.string().nullable(),subject:z.string(),attempted_at:z.iso.datetime(),

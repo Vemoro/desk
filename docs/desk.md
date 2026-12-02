@@ -179,7 +179,7 @@ Bei einem verknüpften Ticket filtert **Ticketverlauf durchsuchen** die bereits 
 
 Desk bindet jedes Ticket an die Zammad-Basisadresse, unter der es verknüpft wurde. Ändert sich die Adresse, bleiben die numerische Ticket-ID, lokale Sendeversuche und der externe Vorgangsverweis sichtbar. Verlauf, Dateiaktionen und Versand sind bis zur Wiederherstellung der passenden Adresse gesperrt. Ein Tokenwechsel unter derselben Adresse lässt die Zuordnung bestehen. Hat sich die Verknüpfung seit dem Öffnen in einem anderen Tab geändert, lade die Projektseite neu.
 
-API-Clients lesen `ticket.revision` aus dem Kommunikationsverlauf und übermitteln den Wert für Downloads, E-Mails, interne Notizen und den Abgleich von Sendeversuchen als `revision`. Zum lokalen Lösen bei deaktiviertem Zammad steht derselbe Wert im Projekt als `zammad_ticket_revision` bereit. Mit jeder neuen Zuordnung ändert sich der Wert, auch wenn die Ticket-ID gleich bleibt.
+API-Clients lesen `ticket.revision` aus dem Kommunikationsverlauf und übermitteln den Wert für Downloads, E-Mails, interne Notizen und den Abgleich von Sendeversuchen als `revision`. Für das lokale Lösen übermitteln sie `zammad_ticket_revision` aus dem Projekt als `revision`. Dieser Wert ist auch bei fehlender Konfiguration, abweichender Adresse oder unbestätigter Zuordnung abrufbar. Mit jeder neuen Zuordnung ändert sich der Wert, auch wenn die Ticket-ID gleich bleibt.
 
 ## Betrieb
 
@@ -209,7 +209,14 @@ bun run zammad:confirm preview https://zammad.example.test 61e9e15a-3bfe-4123-aa
 bun run zammad:confirm apply < zammad-vorschau.json
 ```
 
-In einer Docker-Compose-Installation mit dem Dienst `desk` verwende für beide Schritte `docker compose exec -T desk bun scripts/zammad-confirm.ts` mit denselben Argumenten und der gleichen Umleitung. Wenn deine Installation zusätzliche Compose-Dateien verwendet, lade sie wie im laufenden Betrieb. Bewahre die Vorschau wie andere Betriebsdaten auf.
+In einer Docker-Compose-Installation verwende die Funktion `desk_compose` aus dem [passenden Installationsweg](installation.md) mit denselben Argumenten und der gleichen Umleitung.
+
+```bash
+desk_compose exec -T desk bun scripts/zammad-confirm.ts preview https://zammad.example.test 61e9e15a-3bfe-4123-aa3c-d457ec9fa249 > zammad-vorschau.json
+desk_compose exec -T desk bun scripts/zammad-confirm.ts apply < zammad-vorschau.json
+```
+
+Bewahre die Vorschau wie andere Betriebsdaten auf.
 
 Die Übernahme prüft Ticket-ID und Zuordnungsstand erneut. Eine geänderte oder widersprüchliche Zuordnung bricht die gesamte Übernahme ab. Eine bereits übernommene Vorschau kann erneut eingelesen werden. Der Befehl verändert nur die lokalen Zuordnungen und versendet keine Nachrichten. Für den Zugriff auf das Ticket muss später die bestätigte Basisadresse als `ZAMMAD_URL` eingerichtet sein.
 
