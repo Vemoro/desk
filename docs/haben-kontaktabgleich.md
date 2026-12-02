@@ -49,15 +49,14 @@ bun run haben:kontakt-herkunft apply https://haben.example.test haben-auswahl.js
 
 Die Bestätigung arbeitet ausschließlich in der Desk-Datenbank. Sie ändert weder Kontaktdaten noch Projektbezüge. Wurde ein ausgewählter Eintrag zwischenzeitlich geändert, erstelle eine neue Vorschau für die weiterhin ungebundenen Einträge. Die erfolgreiche Wiederholung derselben Bestätigung meldet null weitere Änderungen.
 
-In der eigenständigen Compose-Installation erhält der Befehl die Datenbank- und Haben-Konfiguration aus dem Desk-Dienst. Erstelle die Vorschau und bestätige anschließend die lokal geprüfte Datei über einen schreibgeschützten Bind-Mount.
+Für die eigenständige Compose-Installation verwende die Funktion `desk_compose` aus der Installationsanleitung. So gelten dasselbe Compose-Projekt und gegebenenfalls dieselbe Proxy-Konfiguration wie beim Start. Der laufende Desk-Dienst stellt die Datenbank- und Haben-Konfiguration bereit. Übergib die geprüfte Vorschaudatei beim Bestätigen über die Standardeingabe. [Eigenständiger Start mit Docker Compose](installation.md#eigenständiger-start-mit-docker-compose)
 
 ```sh
-docker compose --env-file .env.selfhost -f compose.selfhost.yaml exec -T desk \
+desk_compose exec -T desk \
   bun scripts/haben-contact-origin.ts preview https://haben.example.test 289af062-ba48-4003-bc70-9df14ed899ba \
   > haben-auswahl.json
-docker compose --env-file .env.selfhost -f compose.selfhost.yaml run --rm --no-deps -T \
-  --volume "${PWD}/haben-auswahl.json:/tmp/haben-auswahl.json:ro" desk \
-  bun scripts/haben-contact-origin.ts apply https://haben.example.test /tmp/haben-auswahl.json
+desk_compose exec -T desk \
+  bun scripts/haben-contact-origin.ts apply https://haben.example.test /dev/stdin < haben-auswahl.json
 ```
 
 Die Vorschau enthält interne IDs und bleibt bei der Administration.
