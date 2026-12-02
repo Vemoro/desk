@@ -120,7 +120,8 @@ get('/costs','Ist-Kosten und offene Zuordnungen',({limit,offset})=>listCosts(lim
   {pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID'});
 action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>importCosts(input.entries));
 action('POST','/costs/manual','Manuellen Ist-Kosten-Beleg speichern',manualCostInput,
-  (_,input)=>saveManualCost(input.project_id,input));
+  (_,input)=>saveManualCost(input.project_id,input,
+    'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ändere die Projektzuordnung in der Zeile des vorhandenen Belegs.'));
 action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,({path},input)=>assignCost(path[1],input.project_id));
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input));

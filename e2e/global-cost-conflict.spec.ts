@@ -3,7 +3,7 @@ import { chooseObject,signIn } from './session';
 
 const installation='Büroinstallation Westflügel';
 const event='Veranstaltungsbetreuung im Kulturhaus';
-const conflict='Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ordne den Beleg unter Ist-Kosten zu.';
+const conflict='Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ändere die Projektzuordnung in der Zeile des vorhandenen Belegs.';
 
 async function costs(request:APIRequestContext,reference:string) {
   const response=await request.get('/api/v1/costs?limit=200');
