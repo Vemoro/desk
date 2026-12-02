@@ -17,7 +17,7 @@ async function openControlling(page:Page){
     {id:'buy',project_id:projectRow.id,kind:'buy',name:'Muster-Einkauf',quantity:2,unit_cents:1250},
     {id:'sell',project_id:projectRow.id,kind:'sell',name:'Muster-Verkauf',quantity:3,unit_cents:2200},
   ]}));
-  await page.route('**/api/v1/costs',route=>{
+  await page.route(`**/api/v1/projects/${projectRow.id}/costs`,route=>{
     expect(route.request().method()).toBe('POST');
     costs=costs.filter(entry=>entry.source!=='haben-export');
     return route.fulfill({json:{inserted:1}});

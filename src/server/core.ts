@@ -3,7 +3,7 @@ import { missingStageReference } from '../project-references';
 import { db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
-import { schemas, type costInput, type projectStage, type stages, type TaskStatus } from './contracts';
+import { schemas, type costInput, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
 
@@ -118,6 +118,16 @@ export async function importCosts(entries: z.infer<typeof costInput>[]) {
     }
     return result;
   });
+}
+
+export async function saveProjectCost(projectId: string, input: z.infer<typeof projectCostInput>) {
+  await getProject(projectId);
+  const cost = await first(db, `INSERT INTO costs(project_id,source,reference,name,cents)
+    VALUES($1,'manual',$2,$3,$4)
+    ON CONFLICT(source,reference) DO UPDATE SET name=excluded.name,cents=excluded.cents
+    WHERE costs.project_id=excluded.project_id RETURNING *`, [projectId,input.reference,input.name,input.cents]);
+  if (!cost) throw new DeskError(409,'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ordne den Beleg unter Ist-Kosten zu.');
+  return cost;
 }
 
 export async function assignCost(id: string, project: string | null) {

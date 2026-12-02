@@ -104,6 +104,7 @@ export const costInput = z.strictObject({
   project_id: id.nullable().optional(), source: title, reference: title,
   cost_center: short.optional(), name: title, cents,
 });
+export const projectCostInput = costInput.pick({ reference: true, name: true, cents: true });
 export type CostEntry = z.infer<typeof costInput>;
 export const costBatchLimit = 500;
 export const costBatch = z.strictObject({ entries: z.array(costInput).min(1).max(costBatchLimit) });
