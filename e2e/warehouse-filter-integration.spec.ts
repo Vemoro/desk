@@ -23,11 +23,11 @@ async function mockWarehouse(page:Page) {
     movements:[
       ...['kit','west-kit','reserve-kit','accessories','checkout-kit','tool'].map((item_id,index)=>({
         ...motion,id:`receipt-${item_id}`,action:'receive',item_id,
-        created_at:'2028-05-17T08:00:00Z',location_id:['west-kit','tool'].includes(item_id)?'west':'ost',
+        created_at:'2025-05-17T08:00:00Z',location_id:['west-kit','tool'].includes(item_id)?'west':'ost',
         delivery_reference:`LS-0${index+1}`,
       })),
-      {...motion,id:'m1',action:'issue',location_id:'ost',item_id:'checkout-kit',reservation_id:'r1',created_at:'2028-05-17T09:00:00Z'},
-      {...motion,id:'m2',action:'issue',location_id:'west',item_id:'tool',reservation_id:'r2',created_at:'2028-05-17T09:00:00Z'},
+      {...motion,id:'m1',action:'issue',location_id:'ost',item_id:'checkout-kit',reservation_id:'r1',created_at:'2025-05-17T09:00:00Z'},
+      {...motion,id:'m2',action:'issue',location_id:'west',item_id:'tool',reservation_id:'r2',created_at:'2025-05-17T09:00:00Z'},
     ],
   };
   for(const [resource,json] of Object.entries(fixtures)){
