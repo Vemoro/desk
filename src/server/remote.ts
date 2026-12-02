@@ -4,16 +4,22 @@ export class RemoteError extends DeskError {
   constructor(message: string, public upstream?: number) { super(502, message); }
 }
 
-export function integration(service: 'HABEN' | 'ZAMMAD') {
-  const base = process.env[`${service}_URL`];
-  const token = process.env[`${service}_TOKEN`];
-  if (!base || !token) throw new DeskError(503, `${service} ist nicht eingerichtet.`);
+type Service = 'HABEN' | 'ZAMMAD';
+
+export function integrationOrigin(service: Service, base: string) {
   const url = URL.parse(base);
   if (!url || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
       (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost','127.0.0.1'].includes(url.hostname)))) {
     throw new DeskError(503, `${service}_URL muss eine HTTPS-Basisadresse sein.`);
   }
-  const origin=url.origin;
+  return url.origin;
+}
+
+export function integration(service: Service) {
+  const base = process.env[`${service}_URL`];
+  const token = process.env[`${service}_TOKEN`];
+  if (!base || !token) throw new DeskError(503, `${service} ist nicht eingerichtet.`);
+  const origin=integrationOrigin(service,base);
   const authorization = service === 'HABEN' ? `Bearer ${token}` : `Token token=${token}`;
   async function requestResponse(path:string,method:string,accept:string,body?:unknown,signal=AbortSignal.timeout(12_000)) {
     let result:Response;

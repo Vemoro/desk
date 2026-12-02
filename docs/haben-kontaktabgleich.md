@@ -29,6 +29,24 @@ Desk speichert am Kontakt die UUID des zugehörigen Haben-Kontakts. Eine UUID ka
 
 Die API von Haben kann mehrere E-Mail-Adressen für einen Kontakt zurückgeben. Desk überspringt solche Kontakte beim Sammelimport und bricht einen Einzelabgleich mit einem Hinweis auf die Feldgrenzen ab. Dasselbe gilt für andere Werte, die nicht in die Desk-Kontaktfelder passen. Fehlt in einer API-Antwort ein benötigtes Feld oder hat es den falschen Datentyp, meldet Desk einen Schnittstellenfehler. Ein Einzelabgleich behält dabei die bisherigen Werte. Ein Import verarbeitet die betroffene Seite erst nach einer gültigen Antwort. Desk sendet nur die drei gemeinsamen Felder. [Kontaktfelder in Haben](https://haben.app/kontakte.html) · [Haben-OpenAPI](https://haben.app/api.html)
 
+## Ursprüngliche Haben-Adresse für Altbestand bestätigen
+
+Nach der Migration bleiben vorhandene Haben-IDs, gespeicherte Feldstände und ausstehende Exporte erhalten. Für deren Herkunft verwende einen belegten früheren Konfigurationsstand oder eine dokumentierte Zuordnung. Aktuelle Erreichbarkeit, identische UUIDs und übereinstimmende Felder genügen als Herkunftsnachweis jeweils nicht. Bestätige nur Einträge, deren ursprüngliche Adresse feststeht.
+
+Mit administrativem Shell-Zugriff und der Desk-Datenbankkonfiguration lege zuerst eine Vorschau für die ausgewählten Desk-Kontakt-IDs an. Der Befehl erwartet die derzeit konfigurierte Haben-Basisadresse. Mehrere IDs derselben belegten Adresse können gemeinsam übergeben werden.
+
+```sh
+bun run haben:kontakt-herkunft preview https://haben.example.test 289af062-ba48-4003-bc70-9df14ed899ba > haben-auswahl.json
+```
+
+Prüfe die Adresse, die lokalen IDs, die vorhandenen Haben-IDs und den jeweils gespeicherten Exportstatus in der Vorschau. Bestätige dann dieselbe Adresse und die unveränderte Datei.
+
+```sh
+bun run haben:kontakt-herkunft apply https://haben.example.test haben-auswahl.json
+```
+
+Die Bestätigung arbeitet ausschließlich in der Desk-Datenbank. Sie ändert weder Kontaktdaten noch Projektbezüge. Wurde ein ausgewählter Eintrag zwischenzeitlich geändert, erstelle eine neue Vorschau. Die erfolgreiche Wiederholung derselben Bestätigung meldet null weitere Änderungen.
+
 ## Erstabgleich und Änderungen
 
 - **Import.** Wähle in Desk unter **Kontakte** die Aktion **Aus Haben importieren**. Desk liest die Haben-Liste seitenweise. Auf gültigen Seiten überspringt es archivierte Kontakte, Werte außerhalb der Desk-Feldgrenzen und UUIDs, die bereits zugeordnet sind. Gibt es einen unverknüpften Desk-Kontakt mit demselben Namen oder derselben nicht leeren E-Mail-Adresse, legt der Import keinen zweiten Kontakt an. Groß- und Kleinschreibung sind dabei unerheblich. Verknüpfe den vorhandenen Kontakt anschließend einzeln per UUID.

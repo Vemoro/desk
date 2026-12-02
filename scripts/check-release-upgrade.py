@@ -26,7 +26,9 @@ try {
 """
 SEED = """
 WITH contact AS (
-  INSERT INTO contacts (name) VALUES ('Muster Auftragsservice') RETURNING id
+  INSERT INTO contacts (name,haben_id,haben_baseline)
+  VALUES ('Muster Auftragsservice', '289af062-ba48-4003-bc70-9df14ed899ba',
+          '{"name":"Muster Auftragsservice","email":"","phone":""}') RETURNING id
 ), project AS (
   INSERT INTO projects (name,contact_id) SELECT 'Musterinstallation',id FROM contact RETURNING id
 ), actor AS (
@@ -39,9 +41,13 @@ WITH contact AS (
 )
 INSERT INTO movements (item_id,location_id,project_id,actor_id,action,quantity)
 SELECT item.id,location.id,project.id,actor.id,'receive',7 FROM item,location,project,actor;
+INSERT INTO contacts (name,haben_export_pending) VALUES ('Ausstehender Musterexport',true);
 """
 SNAPSHOT = """
 SELECT c.id AS contact_id,c.name AS contact,p.id AS project_id,p.name AS project,
+       c.haben_id,c.haben_baseline,c.haben_export_pending,
+       (SELECT jsonb_build_object('id',id,'haben_id',haben_id,'pending',haben_export_pending)
+        FROM contacts WHERE name='Ausstehender Musterexport') AS pending_contact,
        m.id AS movement_id,m.item_id,m.location_id,m.actor_id,m.action,m.quantity,
        i.name AS item,l.name AS location,u.email AS actor,
        (SELECT sum(CASE WHEN action IN ('receive','return','correct_consume')
