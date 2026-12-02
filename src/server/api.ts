@@ -4,7 +4,7 @@ import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
-import { reservationPeriodInput, reservationPeriodResponse, zammadNoteInput } from './contracts';
+import { projectTimelineResponse, reservationPeriodInput, reservationPeriodResponse, zammadNoteInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse } from './contracts';
 import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
@@ -95,6 +95,11 @@ get('/projects/{id}/history','Projektverlauf abrufen',async ({path,limit,offset}
   await getProject(path[1]);
   return listProjectHistory(path[1],limit,offset);
 },{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',response:projectHistoryResponse});
+get('/projects/{id}/timeline','Projektverlauf einschließlich Terminänderungen abrufen',async ({path,limit,offset})=>{
+  const projectId=id.parse(path[1]);
+  await getProject(projectId);
+  return listProjectHistory(projectId,limit,offset,true);
+},{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',response:projectTimelineResponse});
 get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
 get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async ({path})=>{
   await getProject(path[1]);

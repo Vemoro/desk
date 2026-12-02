@@ -20,6 +20,9 @@ test('Feste Personalbuchung lÃ¤sst sich ohne Freigabe und ohne konkurrierendes Ã
   const path='/api/v1/reservations/'+id+'/period';
   const current=await api.get(path);
   expect(current.status()).toBe(200);
+  const history='/api/v1/projects/'+project.id+'/history';
+  const timeline='/api/v1/projects/'+project.id+'/timeline';
+  const oldHistory=await (await api.get(history)).json();
   const before=await current.json();
   expect(before).toMatchObject({id,...original});
   const update=(period:typeof original,revision:string)=>api.patch(path,{headers,data:{...period,revision}});
@@ -35,6 +38,15 @@ test('Feste Personalbuchung lÃ¤sst sich ohne Freigabe und ohne konkurrierendes Ã
   expect((await update(moved,before.revision)).status()).toBe(409);
   expect(await (await api.get(path)).json()).toEqual(restoredPeriod);
   expect(await (await update(original,restoredPeriod.revision)).json()).toEqual(restoredPeriod);
+  expect(await (await api.get(history)).json()).toEqual(oldHistory);
+  const extended=await api.get(timeline);
+  expect(extended.status()).toBe(200);
+  const changes=(await extended.json()).filter((row:{kind:string;reservation_id:string})=>
+    row.kind==='reservation_period'&&row.reservation_id===id);
+  expect(changes).toMatchObject([
+    {actor_name:'Mira Muster',period_change:{previous_starts_at:moved.starts_at,previous_ends_at:moved.ends_at,...original}},
+    {actor_name:'Mira Muster',period_change:{previous_starts_at:original.starts_at,previous_ends_at:original.ends_at,...moved}},
+  ]);
   const list=await (await api.get('/api/v1/reservations')).json();
   expect(list.find((row:{id:string})=>row.id===id)).toMatchObject({status:'firm',project_id:project.id,user_id:staff.id});
 });
