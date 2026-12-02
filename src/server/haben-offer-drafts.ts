@@ -13,6 +13,8 @@ import { schemas } from './contracts';
 const position = schemas.lines.pick({name:true,quantity:true,unit_cents:true});
 export const habenOfferConfirmation = z.strictObject({
   customerId:z.uuid(),
+  origin:z.url().max(500),
+  taxTreatment:habenOfferTaxTreatment,
   positions:z.array(position.extend(habenOfferPositionDetails.shape)).min(1).max(200),
 });
 
@@ -48,9 +50,9 @@ function offerConfiguration(haben:Haben|undefined) {
 
 async function offerProject(query:Query,projectId:string,includePositions=false) {
   return required(await first<{
-    contact_id:string;customer_id:string|null;haben_offer_id:string|null;offer_ref:string;positions:Position[];
+    id:string;contact_id:string;customer_id:string|null;haben_offer_id:string|null;offer_ref:string;positions:Position[];
   }>(query,`
-    SELECT p.contact_id,c.haben_id AS customer_id,p.haben_offer_id,p.offer_ref,
+    SELECT p.id,p.contact_id,c.haben_id AS customer_id,p.haben_offer_id,p.offer_ref,
       to_jsonb(ARRAY(
         SELECT jsonb_build_object('name',l.name,'quantity',l.quantity,'unit_cents',l.unit_cents)
         FROM lines l WHERE $2 AND l.project_id=p.id AND l.kind='sell' ORDER BY l.id LIMIT 201
@@ -93,7 +95,7 @@ async function sendOffer(query:Query,projectId:string,haben:Haben,transfer:Trans
   try {
     await requireCurrentProject(query,projectId,snapshot);
     result=await haben.requestJson('/angebote','POST',{
-      externalSource:'desk',externalId:projectId,contactId:snapshot.customerId,priceMode:'netto',lines:snapshot.lines,
+      externalSource:'desk',externalId:snapshot.externalId,contactId:snapshot.customerId,priceMode:'netto',lines:snapshot.lines,
     });
   } catch (error) {
     if (firstAttempt && (error instanceof RemoteError && definiteEarlyRejection.has(error.upstream ?? 0) ||
@@ -105,7 +107,7 @@ async function sendOffer(query:Query,projectId:string,haben:Haben,transfer:Trans
     }
     throw error;
   }
-  const id=transferredOfferId(result,projectId);
+  const id=transferredOfferId(result,snapshot.externalId);
   const known=await rememberHabenOffer(query,projectId,attemptId,id);
   const matching=matchingHabenOffer(result,haben.origin,id,snapshot,true);
   if (matching) await linkTransferredOffer(query,projectId,known,matching);
@@ -115,6 +117,9 @@ export async function confirmHabenOffer(projectId:string,input:Confirmation) {
   const configuration=offerConfiguration(optionalHaben());
   if (!configuration) throw new DeskError(409,'Die Haben-Adresse und ihre Steuerbehandlung müssen für Angebotsentwürfe bestätigt sein.');
   const {haben,treatment}=configuration;
+  if (input.origin!==haben.origin || input.taxTreatment!==treatment) {
+    throw new DeskError(409,'Die Haben-Adresse oder Steuerbehandlung wurde geändert. Lade die Vorschau neu.');
+  }
   await withOfferTransferLock(projectId,async query=>{
     const project=await offerProject(query,projectId,true);
     const unchanged=project.positions.length===input.positions.length && project.positions.every((saved,index)=>{
@@ -128,7 +133,7 @@ export async function confirmHabenOffer(projectId:string,input:Confirmation) {
     const details=input.positions.map(({unit,taxRate})=>({unit,taxRate}));
     const positions=prepareHabenOfferPositions(project.positions,details,treatment);
     const confirmation=await saveOfferConfirmation(query,projectId,haben.origin,{
-      ...positions,contactId:project.contact_id,customerId:project.customer_id,taxTreatment:treatment,
+      ...positions,externalId:project.id,contactId:project.contact_id,customerId:project.customer_id,taxTreatment:treatment,
     });
     await sendOffer(query,projectId,haben,confirmation,true);
   });
@@ -142,12 +147,19 @@ export async function retryHabenOffer(projectId:string):Promise<View> {
     if (transfer.state==='known') {
       try {
         const result=await haben.requestJson('/angebote/'+transfer.offer_id);
-        transferredOfferId(result,projectId,transfer.offer_id);
+        transferredOfferId(result,transfer.snapshot.externalId,transfer.offer_id);
       } catch (error) {
-        if (error instanceof RemoteError && error.upstream===404) return true;
+        if (error instanceof RemoteError) {
+          if (error.upstream===404) return true;
+          if (error.upstream===401) throw new RemoteError('Der Haben-Token ist ungültig oder abgelaufen.',401);
+          if (error.upstream===403) throw new RemoteError('Der Haben-Token hat kein Leserecht für dieses Angebot.',403);
+        }
         throw error;
       }
     } else {
+      if (offerConfiguration(haben)?.treatment!==transfer.snapshot.taxTreatment) {
+        throw new DeskError(409,'Die bestätigte Steuerbehandlung hat sich geändert. Prüfe den Vorgang in Haben.');
+      }
       await requireHabenOfferContract(haben);
       await sendOffer(query,projectId,haben,transfer,false);
     }

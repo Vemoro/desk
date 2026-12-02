@@ -8,6 +8,7 @@ if (!process.env.DATABASE_URL || !new URL(process.env.DATABASE_URL).pathname.end
 }
 
 const position={name:'Montage',quantity:2,unit_cents:10050,unit:'Std.',taxRate:1900 as const};
+const confirmation=(customerId:string,origin:string)=>({customerId,origin,taxTreatment:'regulaer' as const,positions:[position]});
 const jsonReference=(name:string)=>({content:{'application/json':{schema:{$ref:'#/components/schemas/'+name}}}});
 const contract={
   paths:{'/angebote':{post:{
@@ -65,7 +66,9 @@ test('Serialisiert POST, behält die Bestätigung nach unklarer Antwort und verw
   await withOfferTest(async request=>{
     const url=new URL(request.url);
     if(url.pathname.endsWith('/openapi.json')) return Response.json(contract);
-    if(request.method==='GET') return new Response(null,{status:404});
+    if(request.method==='GET') return new Response(null,{
+      status:request.headers.get('Authorization')==='Bearer rejected' ? 403 : 404,
+    });
     const received=await request.json() as {externalId:string;contactId:string};
     requests.push(received);
     latestOffer ??= providerOffer(received,id,url.origin);
@@ -77,25 +80,35 @@ test('Serialisiert POST, behält die Bestätigung nach unklarer Antwort und verw
     if(request.headers.get('Authorization')==='Bearer rejected') return new Response(null,{status:403});
     return Response.json(latestOffer,{status:200,headers:{Location:'/api/v1/angebote/'+id}});
   },async({projectId,customerId,origin})=>{
-    const firstPost=confirmHabenOffer(projectId,{customerId,positions:[position]}).catch(error=>error);
+    const confirmed=confirmation(customerId,origin);
+    const firstPost=confirmHabenOffer(projectId.toUpperCase(),confirmed).catch(error=>error);
     try {
       const observed=await Promise.race([started.promise.then(()=>true),firstPost.then(()=>false)]);
       if (!observed) throw await firstPost;
-      await expect(confirmHabenOffer(projectId,{customerId,positions:[{...position,unit:'Tag'}]})).rejects.toThrow('läuft bereits');
+      await expect(confirmHabenOffer(projectId,{...confirmed,positions:[{...position,unit:'Tag'}]})).rejects.toThrow('läuft bereits');
       expect((await habenOfferTransferStatus(projectId)).state).toBe('pending');
     } finally { finish.resolve(); }
     expect(await firstPost).toBeInstanceOf(Error);
     await db.unsafe("UPDATE lines SET name='Geänderte Kalkulation' WHERE project_id=$1",[projectId]);
+    process.env.HABEN_OFFER_TAX_TREATMENT='kleinunternehmer';
+    await expect(retryHabenOffer(projectId)).rejects.toThrow('Steuerbehandlung');
+    expect(requests).toHaveLength(1);
+    process.env.HABEN_OFFER_TAX_TREATMENT='regulaer';
     process.env.HABEN_TOKEN='rejected';
     await expect(retryHabenOffer(projectId)).rejects.toThrow('HTTP 403');
     expect((await habenOfferTransferStatus(projectId)).confirmedPositions[0]?.description).toBe('Montage');
     process.env.HABEN_TOKEN='erneuert';
     expect(await retryHabenOffer(projectId)).toMatchObject({state:'linked',url:origin+'/angebote/'+id});
     expect(requests).toHaveLength(3);
+    expect(requests[0]).toMatchObject({externalId:projectId});
     expect(requests[1]).toEqual(requests[0]);
     expect(requests[2]).toEqual(requests[0]);
     expect(await first(db,'SELECT stage,haben_offer_id FROM projects WHERE id=$1',[projectId]))
       .toEqual({stage:'inquiry',haben_offer_id:id});
+    process.env.HABEN_TOKEN='rejected';
+    await expect(retryHabenOffer(projectId)).rejects.toThrow('kein Leserecht');
+    expect((await habenOfferTransferStatus(projectId)).state).toBe('linked');
+    process.env.HABEN_TOKEN='erneuert';
     expect(await retryHabenOffer(projectId)).toMatchObject({state:'missing',url:null});
     expect(requests).toHaveLength(3);
   });
@@ -113,7 +126,7 @@ test('Behält die bekannte Haben-ID trotz parallel gesetzter manueller Referenz 
     await db.unsafe("UPDATE projects SET offer_ref='Extern 42' WHERE id=$1",[received.externalId]);
     return Response.json(providerOffer(received,id,url.origin),{status:201,headers:{Location:'/api/v1/angebote/'+id}});
   },async({projectId,customerId,origin})=>{
-    expect(await confirmHabenOffer(projectId,{customerId,positions:[position]}))
+    expect(await confirmHabenOffer(projectId,confirmation(customerId,origin)))
       .toMatchObject({state:'review',url:origin+'/angebote/'+id});
     expect(await first(db,'SELECT offer_ref,haben_offer_id FROM projects WHERE id=$1',[projectId]))
       .toEqual({offer_ref:'Extern 42',haben_offer_id:null});
@@ -131,8 +144,8 @@ test('Blockiert einen POST ohne den veröffentlichten Angebotsvertrag',async()=>
   await withOfferTest(request=>{
     if (request.method==='POST') posts++;
     return Response.json({info:{version:'1.0.0'}});
-  },async({projectId,customerId})=>{
-    await expect(confirmHabenOffer(projectId,{customerId,positions:[position]})).rejects.toThrow('Haben-Version');
+  },async({projectId,customerId,origin})=>{
+    await expect(confirmHabenOffer(projectId,confirmation(customerId,origin))).rejects.toThrow('Haben-Version');
     expect(posts).toBe(0);
     expect(await habenOfferTransferStatus(projectId)).toMatchObject({state:'ready',confirmedPositions:[]});
   });
@@ -148,9 +161,24 @@ test('Speichert die bestätigte ID bei einer abweichenden Steuerbehandlung und e
       url:'https://fremd.example.test/angebote/'+id},
     {status:201,headers:{Location:'https://fremd.example.test/api/v1/angebote/'+id}});
   },async({projectId,customerId,origin})=>{
-    expect(await confirmHabenOffer(projectId,{customerId,positions:[position]}))
+    expect(await confirmHabenOffer(projectId,confirmation(customerId,origin)))
       .toMatchObject({state:'review',url:origin+'/angebote/'+id});
     expect(await first(db,'SELECT haben_offer_id FROM projects WHERE id=$1',[projectId])).toEqual({haben_offer_id:null});
     expect(await first(db,'SELECT offer_id FROM haben_offer_transfers WHERE project_id=$1',[projectId])).toEqual({offer_id:id});
+  });
+});
+
+test('Überträgt eine offene Vorschau nach Wechsel des Haben-Ursprungs nicht an die neue Instanz',async()=>{
+  let posts=0;
+  await withOfferTest(request=>{
+    if (request.method==='POST') posts++;
+    return Response.json(contract);
+  },async({projectId,customerId,origin})=>{
+    expect((await habenOfferTransferStatus(projectId)).origin).toBe(origin);
+    process.env.HABEN_URL=origin.replace('127.0.0.1','localhost');
+    process.env.HABEN_OFFER_TAX_ORIGIN=process.env.HABEN_URL;
+    await expect(confirmHabenOffer(projectId,confirmation(customerId,origin))).rejects.toThrow('Vorschau neu');
+    expect(posts).toBe(0);
+    expect(await first(db,'SELECT state FROM haben_offer_transfers WHERE project_id=$1',[projectId])).toBeUndefined();
   });
 });

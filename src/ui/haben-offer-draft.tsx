@@ -106,7 +106,8 @@ function OfferConfirmation({view,positions,customer,pending,send}:{
   function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data=new FormData(event.currentTarget);
-    void send({customerId:view.customerId,positions:positions.map((position,index)=>({
+    void send({customerId:view.customerId,origin:view.origin,taxTreatment:view.taxTreatment,
+      positions:positions.map((position,index)=>({
       ...position,unit:data.get('unit-'+index),taxRate:Number(data.get('tax-'+index)),
     }))});
   }

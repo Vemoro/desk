@@ -28,7 +28,8 @@ test('Bestätigt Einheiten und Steuersätze und findet einen unklaren Vorgang wi
     if(route.request().method()==='GET') return route.fulfill({json:state});
     attempts++;
     expect(route.request().postDataJSON()).toEqual({
-      customerId,positions:[{name:'Projektservice',quantity:8,unit_cents:6500,unit:'Std.',taxRate:1900}],
+      customerId,origin,taxTreatment:'regulaer',
+      positions:[{name:'Projektservice',quantity:8,unit_cents:6500,unit:'Std.',taxRate:1900}],
     });
     state={...ready,state:'pending',confirmedPositions};
     await route.fulfill({status:502,json:{error:'Haben hat keine eindeutige Antwort geliefert.'}});

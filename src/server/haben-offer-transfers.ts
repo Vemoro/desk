@@ -4,6 +4,7 @@ import { DeskError, required } from './errors';
 import type { habenOfferTaxTreatment, prepareHabenOfferPositions } from './haben-offer-positions';
 
 export type OfferSnapshot = ReturnType<typeof prepareHabenOfferPositions> & {
+  externalId: string;
   contactId: string;
   customerId: string;
   taxTreatment: z.infer<typeof habenOfferTaxTreatment>;
