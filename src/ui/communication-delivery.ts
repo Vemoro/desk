@@ -64,7 +64,7 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
     catch(error) {
       if(version===refreshVersion.current) {
         const message=error instanceof Error ? error.message : 'Verlauf nicht verfügbar.';
-        if (error instanceof ApiError && [502,504].includes(error.status)) {
+        if (error instanceof ApiError && [502,503,504].includes(error.status)) {
           // A temporary history error does not invalidate the project revision checked on every write.
           setAccess(previous=>previous==='blocked' ? previous : 'available');
           setProblem(message);

@@ -69,6 +69,11 @@ test('Eine fremde Ticketadresse zeigt nur den gespeicherten lokalen Sendeversuch
     const revision=(await projectTicketLink(project.id)).revision!;
     await expect(reviewOutgoing(project.id,attempt,true,revision)).rejects.toThrow('anderen Zammad-Adresse');
     expect(requests).toBe(0);
+    process.env.ZAMMAD_URL='https://zammad.example.test/kein-basis-pfad';
+    const invalid=await conversations(project.id);
+    expect(invalid.articles).toEqual([]);
+    expect(invalid.outgoing).toEqual(snapshot.outgoing);
+    expect(invalid.problem).toBe('ZAMMAD_URL muss eine HTTPS-Basisadresse sein.');
     delete process.env.ZAMMAD_TOKEN;
     const disabled=await conversations(project.id);
     expect(disabled.articles).toEqual([]);

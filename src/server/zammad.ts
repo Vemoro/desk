@@ -145,7 +145,13 @@ export async function conversations(projectId: string) {
   if (!integrationStatus().zammad) {
     return {articles:[],outgoing,problem:'Zammad ist nicht eingerichtet.'};
   }
-  const remote = integration('ZAMMAD');
+  let remote:ReturnType<typeof integration>;
+  try {
+    remote=integration('ZAMMAD');
+  } catch (error) {
+    if (error instanceof DeskError && error.status===503) return {articles:[],outgoing,problem:error.message};
+    throw error;
+  }
   const problem=ticketOriginProblem(link,remote.origin);
   if (problem) return {articles:[],outgoing,problem};
   const [ticket, articles] = await Promise.all([

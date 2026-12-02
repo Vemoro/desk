@@ -97,7 +97,15 @@ test('Fehler beim ersten Abruf zeigt keinen leeren Ticketverlauf',async({page})=
   await expect(history.getByText(emptyLabel,{exact:true})).toHaveCount(0);
   await expect(history).toHaveAttribute('aria-busy','false');
   await expect(page.getByRole('status').filter({hasText:loadingLabel})).toHaveCount(0);
+});
+
+test('Eine ungültige Zammad-Adresse sperrt die externen Aktionen',async({page})=>{
+  const problem='ZAMMAD_URL muss eine HTTPS-Basisadresse sein.';
+  await page.route(path,route=>route.fulfill({json:{articles:[],outgoing,problem}}));
+  await openTarget(page);
+  await expect(page.getByRole('region',{name:'Ticketverlauf'}).getByRole('alert')).toHaveText(problem);
   await expect(page.getByRole('button',{name:'Antwort schreiben'})).toHaveCount(0);
+  await expect(page.getByRole('row',{name:/Angebot gesendet.*An Zammad übergeben/})).toBeVisible();
 });
 
 test('Eine neue Zuordnung derselben Ticket-ID ersetzt keinen offenen Entwurf',async({page})=>{
