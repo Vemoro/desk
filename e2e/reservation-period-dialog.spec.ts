@@ -54,6 +54,10 @@ test('Zeitraumdialog behält Eingaben bei Konflikt und setzt den Fokus bei ausge
   await expect(start).toBeFocused();
   const originalStart=(await start.inputValue()).slice(11);
   const originalEnd=(await end.inputValue()).slice(11);
+  await end.fill(day+'T01:00');
+  await save.press('Enter');
+  await expect(end).toBeFocused();
+  await expect(end).toHaveAccessibleDescription(/Das Ende muss nach dem Beginn liegen/);
   await end.fill(day+'T18:00');
   await save.press('Enter');
   await expect(save).toHaveAccessibleDescription('Die Person ist in diesem Zeitraum bereits fest eingeplant.');
@@ -115,4 +119,20 @@ test('Zeitumstellung erhält einen unveränderten exakten Zeitpunkt und lehnt ne
   const result=await (await page.request.get('/api/v1/reservations/'+id+'/period')).json();
   expect(result.starts_at).toBe(original);
   expect(result.ends_at).toBe(day+'T06:00:00.000000Z');
+});
+
+test('Lokales Jahr 10000 lässt einen unveränderten UTC-Zeitpunkt darstellbar',async({page})=>{
+  const {reserve,openPlanning}=await planningFixture(page);
+  const oldEnd='9999-12-31T23:59:59.999999Z';
+  const id=await reserve('9999-12-30T08:00:00Z',oldEnd);
+  await openPlanning();
+  const row=page.getByRole('row').filter({hasText:'Mira Muster'}).last();
+  await row.getByRole('button',{name:'Zeitraum ändern',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Zeitraum ändern',exact:true});
+  await expect(dialog.getByLabel('Bis',{exact:true})).toHaveValue('10000-01-01T00:59');
+  await dialog.getByLabel('Von',{exact:true}).fill('9999-12-30T10:00');
+  await dialog.getByRole('button',{name:'Zeitraum speichern',exact:true}).press('Enter');
+  await expect(dialog).toBeHidden();
+  const saved=await (await page.request.get('/api/v1/reservations/'+id+'/period')).json();
+  expect(saved).toMatchObject({starts_at:'9999-12-30T09:00:00.000000Z',ends_at:oldEnd});
 });

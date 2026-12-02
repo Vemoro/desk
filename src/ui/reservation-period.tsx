@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { microsecondsWithinMillisecond } from '../time';
 import { api } from './client';
 import { reservationPeriodMoment } from './reservation-period-time';
 import { Form, FormDialog, type Run } from './widgets';
@@ -8,11 +9,15 @@ export type PeriodEdit = { id:string; resource:string; trigger:HTMLButtonElement
 
 function localMinute(date:Date) {
   const [day,time]=new Date(date.getTime()-date.getTimezoneOffset()*60_000).toISOString().split('T');
-  return `${day}T${time.slice(0,5)}`;
+  return `${day.replace(/^\+0+/, '')}T${time.slice(0,5)}`;
+}
+
+function parseLocalMinute(value:string) {
+  return new Date(value.replace(/^(\d{5,6})-/,(_,year:string)=>`+${year.padStart(6,'0')}-`));
 }
 
 function localTimeProblem(value:string) {
-  const instant=new Date(value);
+  const instant=parseLocalMinute(value);
   if(!Number.isFinite(+instant) || localMinute(instant)!==value) {
     return 'Diese Ortszeit gibt es in der Browser-Zeitzone nicht. Wähle eine andere Uhrzeit.';
   }
@@ -26,7 +31,7 @@ function localTimeProblem(value:string) {
 }
 
 function exactTime(value:string,initial:string,stored:string) {
-  return value===initial?stored:new Date(value).toISOString();
+  return value===initial?stored:parseLocalMinute(value).toISOString();
 }
 
 export function ReservationPeriodDialog({edit,run,dismiss,fallbackFocus}:{
@@ -54,6 +59,22 @@ export function ReservationPeriodDialog({edit,run,dismiss,fallbackFocus}:{
     if(period) fields.current?.querySelector('input')?.focus();
   },[period]);
 
+  function validateEnd(value:string) {
+    if(!period) return;
+    if(value!==initialEnd) {
+      const problem=localTimeProblem(value);
+      if(problem) return problem;
+    }
+    const start=fields.current?.querySelector<HTMLInputElement>('input[name="starts_at"]')?.value;
+    if(!start || (start!==initialStart && localTimeProblem(start))) return;
+    const exactStart=exactTime(start,initialStart,period.starts_at);
+    const exactEnd=exactTime(value,initialEnd,period.ends_at);
+    const difference=Date.parse(exactEnd)-Date.parse(exactStart);
+    if(difference<0 || (difference===0 && microsecondsWithinMillisecond(exactEnd)<=microsecondsWithinMillisecond(exactStart))) {
+      return 'Das Ende muss nach dem Beginn liegen.';
+    }
+  }
+
   function submit(values:Record<string,string>) {
     if(!period) return Promise.resolve(false);
     return run(()=>api(path,'PATCH',{
@@ -71,7 +92,7 @@ export function ReservationPeriodDialog({edit,run,dismiss,fallbackFocus}:{
           {name:'starts_at',label:'Von',type:'datetime-local',required:true,value:initialStart,describedBy:hintId,
             validate:value=>value===initialStart?undefined:localTimeProblem(value)},
           {name:'ends_at',label:'Bis',type:'datetime-local',required:true,value:initialEnd,describedBy:hintId,
-            validate:value=>value===initialEnd?undefined:localTimeProblem(value)},
+            validate:validateEnd},
         ]} submit={values=>save(()=>submit(values))}/>
       </> : problem ? <>
         <p className="inline-error" role="alert">{problem}</p>
