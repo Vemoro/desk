@@ -24,6 +24,7 @@ async function open(page:Page,member=false) {
     expect(login.ok()).toBeTruthy();
     expect((await (await page.request.get('/api/v1/me')).json()).role).toBe('member');
     await page.goto('/');
+    await expect(page.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
   } else {
     await signIn(page);
   }
@@ -55,7 +56,7 @@ test('Kontakt-CSV erhält genau die sichtbaren Treffer einschließlich der zweit
   const button=panel.getByRole('button',{name:action,exact:true});
   const search=panel.getByRole('searchbox',{name:'Kontakte suchen'});
   await search.fill(' 30 123- ');
-  await expect(panel.getByRole('row')).toHaveCount(3);
+  await expect(panel.locator('tbody tr td:first-child')).toHaveText(['=Müller; "Muster"','Mara Muster']);
   await expect(button).toBeEnabled();
   await page.getByRole('button',{name:'Neuer Kontakt',exact:true}).focus();
   await page.keyboard.press('Tab');
