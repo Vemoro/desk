@@ -120,13 +120,17 @@ export async function importCosts(entries: z.infer<typeof costInput>[]) {
   });
 }
 
-export async function saveProjectCost(projectId: string, input: z.infer<typeof projectCostInput>) {
-  await getProject(projectId);
+export async function saveManualCost(
+  projectId: string | null,
+  input: z.infer<typeof projectCostInput>,
+  conflictMessage = 'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ordne den Beleg unter Ist-Kosten zu.',
+) {
+  if (projectId !== null) await getProject(projectId);
   const cost = await first(db, `INSERT INTO costs(project_id,source,reference,name,cents)
     VALUES($1,'manual',$2,$3,$4)
     ON CONFLICT(source,reference) DO UPDATE SET name=excluded.name,cents=excluded.cents
-    WHERE costs.project_id=excluded.project_id RETURNING *`, [projectId,input.reference,input.name,input.cents]);
-  if (!cost) throw new DeskError(409,'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ordne den Beleg unter Ist-Kosten zu.');
+    WHERE costs.project_id IS NOT DISTINCT FROM excluded.project_id RETURNING *`, [projectId,input.reference,input.name,input.cents]);
+  if (!cost) throw new DeskError(409,conflictMessage);
   return cost;
 }
 
