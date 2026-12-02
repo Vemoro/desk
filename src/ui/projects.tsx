@@ -14,6 +14,7 @@ import { Controlling } from './project-controlling';
 import { localDayRange, useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { emptyReservationFilters, matchesReservationQuery, ReservationFilters } from './reservation-filters';
+import { ReservationExport } from './reservation-export';
 import { WorkStatus } from './work-status';
 import { contactChoices } from './object-choice';
 
@@ -281,7 +282,7 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
     {name:'starts_at',label:'Von',type:'datetime-local',required:true,describedBy},
     {name:'ends_at',label:'Bis',type:'datetime-local',required:true,describedBy},
   ];
-  return <Panel title="Ressourcenplanung">
+  return <Panel title="Ressourcenplanung" action={<ReservationExport rows={visibleReservations} data={data}/>}>
       <ReservationFilters filters={filters} onChange={setFilters} resourceSelector={resourceSelector}
         locations={data.locations} count={visibleReservations.length} timeZone={timeZone}/>
       <div className="panel-body compact-actions">
