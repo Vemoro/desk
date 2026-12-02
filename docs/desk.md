@@ -151,6 +151,8 @@ Wenn die Antwort ausbleibt, zeigt die Vorschau weiterhin die bestätigten Positi
 
 Fehlen die Haben-Adresse oder der Token oder ist inzwischen eine andere Haben-Adresse eingetragen, bleiben der gespeicherte Übergabestand und die bestätigten Positionen in der Vorschau sichtbar. Wenn die ursprüngliche Verbindung wieder eingerichtet ist, öffne die Vorschau erneut, um die Übergabe abzugleichen.
 
+Für den ersten und jeden weiteren Schreibversuch muss die Haben-Adresse der Kundenverknüpfung zur Übergabe passen. Die Statusabfrage für eine bereits bekannte Angebots-ID prüft die Adresse der ursprünglichen Übergabe auch im Projektüberblick.
+
 ## Zammad
 
 `ZAMMAD_URL`, `ZAMMAD_TOKEN` und die Ticketgruppe `ZAMMAD_GROUP` setzen. Der Zammad-Zugang benötigt für die Gruppe die passenden Agentenrechte. Desk verwendet das Ticket für den Nachrichtenverlauf und die Übergabe ausgehender Antworten. Der Versand bleibt in Zammad nachvollziehbar. Ausgehende PDF-Anhänge sind bis 5 MB möglich. Ohne Zammad sind Kommunikationslink und Notiz im Projekt verfügbar.

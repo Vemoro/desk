@@ -6,6 +6,7 @@ import { recordStage } from './project-history';
 import { integration, RemoteError } from './remote';
 import { habenOfferStatus, schemas, type habenContactInput } from './contracts';
 import { requireHabenContactOrigin } from './haben-contact-origin';
+import { lockOfferTransferUpdate, requireKnownOfferOrigin } from './haben-offer-transfers';
 
 const offerSchema = z.object({
   id: z.uuid(), number: z.string().nullable().optional(), contactId: z.uuid().nullable().optional(),
@@ -31,14 +32,17 @@ const rejectedCreateStatuses = new Set([400,401,403,413,415,422,429]);
 
 export async function syncOffer(projectId: string, offerId?: string, actorId?: string) {
   const existing = await getProject(projectId);
-  const id = offerId ?? existing.haben_offer_id;
+  const id = (offerId ?? existing.haben_offer_id)?.toLowerCase();
   if (!id) throw new DeskError(400, 'Zuerst eine Haben-Angebots-ID angeben.');
   const haben = integration('HABEN');
+  await requireKnownOfferOrigin(db,projectId,id,haben.origin);
   const response = offerSchema.safeParse(await haben.request(`/angebote/${id}`));
   if (!response.success || response.data.id !== id) throw new RemoteError('Haben hat kein gültiges Angebot geliefert.');
   const offer = response.data;
   const invoiceLink = offer.invoiceId ? `${haben.origin}/rechnungen/${offer.invoiceId}` : null;
   return db.begin(async transaction=>{
+    await lockOfferTransferUpdate(transaction,projectId);
+    await requireKnownOfferOrigin(transaction,projectId,id,haben.origin);
     await lockPlanning(transaction);
     const current = await getProject(projectId,transaction);
     // Compare the saved offer snapshots after the remote read, for refreshes and relinking alike.
