@@ -123,6 +123,8 @@ In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und z
 
 ### Kosten aus CSV übernehmen
 
+Unter **Ist-Kosten → Kosten einzeln erfassen** kannst du neue manuelle Belege mit oder ohne Projekt anlegen. Bei einer Korrektur verwendest du dieselbe Belegreferenz und dieselbe Projektzuordnung. Ist die Referenz bereits anders zugeordnet, zeigt Desk einen Konflikt an und lässt deine Eingaben stehen. Wenn du die Zuordnung bewusst ändern willst, nutze **Projektzuordnung** in der Zeile des vorhandenen Belegs.
+
 Öffne unter **Ist-Kosten** den Bereich **Kosten aus CSV übernehmen**. **CSV prüfen** zeigt neue und wiederkehrende Belege, die voraussichtliche Projektzuordnung und Fehler mit Zeile und Feld. Du kannst die Vorschau abbrechen und die Eingabe korrigieren. Erst die Bestätigung übernimmt bis zu 500 gültige Zeilen. Teile größere Dateien vor der Übernahme auf. Beim Übernehmen berücksichtigt Desk die aktuelle Projektzuordnung. Pro Zeile sind `reference`, `name` und der Nettobetrag in `amount` erforderlich. `cost_center` ist optional. Verwende eine stabile Referenz je Belegzeile. Der Import erkennt die Kombination aus Quelle und Referenz wieder und zeigt fehlende Projektzuordnungen unter Ist-Kosten.
 
 ## Haben

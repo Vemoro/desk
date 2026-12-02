@@ -3,10 +3,10 @@ import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
-import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, projectCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
+import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadNoteInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse } from './contracts';
-import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveProjectCost, type Collection } from './core';
+import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
@@ -97,7 +97,7 @@ get('/projects/{id}/history','Projektverlauf abrufen',async ({path,limit,offset}
 },{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',response:projectHistoryResponse});
 get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
 action('POST','/projects/{id}/costs','Manuelle Ist-Kosten im Projekt speichern',projectCostInput,
-  ({path},input)=>saveProjectCost(id.parse(path[1]),input));
+  ({path},input)=>saveManualCost(id.parse(path[1]),input));
 get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async ({path})=>{
   await getProject(path[1]);
   return rows(db,"SELECT name,quantity,unit_cents FROM lines WHERE project_id=$1 AND kind='sell' ORDER BY id",[path[1]]);
@@ -119,6 +119,8 @@ action('POST','/movements/{id}/corrections','Wareneingang oder Verbrauch korrigi
 get('/costs','Ist-Kosten und offene Zuordnungen',({limit,offset})=>listCosts(limit,offset),
   {pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID'});
 action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>importCosts(input.entries));
+action('POST','/costs/manual','Manuellen Ist-Kosten-Beleg speichern',manualCostInput,
+  (_,input)=>saveManualCost(input.project_id,input));
 action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,({path},input)=>assignCost(path[1],input.project_id));
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input));

@@ -53,7 +53,9 @@ export function Costs({data,run}:{data:Data;run:Run}) {
     <Expand title="Kosten einzeln erfassen"><Form caption="Beleg speichern" fields={[
       {name:'reference',label:'Belegreferenz',required:true},{name:'name',label:'Bezeichnung',required:true},
       {name:'amount',label:'Netto in Euro',required:true},{name:'project_id',label:'Projekt',searchChoices:choices,emptyChoiceLabel:'Ohne Zuordnung'},
-    ]} submit={(input)=>run(()=>api('costs','POST',{entries:[{reference:input.reference,name:input.name,cents:money(input.amount),source:'manual',project_id:input.project_id||null}]}),'Beleg gespeichert.')}/></Expand>
+    ]} submit={(input)=>run(()=>api('costs/manual','POST',{
+      reference:input.reference,name:input.name,cents:money(input.amount),project_id:input.project_id||null,
+    }),'Beleg gespeichert.',{reportInlineError:true})}/></Expand>
   </div><div className="panel-body form-grid">
     <Field label="Belege suchen">{props=><input {...props} type="search" ref={searchInput} value={query} onChange={event=>setQuery(event.target.value)}/>}</Field>
     <Field label="Quelle filtern">{props=><select {...props} value={source} onChange={event=>setSource(event.target.value)}>
