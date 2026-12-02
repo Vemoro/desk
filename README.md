@@ -7,6 +7,8 @@
 
 **Desk ist Projektverwaltung für kleine Teams, die Kundenaufträge auf dem eigenen Server organisieren.** Du erfasst Anfragen, planst Aufgaben, Personal und Material und behältst Lagerbestand und Projektkosten im Blick. Der Ablauf reicht vom ersten Kontakt bis zur dokumentierten Rechnungsreferenz.
 
+[Kurzdemo zur Büroinstallation herunterladen (MP4)](docs/media/desk-kurzdemo.mp4) · [Installation mit Docker Compose ohne Zammad](docs/installation.md#eigenständiger-start-mit-docker-compose) · [English overview](README.en.md)
+
 [![Lizenz AGPL-3.0-only](docs/marke/badge-lizenz.svg)](LICENSE)
 [![Betrieb mit Docker](docs/marke/badge-betrieb.svg)](docs/installation.md)
 
@@ -18,7 +20,7 @@
 [Warum Desk?](#warum-desk) · [Auftragsablauf](#so-läuft-ein-auftrag) · [Funktionen](#funktionen) · [Haben und Zammad](#haben-und-zammad) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
 
 > [!NOTE]
-> Desk 0.1.0.0 ist veröffentlicht. Das Quellarchiv und seine SHA-256-Prüfsumme stehen unter **Assets** bereit. [Download und Release-Notizen](https://github.com/Vemoro/desk/releases/tag/v0.1.0.0) · [Produktseite und Dokumentation](https://vemoro.de/desk/) · [Roadmap](docs/roadmap.md)
+> Das Quellarchiv des aktuellen stabilen Releases und seine SHA-256-Prüfsumme stehen unter **Assets** bereit. [Aktueller Download und Release-Notizen](https://github.com/Vemoro/desk/releases/latest) · [Produktseite und Dokumentation](https://vemoro.de/desk/) · [Roadmap](docs/roadmap.md)
 
 ## Warum Desk?
 
