@@ -5,7 +5,7 @@ const customerId='a7145872-5136-4e42-93fd-14ef9c7e8080';
 const origin='https://haben.example.test';
 const offerUrl=origin+'/angebote/b98acd8e-1db2-4c0f-bfa7-786da9a9cef4';
 const confirmedPositions=[{description:'Projektservice',quantity:8000,unit:'Std.',unitPrice:6500,taxRate:1900}];
-const ready={state:'ready',customerId,taxTreatment:'regulaer',origin,url:null,confirmedPositions:confirmedPositions.slice(0,0)};
+const ready={state:'ready',customerId,taxTreatment:'regulaer',origin,url:null,retryBlocker:null,confirmedPositions:confirmedPositions.slice(0,0)};
 
 test.afterEach(async({page})=>{
   await page.unrouteAll({behavior:'wait'});
