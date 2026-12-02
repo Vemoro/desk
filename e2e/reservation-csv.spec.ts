@@ -6,7 +6,7 @@ test.use({timezoneId:'Europe/Berlin'});
 
 async function openPlanning(page:Page) {
   const booking={project_id:'office',location_id:'east',status:'firm',quantity:1,checked_out:0};
-  const first={starts_at:'2028-10-29T00:15:00Z',ends_at:'2028-10-29T00:45:00Z'};
+  const first={starts_at:'2028-10-29T00:15:00Z',ends_at:'2028-10-29T00:45:00.123Z',ends_at_submillisecond:456};
   const second={starts_at:'2028-10-29T01:15:00Z',ends_at:'2028-10-29T01:45:00Z'};
   const fixtures={
     projects:[
@@ -40,7 +40,7 @@ async function openPlanning(page:Page) {
 }
 
 const heading='Ressource;Beginn;Ende;Menge;Status;Lagerort';
-const equipment='"Montagekoffer (INV-0101)";"2028-10-29T02:15:00+02:00";"2028-10-29T02:45:00+02:00";1;"Fest reserviert";"Musterlager Ost"';
+const equipment='"Montagekoffer (INV-0101)";"2028-10-29T02:15:00+02:00";"2028-10-29T02:45:00.123456+02:00";1;"Fest reserviert";"Musterlager Ost"';
 const supplies='"\'=Musterband; ""Rolle""";"2028-10-29T02:15:00+01:00";"2028-10-29T02:45:00+01:00";3;"Fest reserviert";"Musterlager Ost"';
 
 test('Vormerkungs-CSV hält Projektauswahl, Filter, Zeiten und Reihenfolge ein',async({page})=>{
@@ -59,7 +59,7 @@ test('Vormerkungs-CSV hält Projektauswahl, Filter, Zeiten und Reihenfolge ein',
   const personnel=await personnelEvent;
   expect(await readFile((await personnel.path())!,'utf8')).toBe('\uFEFF'+[
     heading,
-    '"Noah Beispiel";"2028-10-29T02:15:00+02:00";"2028-10-29T02:45:00+02:00";1;"Fest reserviert";""',
+    '"Noah Beispiel";"2028-10-29T02:15:00+02:00";"2028-10-29T02:45:00.123456+02:00";1;"Fest reserviert";""',
   ].join('\r\n'));
 
   await resource.selectOption('item');
