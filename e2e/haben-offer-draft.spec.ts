@@ -1,0 +1,68 @@
+import { expect,test,type Page } from '@playwright/test';
+import { project,signIn } from './session';
+
+const customerId='a7145872-5136-4e42-93fd-14ef9c7e8080';
+const origin='https://haben.example.test';
+const offerUrl=origin+'/angebote/b98acd8e-1db2-4c0f-bfa7-786da9a9cef4';
+const confirmedPositions=[{description:'Projektservice',quantity:8000,unit:'Std.',unitPrice:6500,taxRate:1900}];
+const ready={state:'ready',customerId,taxTreatment:'regulaer',origin,url:null,confirmedPositions:confirmedPositions.slice(0,0)};
+
+test.afterEach(async({page})=>{
+  await page.unrouteAll({behavior:'wait'});
+});
+
+async function openPreview(page:Page) {
+  await project(page,'Büroinstallation Westflügel');
+  await page.getByRole('link',{name:'Ressourcen & Kalkulation',exact:true}).click();
+  await page.getByRole('button',{name:'Angebotspositionen exportieren',exact:true}).click();
+  return page.getByRole('dialog',{name:'Angebotspositionen',exact:true});
+}
+
+test('Bestätigt Einheiten und Steuersätze und findet einen unklaren Vorgang wieder',async({page})=>{
+  let state={...ready};
+  let attempts=0;
+  await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
+  await page.route('**/api/v1/contacts?*',async route=>{
+    const response=await route.fetch();
+    const contacts=await response.json() as {name:string;haben_id?:string}[];
+    await route.fulfill({response,json:contacts.map(contact=>contact.name==='Kontor West'
+      ? {...contact,haben_id:customerId} : contact)});
+  });
+  await page.route('**/api/v1/projects/*/haben-offer-draft',async route=>{
+    if(route.request().method()==='GET') return route.fulfill({json:state});
+    attempts++;
+    expect(route.request().postDataJSON()).toEqual({
+      customerId,origin,taxTreatment:'regulaer',
+      positions:[{name:'Projektservice',quantity:8,unit_cents:6500,unit:'Std.',taxRate:1900}],
+    });
+    state={...ready,state:'pending',confirmedPositions};
+    await route.fulfill({status:502,json:{error:'Haben hat keine eindeutige Antwort geliefert.'}});
+  });
+  await page.route('**/api/v1/projects/*/haben-offer-draft/retry',async route=>{
+    expect(route.request().postDataJSON()).toEqual({});
+    await route.fulfill({status:201,json:{...state,state:'linked',url:offerUrl}});
+  });
+  await signIn(page);
+  const dialog=await openPreview(page);
+  await expect(dialog.getByText('Kontor West',{exact:true})).toBeVisible();
+  const create=dialog.getByRole('button',{name:'Entwurf in Haben anlegen'});
+  await create.click();
+  await expect(dialog.getByLabel('Einheit',{exact:true})).toBeFocused();
+  expect(attempts).toBe(0);
+  await page.keyboard.type('Std.');
+  await page.keyboard.press('Tab');
+  const rate=dialog.getByRole('combobox',{name:'Steuersatz'});
+  await expect(rate).toBeFocused();
+  await rate.selectOption('1900');
+  await create.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('keine eindeutige Antwort');
+  await expect(create).toHaveCount(0);
+  await expect(dialog.getByRole('button',{name:'CSV herunterladen'})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading',{name:'Büroinstallation Westflügel'})).toBeVisible();
+  await page.getByRole('button',{name:'Angebotspositionen exportieren',exact:true}).click();
+  await expect(dialog.getByText('8 Std.',{exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'Übergabe erneut versuchen'}).click();
+  await expect(dialog.getByRole('link',{name:'Angebot in Haben öffnen'})).toHaveAttribute('href',offerUrl);
+  expect(attempts).toBe(1);
+});

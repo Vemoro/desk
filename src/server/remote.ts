@@ -32,6 +32,14 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
     }
     return result;
   }
+  async function requestJson(path:string,method='GET',body?:unknown) {
+    const result=await requestResponse(path,method,'application/json',body);
+    try {
+      return { data:await result.json() as unknown, status:result.status, location:result.headers.get('Location') };
+    } catch {
+      throw new RemoteError(`${service} hat keine gültige JSON-Antwort geliefert.`);
+    }
+  }
   return {
     origin,
     async download(path:string,signal:AbortSignal) {
@@ -44,13 +52,9 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
         clearTimeout(timeout);
       }
     },
+    requestJson,
     async request(path: string, method = 'GET', body?: unknown): Promise<unknown> {
-      const result=await requestResponse(path,method,'application/json',body);
-      try {
-        return await result.json();
-      } catch {
-        throw new RemoteError(`${service} hat keine gültige JSON-Antwort geliefert.`);
-      }
+      return (await requestJson(path,method,body)).data;
     },
   };
 }

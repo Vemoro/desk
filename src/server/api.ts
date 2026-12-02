@@ -11,6 +11,7 @@ import { assignCost, changeStage, controlling, getCore, getProject, importCosts,
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
+import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
 import { checkZammadConnection, conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
 import { integrationStatus } from './remote';
 import { readJson } from './request-body';
@@ -136,6 +137,12 @@ action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input));
 action('POST','/projects/{id}/haben-offer','Haben-Angebot verknüpfen oder aktualisieren',habenOfferInput.partial(),({actor,path},input)=>syncOffer(path[1],input.id,actor.id));
+get('/projects/{id}/haben-offer-draft','Übergabe eines Haben-Angebotsentwurfs lesen',
+  ({path})=>habenOfferTransferStatus(id.parse(path[1])),{response:habenOfferTransferView});
+action('POST','/projects/{id}/haben-offer-draft','Bestätigte Verkaufspositionen an Haben übergeben',habenOfferConfirmation,
+  ({path},input)=>confirmHabenOffer(id.parse(path[1]),input),{response:habenOfferTransferView});
+action('POST','/projects/{id}/haben-offer-draft/retry','Haben-Angebotsentwurf erneut abgleichen',z.strictObject({}),
+  ({path})=>retryHabenOffer(id.parse(path[1])),{response:habenOfferTransferView});
 get('/projects/{id}/zammad','Ticket, Verlauf und Desk-Sendeversuche',({path})=>conversations(path[1]));
 const attachmentId=z.coerce.number().int().positive();
 const attachmentQuery=z.strictObject({ticket:attachmentId,article:attachmentId,attachment:attachmentId});
