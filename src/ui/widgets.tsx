@@ -11,8 +11,8 @@ export function options(records:Row[], label:(record:Row)=>string = record=>reco
 
 export { Form, hasPendingWrite } from './form';
 
-export function FormDialog({title,trigger,dismiss,children}:{
-  title:string; trigger:HTMLButtonElement; dismiss:()=>void;
+export function FormDialog({title,trigger,dismiss,fallbackFocus,children}:{
+  title:string; trigger:HTMLButtonElement; dismiss:()=>void; fallbackFocus?:RefObject<HTMLElement|null>;
   children:(save:(action:()=>Promise<boolean>)=>Promise<boolean>)=>ReactNode;
 }) {
   const titleId=useId();
@@ -31,6 +31,7 @@ export function FormDialog({title,trigger,dismiss,children}:{
     dialog.current?.close();
     dismiss();
     if(trigger.isConnected) trigger.focus();
+    else fallbackFocus?.current?.focus();
   }
 
   useEffect(()=>{

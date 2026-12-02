@@ -69,6 +69,14 @@ In der Ressourcenplanung und im Projektlager steht die Inventarnummer eines Einz
 
 Unter **Zeitraum** steht die verstrichene Dauer in Stunden und Minuten. Desk rundet auf volle Minuten ab. Mehr als 24 Stunden bleiben als Stunden sichtbar. Die Dauer ist unabhängig von der Browser-Zeitzone und berücksichtigt Zeitumstellungen. `GET /api/v1/reservations` liefert sie als ganze Minuten im Zahlenfeld `duration_minutes`.
 
+### Reservierungszeitraum ändern
+
+Wähle unter **Ressourcen & Kalkulation** bei einer künftigen Buchung **Zeitraum ändern**. Passe **Von** oder **Bis** an und speichere. Desk verwendet die angezeigte Browser-Zeitzone. Kommt eine neu eingegebene Uhrzeit bei der Zeitumstellung zweimal vor, wähle eine eindeutige Uhrzeit. Bereits gespeicherte Zeitpunkte bleiben für unveränderte Felder genau erhalten.
+
+Eine feste Buchung bleibt fest. Ist die Person bereits in einer anderen festen Buchung eingeplant oder reicht der freie Bestand im neuen Zeitraum nicht aus, zeigt Desk den Konflikt am Formular an. Der bisherige Zeitraum und deine Eingaben bleiben erhalten. Im **Verlauf** stehen beide Zeiträume und die ausführende Person. Für freigegebene oder begonnene Buchungen, gesperrte Personen, abgeschlossene Projekte und Reservierungen mit Lagerbewegungen ist die Zeitänderung gesperrt.
+
+Die API liest und ändert den Zeitraum mit `GET` und `PATCH /api/v1/reservations/{id}/period`. Gib beim Ändern die gelesene Revision mit. Im erweiterten Projektverlauf unter `GET /api/v1/projects/{id}/timeline` erscheinen auch Zeitänderungen. Der bisherige Endpunkt `GET /api/v1/projects/{id}/history` behält seinen Antwortvertrag.
+
 ### Offene Geräteausgaben in der Ressourcenplanung
 
 **Noch ausgegeben** zeigt bei einer Gerätereservierung, wie viele Geräte zurückgegeben werden müssen. Die Zahl bleibt auch unter **Freigegeben** sichtbar. Nach einer Teilrückgabe sinkt sie um die zurückgegebene Menge. Sind alle Geräte zurück, zeigt die Spalte **0**. Bei Personal und Verbrauchsmaterial steht ein Gedankenstrich. Rückgaben buchst du im **Projektlager**. **Nur offene Geräteausgaben** grenzt die Ressourcenplanung auf Geräte mit mindestens einer ausstehenden Rückgabe ein. Die Auswahl lässt sich mit Ressourcentyp, Status und Datum kombinieren. Bei aktiver Auswahl entfallen vollständig zurückgegebene Reservierungen beim nächsten Laden der Daten. **Filter zurücksetzen** deaktiviert die Auswahl.

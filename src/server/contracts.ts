@@ -115,6 +115,7 @@ export const projectTimelineResponse = z.array(z.union([
     previous_status:z.null(), period_change:periodChange,
   }),
 ]));
+export type ProjectTimelineEntry = z.infer<typeof projectTimelineResponse>[number];
 export type ProjectHistoryEntry = z.infer<typeof projectHistoryResponse>[number];
 export const costInput = z.strictObject({
   project_id: id.nullable().optional(), source: title, reference: title,
