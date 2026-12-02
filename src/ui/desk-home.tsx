@@ -7,6 +7,7 @@ import { api, calendarDate, euros, name, projectStages } from './client';
 import type { Data } from './projects';
 import { Form, Panel, Pill, Table } from './widgets';
 import { useLocalDayWithFocus } from './local-day';
+import { projectHash } from './project-views';
 
 export function BuildInfo() {
   const [copyStatus,setCopyStatus]=useState('');
@@ -114,7 +115,8 @@ export function Dashboard({data,accountId,select,open}:{data:Data;accountId:stri
       </p>
       {taskCount>0 && <div ref={taskList}>
         <Table headers={['Aufgabe','Projekt','Verantwortlich','Termin']} rows={dueTasks.map(({task,due})=>({
-          key:task.id,cells:[task.name,<button className="text-button" onClick={()=>select(task.project_id)}>{name(data.projects,task.project_id)}</button>,
+          key:task.id,cells:[<a href={projectHash(task.project_id,'tasks')}>{task.name}</a>,
+            <button className="text-button" onClick={()=>select(task.project_id)}>{name(data.projects,task.project_id)}</button>,
             name(data.users,task.assignee_id),<div className="actions">{calendarDate(due)}
               {due<=today && <Pill label={due<today?'Überfällig':'Heute'} tone="accent"/>}
             </div>],

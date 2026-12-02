@@ -72,6 +72,8 @@ test('Die Kennzahl zählt vor den Tabellenfiltern und aktualisiert sich um lokal
   await page.keyboard.press('Tab');
   await expect(period).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(rows.first().getByRole('link',{name:'Abnahme vorbereiten',exact:true})).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(rows.first().getByRole('button',{name:'Montage im Musterbüro'})).toBeFocused();
 
   await page.clock.fastForward(45_000);
