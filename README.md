@@ -18,7 +18,7 @@
 [Warum Desk?](#warum-desk) · [Auftragsablauf](#so-läuft-ein-auftrag) · [Funktionen](#funktionen) · [Haben und Zammad](#haben-und-zammad) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
 
 > [!NOTE]
-> Desk 0.1.0.0 ist veröffentlicht. Das Quellarchiv und seine SHA-256-Prüfsumme stehen unter **Assets** bereit. [Download und Release-Notizen](https://github.com/Vemoro/desk/releases/tag/v0.1.0.0) · [Produktseite und Dokumentation](https://vemoro.de/desk/) · [Roadmap](docs/roadmap.md)
+> Das Quellarchiv des aktuellen stabilen Releases und seine SHA-256-Prüfsumme stehen unter **Assets** bereit. [Aktueller Download und Release-Notizen](https://github.com/Vemoro/desk/releases/latest) · [Produktseite und Dokumentation](https://vemoro.de/desk/) · [Roadmap](docs/roadmap.md)
 
 ## Warum Desk?
 
