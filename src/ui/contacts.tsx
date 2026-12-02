@@ -155,12 +155,13 @@ function ContactDetail({contact,projects,run,haben,comparison,sync,detailRef,ope
           submit={({link_id})=>sync(link_id?{link_id}:{})}/>
         {comparison?.action==='conflict' && <div className="conflict">
           <p>Beide Stände unterscheiden sich. Welcher soll übernommen werden?</p>
+          {comparison.origin&&<p>Abgeglichen mit {comparison.origin}</p>}
           <Table headers={['Quelle','Name','E-Mail','Telefon']} rows={[
             {key:'desk',cells:['Desk',comparison.desk.name,comparison.desk.email,comparison.desk.phone]},
             {key:'haben',cells:['Haben',comparison.haben.name,comparison.haben.email,comparison.haben.phone]},
           ]}/>
-          <div className="actions"><button onClick={()=>sync({prefer:'desk',link_id:comparison.haben_id})}>Desk übernehmen</button>
-            <button onClick={()=>sync({prefer:'haben',link_id:comparison.haben_id})}>Haben übernehmen</button></div>
+          <div className="actions"><button onClick={()=>sync({prefer:'desk',link_id:comparison.haben_id,expected_origin:comparison.origin})}>Desk übernehmen</button>
+            <button onClick={()=>sync({prefer:'haben',link_id:comparison.haben_id,expected_origin:comparison.origin})}>Haben übernehmen</button></div>
         </div>}
         {comparison&&comparison.action!=='conflict'&&<p role="status">Abgleich abgeschlossen.</p>}
       </Expand>}

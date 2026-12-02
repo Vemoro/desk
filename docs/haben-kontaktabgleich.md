@@ -17,7 +17,7 @@ Die vorgesehene Instanz lieferte am 25. November 2026 unter `/api/v1/openapi.jso
 
 ## Identität und Felder
 
-Desk speichert am Kontakt die UUID des zugehörigen Haben-Kontakts. Eine UUID kann in einer Desk-Instanz nur einem Desk-Kontakt zugeordnet sein. Desk koordiniert Einzelabgleich und Import anhand dieser UUID. Namen und E-Mail-Adressen dienen der Dublettenprüfung beim Import. Das Team bestätigt die Zuordnung zu einem vorhandenen Haben-Kontakt über dessen UUID. Desk erwartet in Detail- und Änderungsantworten dieselbe UUID und alle gemeinsamen Felder. Eine vorhandene Verknüpfung lässt sich über den Abgleich nicht auf einen anderen Kontakt umbiegen. Bei einem Wechsel auf eine andere Haben-Instanz prüfe die gespeicherten Zuordnungen vor dem Abgleich, denn die IDs beziehen sich auf die bisherige Instanz.
+Desk speichert am Kontakt die UUID des zugehörigen Haben-Kontakts sowie die bestätigte Basisadresse. Eine UUID kann in einer Desk-Instanz nur einem Desk-Kontakt zugeordnet sein. Desk koordiniert Einzelabgleich und Import anhand dieser UUID. Namen und E-Mail-Adressen dienen der Dublettenprüfung beim Import. Das Team bestätigt die Zuordnung zu einem vorhandenen Haben-Kontakt über dessen UUID. Desk erwartet in Detail- und Änderungsantworten dieselbe UUID und alle gemeinsamen Felder. Eine vorhandene Verknüpfung lässt sich über den Abgleich nicht auf einen anderen Kontakt umbiegen. Nach einem Adresswechsel sperrt Desk den Abgleich bestehender Zuordnungen und ausstehender Exporte von der bisherigen Adresse. Eine Token-Erneuerung an derselben Adresse erlaubt den weiteren Abgleich. Bei getrennten Haben-Backends unter derselben Adresse muss die Administration die Zuordnungen vor dem Abgleich prüfen.
 
 | Desk | Haben | Zuständigkeit |
 | --- | --- | --- |
@@ -33,6 +33,8 @@ Die API von Haben kann mehrere E-Mail-Adressen für einen Kontakt zurückgeben. 
 
 Nach der Migration bleiben vorhandene Haben-IDs, gespeicherte Feldstände und ausstehende Exporte erhalten. Für deren Herkunft verwende einen belegten früheren Konfigurationsstand oder eine dokumentierte Zuordnung. Aktuelle Erreichbarkeit, identische UUIDs und übereinstimmende Felder genügen als Herkunftsnachweis jeweils nicht. Bestätige nur Einträge, deren ursprüngliche Adresse feststeht.
 
+Bis zur Bestätigung sind der Einzelabgleich, die Wiederaufnahme einer Anlage und die Nutzung der Kunden-ID für einen Haben-Entwurf gesperrt. Lokale Kontakte und die CSV-Vorschau bleiben verwendbar.
+
 Mit administrativem Shell-Zugriff und der Desk-Datenbankkonfiguration lege zuerst eine Vorschau für die ausgewählten Desk-Kontakt-IDs an. Der Befehl erwartet die derzeit konfigurierte Haben-Basisadresse. Mehrere IDs derselben belegten Adresse können gemeinsam übergeben werden.
 
 ```sh
@@ -46,6 +48,8 @@ bun run haben:kontakt-herkunft apply https://haben.example.test haben-auswahl.js
 ```
 
 Die Bestätigung arbeitet ausschließlich in der Desk-Datenbank. Sie ändert weder Kontaktdaten noch Projektbezüge. Wurde ein ausgewählter Eintrag zwischenzeitlich geändert, erstelle eine neue Vorschau. Die erfolgreiche Wiederholung derselben Bestätigung meldet null weitere Änderungen.
+
+Im Laufzeitimage heißt der Befehl `bun scripts/haben-contact-origin.ts`. Übergib die lokal geprüfte Vorschaudatei einem administrativen Lauf, beispielsweise über einen schreibgeschützten Bind-Mount. Die Vorschau enthält interne IDs und bleibt bei der Administration.
 
 ## Erstabgleich und Änderungen
 

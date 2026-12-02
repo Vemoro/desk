@@ -54,11 +54,15 @@ test('Projektdetail öffnet den tatsächlich gespeicherten Kontakt per ID',async
 });
 
 test('Eine Haben-Rückmeldung bleibt beim zugehörigen Kontakt',async({page})=>{
+  const origin='https://haben.example.test';
+  const confirmation=holdRoute();
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
-  await page.route('**/api/v1/contacts/second/haben',route=>route.fulfill({json:{
-    action:'conflict',haben_id:'muster',desk:{name:contactName,email:'zwei@example.test'},
-    haben:{name:'Kontor aus Haben',email:'kontakt@example.test'},
-  }}));
+  await page.route('**/api/v1/contacts/second/haben',route=>route.request().postDataJSON().prefer
+    ? confirmation.resolve(route)
+    : route.fulfill({json:{
+      action:'conflict',haben_id:'muster',origin,desk:{name:contactName,email:'zwei@example.test'},
+      haben:{name:'Kontor aus Haben',email:'kontakt@example.test'},
+    }}));
   const panel=await openTarget(page);
   await panel.getByRole('link',{name:contactName,exact:true}).click();
   const detail=page.getByRole('region',{name:contactName,exact:true});
@@ -71,6 +75,11 @@ test('Eine Haben-Rückmeldung bleibt beim zugehörigen Kontakt',async({page})=>{
   await habenId.fill('muster-zweiter-kontakt');
   await detail.getByRole('button',{name:'Abgleichen',exact:true}).click();
   await expect(detail.getByRole('button',{name:'Haben übernehmen'})).toBeVisible();
+  await expect(detail.getByText('Abgeglichen mit '+origin,{exact:true})).toBeVisible();
+  await detail.getByRole('button',{name:'Haben übernehmen'}).click();
+  const request=await confirmation.request;
+  expect(request.request().postDataJSON()).toEqual({prefer:'haben',link_id:'muster',expected_origin:origin});
+  await settleResponse(page,request,{action:'pulled'});
   await page.goBack();
   await expect(detail.getByLabel('E-Mail')).toHaveValue('eins@example.test');
   await expect(habenId).toHaveValue('');

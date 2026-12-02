@@ -15,6 +15,7 @@ COPY --from=build --chown=bun:bun /desk/migrations ./migrations
 COPY --from=build --chown=bun:bun /desk/src/server/migration-files.ts ./src/server/migration-files.ts
 COPY --from=build --chown=bun:bun /desk/scripts/migrate.ts ./scripts/migrate.ts
 COPY --from=build --chown=bun:bun /desk/scripts/admin.ts ./scripts/admin.ts
+COPY --from=build --chown=bun:bun /desk/scripts/haben-contact-origin.ts ./scripts/haben-contact-origin.ts
 COPY --from=build --chown=bun:bun /desk/scripts/oidc.ts ./scripts/oidc.ts
 COPY --from=build --chown=bun:bun /desk/scripts/zammad-confirm.ts ./scripts/zammad-confirm.ts
 COPY --from=build --chown=bun:bun /desk/src/server/database-url.ts ./src/server/database-url.ts
@@ -26,6 +27,7 @@ COPY --from=build --chown=bun:bun /desk/src/server/errors.ts ./src/server/errors
 COPY --from=build --chown=bun:bun /desk/src/server/remote.ts ./src/server/remote.ts
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-ticket-link.ts ./src/server/zammad-ticket-link.ts
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-legacy-confirmation.ts ./src/server/zammad-legacy-confirmation.ts
+COPY --from=build --chown=bun:bun /desk/src/server/haben-contact-origin.ts ./src/server/haben-contact-origin.ts
 COPY --from=build --chown=bun:bun /desk/node_modules/zod ./node_modules/zod
 USER bun
 EXPOSE 3000

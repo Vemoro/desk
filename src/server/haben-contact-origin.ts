@@ -13,6 +13,17 @@ const selection=z.strictObject({origin:z.string(), contacts:z.array(entry).min(1
 type Entry=z.infer<typeof entry>;
 type ContactOrigin=Entry & {haben_origin:string|null};
 
+export function habenContactOriginProblem(saved:string|null,origin:string) {
+  if (!saved) return 'Lass die ursprüngliche Haben-Adresse für diese Kontaktzuordnung bestätigen.';
+  if (saved!==origin) return 'Diese Kontaktzuordnung gehört zu einer anderen Haben-Adresse.';
+  return null;
+}
+
+export function requireHabenContactOrigin(saved:string|null,origin:string) {
+  const problem=habenContactOriginProblem(saved,origin);
+  if (problem) throw new DeskError(409,problem);
+}
+
 function expectedOrigin(address:string) {
   const origin=integrationOrigin(address,'HABEN');
   const configured=process.env.HABEN_URL;
