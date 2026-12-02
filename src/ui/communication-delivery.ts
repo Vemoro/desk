@@ -22,6 +22,10 @@ export function draftAttemptRow(draft:MessageDraft,status:AttemptStatus) {
 
 export type RequestZammad = (suffix:string,input:unknown)=>Promise<{id?:string;status:AttemptStatus}>;
 
+export function isTicketConflict(error:unknown):error is ApiError {
+  return error instanceof ApiError && ['zammad_ticket_link_changed','zammad_ticket_origin_conflict'].includes(error.code ?? '');
+}
+
 export function useTicketConversation(projectId:string,ticketId:number|null,revision:string|null,zammad:boolean,onLoad:(current:Conversation)=>void) {
   const confirmationRequests=useContext(ConfirmationRequests);
   const outgoingKey='zammad-outgoing:'+projectId+':';
@@ -58,7 +62,7 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
     catch(error) {
       if(version===refreshVersion.current) {
         const message=error instanceof Error ? error.message : 'Verlauf nicht verfügbar.';
-        if (error instanceof ApiError && [502,503,504].includes(error.status)) {
+        if (error instanceof ApiError && [502,504].includes(error.status)) {
           // A temporary history error does not invalidate the project revision checked on every write.
           setAccess(previous=>previous==='blocked' ? previous : 'available');
           setProblem(message);
@@ -154,9 +158,9 @@ export function useSendingAttempt(setConversation:Dispatch<SetStateAction<Conver
     retryVersion,retryInProgress,clearDraft,applyAttemptResult,confirmLoadedAttempt};
 }
 
-export function ticketDelivery({attempt,request,refresh,run,ticketId,revision,blockLink}:{
+export function ticketDelivery({attempt,request,refresh,run,ticketId,revision}:{
   attempt:ReturnType<typeof useSendingAttempt>; request:RequestZammad; refresh:()=>Promise<Conversation|undefined>;
-  run:Run; ticketId:number|null; revision:string|null; blockLink:(message:string)=>void;
+  run:Run; ticketId:number|null; revision:string|null;
 }) {
   const {draft,setLocked,clearDraft,needsAttemptCheck,setNeedsAttemptCheck,missingAttempt,setMissingAttempt,draftStatus,
     draftAction,setDraftActionRunning,setReplayError,retryInProgress,applyAttemptResult}=attempt;
@@ -170,9 +174,8 @@ export function ticketDelivery({attempt,request,refresh,run,ticketId,revision,bl
     } catch(error) {
       if(isCurrent() && draft.current?.id===current.id) {
         // A gateway error can arrive after Desk has already accepted the message.
-        if (error instanceof ApiError && ['zammad_ticket_link_changed','zammad_ticket_origin_conflict'].includes(error.code ?? '')) {
+        if (isTicketConflict(error)) {
           clearDraft();
-          blockLink(error.message);
           await refresh();
         } else if(error instanceof ApiError &&
           (error.code==='zammad_message_not_stored' || error.code==='invalid_input')) clearDraft();

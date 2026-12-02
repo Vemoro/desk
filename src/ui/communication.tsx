@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefOb
 import { api, type Row } from './client';
 import { SendingAttempts, TicketActivity } from './communication-history';
 import { DraftActions } from './communication-draft';
-import { draftAttemptRow, ticketDelivery, type Conversation, useSendingAttempt, useTicketConversation, type RequestZammad } from './communication-delivery';
+import { draftAttemptRow, isTicketConflict, ticketDelivery, type Conversation, useSendingAttempt, useTicketConversation, type RequestZammad } from './communication-delivery';
 import { TicketEditors, useTicketComposer, useNoteFocusAfterSave } from './communication-editor';
 import { articleInitials, plainText, useAttachmentDownloads } from './communication-articles';
 import { ConfirmDialog, Form, FormDialog, Panel, type Confirmation, type Run } from './widgets';
@@ -60,7 +60,14 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
   const {draft,locked,draftStatus}=attempt;
   const {reply,replyTo,forward,quote}=composer;
   useNoteFocusAfterSave(composer,locked);
-  const request:RequestZammad=(suffix,input)=>api('projects/'+project.id+'/zammad/'+suffix,'POST',input);
+  const request:RequestZammad=async (suffix,input)=>{
+    try {
+      return await api('projects/'+project.id+'/zammad/'+suffix,'POST',input);
+    } catch (error) {
+      if (isTicketConflict(error)) blockLink(error.message);
+      throw error;
+    }
+  };
   const ticket=zammad ? loadedConversation?.ticket : undefined;
   const actionRevision=zammad && canUseLink ? revision : null;
   const pendingDelivery=confirmation?.actionKey.startsWith(outgoingKey);
@@ -68,7 +75,7 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
     if (!actionRevision && pendingDelivery) setConfirmation(undefined);
   },[actionRevision,pendingDelivery]);
   const attachmentDownloads=useAttachmentDownloads(ticket?.revision);
-  const {sendMessage,recoverDraft}=ticketDelivery({attempt,request,refresh,run,ticketId,revision:actionRevision,blockLink});
+  const {sendMessage,recoverDraft}=ticketDelivery({attempt,request,refresh,run,ticketId,revision:actionRevision});
   const draftAttempt=draft.current;
   const listedAttempt=loadedConversation?.outgoing.find(entry=>entry.id===draftAttempt?.id);
   const savedDraft=draftAttempt && draftStatus && !listedAttempt ? draftAttemptRow(draftAttempt,draftStatus) : undefined;

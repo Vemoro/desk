@@ -97,6 +97,7 @@ test('Fehler beim ersten Abruf zeigt keinen leeren Ticketverlauf',async({page})=
   await expect(history.getByText(emptyLabel,{exact:true})).toHaveCount(0);
   await expect(history).toHaveAttribute('aria-busy','false');
   await expect(page.getByRole('status').filter({hasText:loadingLabel})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Antwort schreiben'})).toHaveCount(0);
 });
 
 test('Eine neue Zuordnung derselben Ticket-ID ersetzt keinen offenen Entwurf',async({page})=>{
@@ -142,6 +143,24 @@ test('Ein Adresskonflikt schließt die Wiederholung und lässt den lokalen Versu
   await expect(page.getByRole('alert')).toHaveText('Verlauf vorübergehend nicht verfügbar.');
   await expect(page.getByRole('button',{name:'Antwort schreiben'})).toHaveCount(0);
   await expect(retry).toHaveCount(0);
+});
+
+test('Ein beim Prüfen gemeldeter Adresskonflikt sperrt die externen Aktionen',async({page})=>{
+  const problem='Dieses Ticket gehört zu einer anderen Zammad-Adresse.';
+  await page.route(path,route=>route.fulfill({json:{
+    ...thread('Alter Verlauf'),outgoing:[{id:'muster-versuch',subject:'Prüfung Montageangebot',status:'unknown'}],
+  }}));
+  await page.route(path+'/outgoing/muster-versuch',route=>route.fulfill({
+    status:409,json:{error:problem,code:'zammad_ticket_origin_conflict'},
+  }));
+  await openTarget(page);
+  const history=page.getByRole('region',{name:'Ticketverlauf'});
+  await expect(history.getByText('Alter Verlauf')).toBeVisible();
+  await page.getByRole('button',{name:'Prüfen',exact:true}).click();
+  await expect(history.getByRole('alert')).toHaveText(problem);
+  await expect(history.getByText('Alter Verlauf')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Erneut senden'})).toHaveCount(0);
+  await expect(page.getByRole('row',{name:/Prüfung Montageangebot.*Ausgang unklar/})).toBeVisible();
 });
 
 function thread(subject:string) {
