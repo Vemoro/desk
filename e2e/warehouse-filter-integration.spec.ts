@@ -60,7 +60,11 @@ test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen d
   const available=stock.getByRole('checkbox',{name:'Nur mit freiem Bestand'});
   const article=checkout.getByLabel('Artikel filtern');
   const kind=movement.getByLabel('Bewegungsart filtern');
+  const stockContents=async()=>(await stockRows.allTextContents()).sort();
+  const receipts=async()=>(await movementRows.locator('.delivery-reference').allTextContents()).map(text=>text.trim()).sort();
+  const references=['LS-01','LS-02','LS-03','LS-04','LS-05','LS-06'];
   await expect(stockRows).toHaveCount(6);
+  const initialStock=await stockContents();
   await search.fill('Montagekoffer');
   await location.selectOption('ost');
   await available.check();
@@ -73,12 +77,12 @@ test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen d
   await expect(checkoutRows).toContainText('Messgerät');
   await expect(checkoutRows.getByRole('link',{name:'Musterinstallation'})).toHaveAttribute('href','#projects/office');
   await expect(movementRows).toHaveCount(6);
-  await expect(movementRows.filter({hasText:'LS-01'})).toHaveCount(1);
+  await expect.poll(receipts).toEqual(references);
   await expect(movementRows.getByRole('cell',{name:'Ausgabe',exact:true})).toHaveCount(0);
   await expect(movement.getByRole('button',{name:'CSV herunterladen'})).toBeEnabled();
 
   await stock.getByRole('button',{name:'Filter zurücksetzen'}).click();
-  await expect(stockRows).toHaveCount(6);
+  await expect.poll(stockContents).toEqual(initialStock);
   await expect(search).toHaveValue('');
   await expect(location).toHaveValue('');
   await expect(available).not.toBeChecked();
@@ -87,6 +91,6 @@ test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen d
   await expect(checkoutRows).toContainText('Messgerät');
   await expect(kind).toHaveValue('receive');
   await expect(movementRows).toHaveCount(6);
-  await expect(movementRows.filter({hasText:'LS-01'})).toHaveCount(1);
+  await expect.poll(receipts).toEqual(references);
   await expect(movementRows.getByRole('cell',{name:'Ausgabe',exact:true})).toHaveCount(0);
 });
