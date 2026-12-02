@@ -63,7 +63,7 @@ test('Eine gespeicherte Haben-Angebots-ID genügt bei deaktivierter Anbindung',a
     id:'a1c8e5aa-981a-4968-b08d-379612166e8b',name:'Verknüpfter Musterauftrag',stage:'planning',
     contact_id:'59418d14-ff9e-414e-aa1c-cf992d7b7bb3',notes:'',due:null,offer_ref:'',invoice_ref:'',
     external_link:'',communication_note:'',haben_offer_id:'59418d14-ff9e-414e-aa1c-cf992d7b7bb2',
-    haben_offer:null,cost_center:'',zammad_ticket_id:null,
+    haben_offer:null,cost_center:'',zammad_ticket_id:null,zammad_ticket_origin:null,zammad_ticket_revision:null,
   });
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[record]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,zammad:false}}));

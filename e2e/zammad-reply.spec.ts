@@ -1,21 +1,21 @@
 import { expect, test } from '@playwright/test';
-import { project, signIn } from './session';
+import { project, signIn, ticketRevision } from './session';
 
 test('Interne Notiz bleibt geöffnet und kann einen Beitrag zitieren',async({page})=>{
   const path='**/api/v1/projects/notiz/zammad';
   const articles=[{id:1,kind:'incoming-email',subject:'Anfrage',body:'Termin am Freitag.'}];
-  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'notiz',name:'Büroinstallation',stage:'planning',zammad_ticket_id:42}]}));
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'notiz',name:'Büroinstallation',stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision}]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   const outgoing:object[]=[];
   let notesWritten=0;
   let forwarded=false;
   await page.route(path,route=>route.fulfill({json:{
-    ticket:{number:'42',title:'Büroinstallation',url:'https://zammad.example.test/'},articles,outgoing,
+    ticket:{revision:ticketRevision,number:'42',title:'Büroinstallation',url:'https://zammad.example.test/'},articles,outgoing,
   }}));
   await page.route(path+'/notes',route=>{
     notesWritten++;
     const {id,ticketId,body}=route.request().postDataJSON();
-    expect(route.request().postDataJSON()).toEqual({id,ticketId:42,body:'Abstimmen\n\n> Anfrage\n> Termin am Freitag.'});
+    expect(route.request().postDataJSON()).toEqual({id,ticketId:42,revision:ticketRevision,body:'Abstimmen\n\n> Anfrage\n> Termin am Freitag.'});
     expect(ticketId).toBe(42);
     articles.push({id:2,kind:'internal-note',subject:'Neue interne Notiz',body});
     outgoing.push({id,status:'sent',subject:'Interne Notiz'});
@@ -23,7 +23,7 @@ test('Interne Notiz bleibt geöffnet und kann einen Beitrag zitieren',async({pag
   });
   await page.route(path+'/messages',route=>{
     const payload=route.request().postDataJSON();
-    expect(payload).toEqual({id:payload.id,recipient:'montage@example.test',subject:'WG: Anfrage',body:'Termin am Freitag.'});
+    expect(payload).toEqual({id:payload.id,revision:ticketRevision,recipient:'montage@example.test',subject:'WG: Anfrage',body:'Termin am Freitag.'});
     forwarded=true;
     outgoing.push({id:payload.id,status:'sent',subject:payload.subject});
     return route.fulfill({status:201,json:{id:payload.id,status:'sent'}});
@@ -96,12 +96,12 @@ test('Zammad beantwortet die gewählte E-Mail mit nachvollziehbarem Empfänger u
   const outbound:{id:string;replyArticleId:number;recipient:string;subject:string;body:string;attachment?:{name:string;data:string}}[]=[];
   const attempts:{id:string;subject:string;status:string}[]=[];
   let historyUnavailable=false;
-  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'reply-test',name,stage:'planning',zammad_ticket_id:42}]}));
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'reply-test',name,stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision}]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await page.route(path,route=>historyUnavailable
     ? route.fulfill({status:502,json:{error:'Verlauf ist gerade nicht erreichbar.'}})
     : route.fulfill({json:{
-      ticket:{id:42,number:'1042',title:'Anfrage des Musterbüros',url:'https://zammad.example.test/'},
+      ticket:{revision:ticketRevision,id:42,number:'1042',title:'Anfrage des Musterbüros',url:'https://zammad.example.test/'},
       articles,outgoing:attempts,
     }}));
   await page.route(path+'/outgoing/*',route=>{

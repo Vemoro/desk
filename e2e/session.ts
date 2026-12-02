@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
+export const ticketRevision='1f9f8bc5-eed2-443c-ac2c-c8292189f2ad';
+
 export function holdRoute(){
   let resolve!:(route:Route)=>void;
   const request=new Promise<Route>(done=>{resolve=done;});

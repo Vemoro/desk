@@ -1,8 +1,8 @@
 import { expect,test } from '@playwright/test';
-import { project,signIn } from './session';
+import { project,signIn, ticketRevision } from './session';
 
 test('Zammad zeigt den letzten Sendeversuch und aktualisiert ihn beim Wiederholen',async({page})=>{
-  const record={id:'muster',name:'Büroinstallation Westflügel',stage:'planning',zammad_ticket_id:42};
+  const record={id:'muster',name:'Büroinstallation Westflügel',stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision};
   const path='**/api/v1/projects/muster/zammad';
   const firstTime='2028-05-17T11:25:00Z';
   const secondTime='2028-05-17T11:25:51Z';
@@ -13,7 +13,7 @@ test('Zammad zeigt den letzten Sendeversuch und aktualisiert ihn beim Wiederhole
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[record]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await page.route(path,route=>route.fulfill({json:{
-    ticket:{id:42,number:'42',title:'Anfrage des Musterbüros',url:'https://zammad.example.test/#ticket/zoom/42'},
+    ticket:{revision:ticketRevision,id:42,number:'42',title:'Anfrage des Musterbüros',url:'https://zammad.example.test/#ticket/zoom/42'},
     articles:[{id:1,from:'Mira Muster',kind:'internal-note',subject:'Termin zur Montage',
       created_at:articleTime,body:'Bitte um Rückmeldung.'}],
     outgoing:[
@@ -24,13 +24,13 @@ test('Zammad zeigt den letzten Sendeversuch und aktualisiert ihn beim Wiederhole
   }}));
   await page.route(path+'/outgoing/offer',route=>{
     expect(route.request().method()).toBe('POST');
-    expect(route.request().postDataJSON()).toEqual({retry:true});
+    expect(route.request().postDataJSON()).toEqual({retry:true,revision:ticketRevision});
     retries++;
     return route.fulfill({json:{id:'offer',status:'sent'}});
   });
   await page.route(path+'/outgoing/confirmation',route=>{
     expect(route.request().method()).toBe('POST');
-    expect(route.request().postDataJSON()).toEqual({retry:false});
+    expect(route.request().postDataJSON()).toEqual({retry:false,revision:ticketRevision});
     reconciled=true;
     return route.fulfill({json:{id:'confirmation',status:'sent'}});
   });

@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { holdRoute, project, signIn } from './session';
+import { holdRoute, project, signIn, ticketRevision } from './session';
 
 for (const rejected of [false,true]) {
   test(rejected ? 'Ein bestätigter Vorabfehler bei der Wiederholung gibt den Entwurf frei'
@@ -11,11 +11,11 @@ for (const rejected of [false,true]) {
     const checks: unknown[] = [];
     const initialSend = holdRoute();
     await page.route('**/api/v1/projects?*', route => route.fulfill({json:[
-      {id:'draft-probe',name,stage:'planning',zammad_ticket_id:42},
+      {id:'draft-probe',name,stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision},
     ]}));
     await page.route('**/api/v1/integrations', route => route.fulfill({json:{zammad:true,haben:false}}));
     await page.route(path, route => route.fulfill({json:{
-      ticket:{number:'42',title:name,url:'https://zammad.example.test/#ticket/zoom/42'},
+      ticket:{revision:ticketRevision,number:'42',title:name,url:'https://zammad.example.test/#ticket/zoom/42'},
       articles:[],outgoing:[],
     }}));
     await page.route(path+'/messages', async route => {
@@ -74,7 +74,7 @@ for (const rejected of [false,true]) {
     await expect(replay).toBeVisible();
     await expect(body).toHaveValue('Bitte den Termin am Montag bestätigen.');
     await expect(body).toBeDisabled();
-    expect(checks).toEqual([{retry:false}]);
+    expect(checks).toEqual([{retry:false,revision:ticketRevision}]);
     expect(messages).toHaveLength(1);
     await replay.click();
     if (rejected) {
@@ -107,13 +107,13 @@ for (const [status,history] of [['pending','loaded'],['unknown','outside-list'],
     let historyUnavailable = history==='unavailable';
     let checks = 0;
     await page.route('**/api/v1/projects?*', route => route.fulfill({json:[
-      {id:'draft-probe',name,stage:'planning',zammad_ticket_id:42},
+      {id:'draft-probe',name,stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision},
     ]}));
     await page.route('**/api/v1/integrations', route => route.fulfill({json:{zammad:true,haben:false}}));
     await page.route(path, route => historyUnavailable
       ? route.fulfill({status:502,json:{error:'Verlauf vorübergehend nicht verfügbar.'}})
       : route.fulfill({json:{
-        ticket:{number:'42',title:name,url:'https://zammad.example.test/#ticket/zoom/42'},articles:[],
+        ticket:{revision:ticketRevision,number:'42',title:name,url:'https://zammad.example.test/#ticket/zoom/42'},articles:[],
         outgoing:draftId && history==='loaded' ? [{id:draftId,subject:'Termin für die Installation',status}] : [],
       }}));
     await page.route(path+'/messages', route => {
@@ -124,7 +124,7 @@ for (const [status,history] of [['pending','loaded'],['unknown','outside-list'],
     });
     await page.route(path+'/outgoing/*', route => {
       expect(route.request().url().split('/').at(-1)).toBe(draftId);
-      expect(route.request().postDataJSON()).toEqual({retry:false});
+      expect(route.request().postDataJSON()).toEqual({retry:false,revision:ticketRevision});
       checks++;
       if(history==='outside-list' && checks===1) return route.fulfill({status:201,json:{id:draftId,status}});
       historyUnavailable=true;

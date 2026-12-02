@@ -177,6 +177,10 @@ Unter **Kommunikation → Ticketdetails** kannst du die Ticketverknüpfung löse
 
 Bei einem verknüpften Ticket filtert **Ticketverlauf durchsuchen** die bereits geladenen Nachrichten nach Betreff und Text. Bei Treffern zeigt Desk, wie viele der geladenen Nachrichten passen. Ein vorhandener Antwortentwurf bleibt beim Suchen erhalten.
 
+Desk bindet jedes Ticket an die Zammad-Basisadresse, unter der es verknüpft wurde. Ändert sich die Adresse, bleiben die numerische Ticket-ID, lokale Sendeversuche und der externe Vorgangsverweis sichtbar. Verlauf, Dateiaktionen und Versand sind bis zur Wiederherstellung der passenden Adresse gesperrt. Ein Tokenwechsel unter derselben Adresse lässt die Zuordnung bestehen. Hat sich die Verknüpfung seit dem Öffnen in einem anderen Tab geändert, lade die Projektseite neu.
+
+API-Clients lesen `ticket.revision` aus dem Kommunikationsverlauf und übermitteln den Wert für Downloads, E-Mails, interne Notizen und den Abgleich von Sendeversuchen als `revision`. Für das lokale Lösen übermitteln sie `zammad_ticket_revision` aus dem Projekt als `revision`. Dieser Wert ist auch bei fehlender Konfiguration, abweichender Adresse oder unbestätigter Zuordnung abrufbar. Mit jeder neuen Zuordnung ändert sich der Wert, auch wenn die Ticket-ID gleich bleibt.
+
 ## Betrieb
 
 - Je nach Ticketbetrieb stehen drei Installationswege zur Auswahl. [Installationsplan mit und ohne Zammad](installation.md)
@@ -193,6 +197,28 @@ Bei einem verknüpften Ticket filtert **Ticketverlauf durchsuchen** die bereits 
 ### Update für Lieferscheinreferenzen
 
 Wende `011_delivery_reference.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Buchungen behalten ihre Daten und zeigen einen leeren Referenzwert. Beim API-Aufruf für einen Wareneingang ist `delivery_reference` optional. Desk entfernt äußere Leerzeichen und akzeptiert bis zu 160 Zeichen.
+
+### Bestehende Zammad-Zuordnungen nach dem Update bestätigen
+
+Nach `015_zammad_ticket_origin.sql` bleiben alte Ticket-IDs und Sendeversuche erhalten. Die damalige Zammad-Adresse fehlt in diesen Datensätzen. Bestätige eine alte Zuordnung nur, wenn du Projekt, numerische Ticket-ID und frühere Basisadresse anhand der damaligen Konfiguration und Ticketreferenz belegen kannst. Die heute konfigurierte Adresse und eine dort vorkommende Ticket-ID reichen dafür allein nicht aus.
+
+Erstelle mit Shell- und Datenbankzugriff eine Vorschau für die ausgewählten Projekt-UUIDs. Prüfe jede Zeile gegen den Nachweis, bevor du die Vorschau übernimmst.
+
+```bash
+bun run zammad:confirm preview https://zammad.example.test 61e9e15a-3bfe-4123-aa3c-d457ec9fa249 > zammad-vorschau.json
+bun run zammad:confirm apply < zammad-vorschau.json
+```
+
+In einer Docker-Compose-Installation verwende die Funktion `desk_compose` aus dem [passenden Installationsweg](installation.md) mit denselben Argumenten und der gleichen Umleitung.
+
+```bash
+desk_compose exec -T desk bun scripts/zammad-confirm.ts preview https://zammad.example.test 61e9e15a-3bfe-4123-aa3c-d457ec9fa249 > zammad-vorschau.json
+desk_compose exec -T desk bun scripts/zammad-confirm.ts apply < zammad-vorschau.json
+```
+
+Bewahre die Vorschau wie andere Betriebsdaten auf.
+
+Die Übernahme prüft Ticket-ID und Zuordnungsstand erneut. Eine geänderte oder widersprüchliche Zuordnung bricht die gesamte Übernahme ab. Eine bereits übernommene Vorschau kann erneut eingelesen werden. Der Befehl verändert nur die lokalen Zuordnungen und versendet keine Nachrichten. Für den Zugriff auf das Ticket muss später die bestätigte Basisadresse als `ZAMMAD_URL` eingerichtet sein.
 
 ### Update für Lagerkorrekturen
 

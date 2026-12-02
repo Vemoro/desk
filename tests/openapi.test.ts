@@ -78,14 +78,30 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
   expect(paginated.size).toBe(0);
 });
 
-test('OpenAPI beschreibt den Anhangsdownload mit drei numerischen Kennungen und Binärantwort',async()=>{
+test('OpenAPI beschreibt den Anhangsdownload mit Kennungen, Zuordnungsstand und Binärantwort',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const operation='/paths/~1projects~1{id}~1zammad~1attachment/get';
   const parameters=(byPath.get(operation+'/parameters') as {in:string}[]).filter(parameter=>parameter.in==='query');
-  expect(parameters).toEqual(['ticket','article','attachment'].map(name=>expect.objectContaining({
-    name,required:true,schema:expect.objectContaining({type:'integer',exclusiveMinimum:0}),
-  })));
+  expect(parameters).toEqual([
+    ...['ticket','article','attachment'].map(name=>expect.objectContaining({
+      name,required:true,schema:expect.objectContaining({type:'integer',exclusiveMinimum:0}),
+    })),
+    expect.objectContaining({name:'revision',required:true,schema:expect.objectContaining({type:'string',format:'uuid'})}),
+  ]);
   expect(byPath.get(operation+'/responses/200/content/application~1octet-stream/schema')).toEqual({type:'string',format:'binary'});
+});
+
+test('Der Zammad-Verlauf erlaubt Artikel- und Anhang-IDs oberhalb der Projekt-Ticketgrenze',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const schema=byPath.get('/paths/~1projects~1{id}~1zammad/get/responses/200/content/application~1json/schema');
+  const ajv=new Ajv2020({validateFormats:false});
+  const validate=ajv.compile(schema as object);
+  const ticket={id:42,number:'1042',title:'Musteranfrage',
+    revision:'ce1d8dd5-0828-478a-8203-c77b4a61e033',url:'https://zammad.example.test/'};
+  const largeId=2_147_483_648;
+  const articles=[{id:largeId,body:'Musteranfrage',kind:'internal-note',attachments:[{id:largeId,filename:'Muster.pdf'}]}];
+  expect(validate({ticket,articles,outgoing:[]})).toBe(true);
+  expect(validate({ticket:{...ticket,id:largeId},articles,outgoing:[]})).toBe(false);
 });
 
 test('Der API-Vertrag unterscheidet Sitzungen, Token und die Administrationsrolle',async()=>{
@@ -158,7 +174,8 @@ test('Projektliste und Projektdetail entsprechen den ausgelieferten JSON-Schemat
     const second=await saveCore('projects',{name:'Büroinstallation',contact_id:contact.id,due:'2032-05-17'}) as {id:string};
     const offerId=crypto.randomUUID();
     const linkedOffer={status:'offen',url:`https://haben.example.test/angebote/${offerId}`,invoiceLink:null,fetchedAt:'2032-04-01T08:00:00.000Z'};
-    await db.unsafe('UPDATE projects SET haben_offer_id=$1,haben_offer=($2::text)::jsonb,zammad_ticket_id=42,stage=$3 WHERE id=$4',
+    await db.unsafe(`UPDATE projects SET haben_offer_id=$1,haben_offer=($2::text)::jsonb,zammad_ticket_id=42,
+      zammad_ticket_revision=gen_random_uuid(),stage=$3 WHERE id=$4`,
       [offerId,JSON.stringify(linkedOffer),'offered',second.id]);
     const plain=await read('/projects/'+first.id);
     const linked=await read('/projects/'+second.id);

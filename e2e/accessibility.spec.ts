@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { signIn } from './session';
+import { signIn, ticketRevision } from './session';
 
 async function check(page:Page,view:string) {
   const {violations}=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']).analyze();
@@ -11,14 +11,14 @@ async function setupTicket(page:Page) {
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,zammad:true}}));
   await page.route('**/api/v1/projects?*',async route=>{
     const response=await route.fetch();
-    const records=await response.json() as {name:string;zammad_ticket_id?:number}[];
+    const records=await response.json() as {name:string;zammad_ticket_id?:number;zammad_ticket_revision?:string}[];
     for(const record of records) {
-      if(record.name==='Büroinstallation Westflügel') record.zammad_ticket_id=42;
+      if(record.name==='Büroinstallation Westflügel') Object.assign(record,{zammad_ticket_id:42,zammad_ticket_revision:ticketRevision});
     }
     await route.fulfill({response,json:records});
   });
   await page.route('**/api/v1/projects/*/zammad',route=>route.fulfill({json:{
-    ticket:{number:'42',title:'Musteranfrage Büroinstallation',url:'https://zammad.example.test/#ticket/zoom/42'},
+    ticket:{revision:ticketRevision,number:'42',title:'Musteranfrage Büroinstallation',url:'https://zammad.example.test/#ticket/zoom/42'},
     articles:[{id:1,kind:'incoming-email',subject:'Anfrage',from:'Mara Muster',body:'Bitte den Einbau für Freitag planen.',
       reply:{recipient:'mara@example.test',subject:'AW: Anfrage'}}],outgoing:[],
   }}));

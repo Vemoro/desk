@@ -1,10 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { holdRoute, project, settleResponse, signIn } from './session';
+import { holdRoute, project, settleResponse, signIn, ticketRevision } from './session';
 
 const projectName='Musterinstallation';
 const emptyLabel='Dieses Ticket enthält noch keine Nachrichten.';
 const loadingLabel='Ticketverlauf wird geladen …';
-const ticket={id:42,number:'42',title:'Anfrage vom Musterbüro',url:'https://zammad.example.test/'};
+const ticket={revision:ticketRevision,id:42,number:'42',title:'Anfrage vom Musterbüro',url:'https://zammad.example.test/'};
 const path='**/api/v1/projects/muster/zammad';
 const outgoing=[{id:'attempt',subject:'Angebot gesendet',status:'sent'}];
 
@@ -36,7 +36,7 @@ test('Der Fokus bleibt beim Tab-Umlauf im kleinen Ticketdialog sichtbar',async({
 });
 
 async function openTarget(page:Page) {
-  const record={id:'muster',name:projectName,stage:'planning',zammad_ticket_id:42};
+  const record={id:'muster',name:projectName,stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision};
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[record]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await signIn(page);
@@ -97,6 +97,88 @@ test('Fehler beim ersten Abruf zeigt keinen leeren Ticketverlauf',async({page})=
   await expect(history.getByText(emptyLabel,{exact:true})).toHaveCount(0);
   await expect(history).toHaveAttribute('aria-busy','false');
   await expect(page.getByRole('status').filter({hasText:loadingLabel})).toHaveCount(0);
+});
+
+test('Eine ungültige Zammad-Adresse sperrt die externen Aktionen',async({page})=>{
+  const problem='ZAMMAD_URL muss eine HTTPS-Basisadresse sein.';
+  await page.route(path,route=>route.fulfill({json:{articles:[],outgoing,problem}}));
+  await openTarget(page);
+  await expect(page.getByRole('region',{name:'Ticketverlauf'}).getByRole('alert')).toHaveText(problem);
+  await expect(page.getByRole('button',{name:'Antwort schreiben'})).toHaveCount(0);
+  await expect(page.getByRole('row',{name:/Angebot gesendet.*An Zammad übergeben/})).toBeVisible();
+});
+
+test('Eine neue Zuordnung derselben Ticket-ID ersetzt keinen offenen Entwurf',async({page})=>{
+  let reconnected=false;
+  const nextRevision='58dd8045-3d91-4aeb-93ac-2185a4adaabe';
+  await page.route(path,route=>route.fulfill({json:reconnected ? {
+    ...thread('Neu verknüpft'),ticket:{...ticket,revision:nextRevision},
+  } : thread('Alte Zuordnung')}));
+  await openTarget(page);
+  const history=page.getByRole('region',{name:'Ticketverlauf'});
+  await expect(history.getByText('Alte Zuordnung')).toBeVisible();
+  await history.getByRole('button',{name:'In Notiz zitieren'}).click();
+  await expect(page.getByRole('textbox',{name:'Interne Notiz'})).toHaveValue(/Alte Zuordnung/);
+
+  reconnected=true;
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  await expect(history.getByRole('alert')).toHaveText('Die Ticketverknüpfung hat sich geändert. Lade die Projektseite erneut.');
+  await expect(history.getByText('Alte Zuordnung')).toHaveCount(0);
+  await expect(history.getByText('Neu verknüpft')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Notiz hinzufügen'})).toHaveCount(0);
+});
+
+test('Ein Adresskonflikt schließt die Wiederholung und lässt den lokalen Versuch sichtbar',async({page})=>{
+  const pending=holdRoute();
+  const attempts=[{id:'muster-versuch',subject:'Prüfung Montageangebot',status:'unknown'}];
+  await page.route(path,route=>route.fulfill({json:{ticket,articles:[],outgoing:attempts}}));
+  await openTarget(page);
+  const retry=page.getByRole('button',{name:'Erneut senden'});
+  await expect(retry).toBeVisible();
+  await page.route(path,route=>pending.resolve(route));
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  const refresh=await pending.request;
+  await retry.click();
+  const dialog=page.getByRole('dialog',{name:'Zammad-Sendeversuch wiederholen'});
+  await expect(dialog).toBeVisible();
+
+  await settleResponse(page,refresh,{articles:[],outgoing:attempts,problem:'Dieses Ticket gehört zu einer anderen Zammad-Adresse.'});
+  await expect(dialog).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('row',{name:/Prüfung Montageangebot.*Ausgang unklar/})).toBeVisible();
+  await page.route(path,route=>route.fulfill({status:502,json:{error:'Verlauf vorübergehend nicht verfügbar.'}}));
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  await expect(page.getByRole('alert')).toHaveText('Verlauf vorübergehend nicht verfügbar.');
+  await expect(page.getByRole('button',{name:'Antwort schreiben'})).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+});
+
+test('Ein beim Prüfen gemeldeter Adresskonflikt hat Vorrang vor einem laufenden Abruf',async({page})=>{
+  const problem='Dieses Ticket gehört zu einer anderen Zammad-Adresse.';
+  const previous={
+    ...thread('Alter Verlauf'),outgoing:[{id:'muster-versuch',subject:'Prüfung Montageangebot',status:'unknown'}],
+  };
+  await page.route(path,route=>route.fulfill({json:previous}));
+  await page.route(path+'/outgoing/muster-versuch',route=>route.fulfill({
+    status:409,json:{error:problem,code:'zammad_ticket_origin_conflict'},
+  }));
+  await openTarget(page);
+  const history=page.getByRole('region',{name:'Ticketverlauf'});
+  await expect(history.getByText('Alter Verlauf')).toBeVisible();
+  const pending=holdRoute();
+  await page.route(path,route=>pending.resolve(route),{times:1});
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  const refresh=await pending.request;
+  await page.getByRole('button',{name:'Prüfen',exact:true}).click();
+  await expect(history.getByRole('alert')).toHaveText(problem);
+  await settleResponse(page,refresh,previous);
+  await expect(history.getByRole('alert')).toHaveText(problem);
+  await expect(history.getByText('Alter Verlauf')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Erneut senden'})).toHaveCount(0);
+  await expect(page.getByRole('row',{name:/Prüfung Montageangebot.*Ausgang unklar/})).toBeVisible();
+  await page.getByRole('button',{name:'Verlauf aktualisieren'}).click();
+  await expect(history.getByText('Alter Verlauf')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Erneut senden'})).toBeVisible();
 });
 
 function thread(subject:string) {

@@ -16,7 +16,7 @@ test('Projekttermine sortieren vorhandene Treffer und behalten die Auswahl bei d
   const project=(number:number,name:string,day:string|null,contact_id=primary,stage='planning')=>({
     id:id(number),name,stage,contact_id,due:day&&`2028-${day}T00:00:00.000Z`,notes:'',
     offer_ref:'',invoice_ref:'',external_link:'',communication_note:'',haben_offer_id:null,
-    haben_offer:null,cost_center:'',zammad_ticket_id:null,
+    haben_offer:null,cost_center:'',zammad_ticket_id:null,zammad_ticket_origin:null,zammad_ticket_revision:null,
   });
   const data=projectResponse.array().parse([
     project(3,'Montage Herbst','09-01'),project(4,'Montage offen',null),

@@ -5,7 +5,7 @@ import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
-import { zammadNoteInput } from './contracts';
+import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse } from './contracts';
 import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
@@ -143,20 +143,20 @@ action('POST','/projects/{id}/haben-offer-draft','Bestätigte Verkaufspositionen
   ({path},input)=>confirmHabenOffer(id.parse(path[1]),input),{response:habenOfferTransferView});
 action('POST','/projects/{id}/haben-offer-draft/retry','Haben-Angebotsentwurf erneut abgleichen',z.strictObject({}),
   ({path})=>retryHabenOffer(id.parse(path[1])),{response:habenOfferTransferView});
-get('/projects/{id}/zammad','Ticket, Verlauf und Desk-Sendeversuche',({path})=>conversations(path[1]));
+get('/projects/{id}/zammad','Ticket, Verlauf und Desk-Sendeversuche',({path})=>conversations(path[1]),{response:zammadConversationResponse});
 const attachmentId=z.coerce.number().int().positive();
-const attachmentQuery=z.strictObject({ticket:attachmentId,article:attachmentId,attachment:attachmentId});
+const attachmentQuery=z.strictObject({ticket:attachmentId,article:attachmentId,attachment:attachmentId,revision:zammadRevision});
 get('/projects/{id}/zammad/attachment','Anhang am verknüpften Zammad-Ticket herunterladen',({path,searchParams,signal})=>{
-  const {ticket,article,attachment}=attachmentQuery.parse(Object.fromEntries(searchParams));
-  return downloadAttachment(path[1],ticket,article,attachment,signal);
+  const {ticket,article,attachment,revision}=attachmentQuery.parse(Object.fromEntries(searchParams));
+  return downloadAttachment(path[1],ticket,article,attachment,revision,signal);
 },{queryParameters:attachmentQuery.shape,fileResponse:true});
-action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadLinkInput,({path},input)=>linkTicket(path[1],input.id));
-action('POST','/projects/{id}/zammad/unlink','Zammad-Ticketverknüpfung lösen',zammadLinkInput,({path},input)=>unlinkTicket(path[1],input.id));
-action('POST','/projects/{id}/zammad/tickets','Zammad-Ticket anlegen',zammadCreateInput,({path},input)=>linkTicket(path[1],input));
+action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadLinkInput,({path},input)=>linkTicket(path[1],input.id),{response:zammadTicketResponse});
+action('POST','/projects/{id}/zammad/unlink','Zammad-Ticketverknüpfung lösen',zammadUnlinkInput,({path},input)=>unlinkTicket(path[1],input.id,input.revision));
+action('POST','/projects/{id}/zammad/tickets','Zammad-Ticket anlegen',zammadCreateInput,({path},input)=>linkTicket(path[1],input),{response:zammadTicketResponse});
 action('POST','/projects/{id}/zammad/messages','Zammad-Antwort senden',zammadMessage,({path},input)=>send(path[1],input));
 action('POST','/projects/{id}/zammad/notes','Interne Zammad-Notiz anlegen',zammadNoteInput,({path},input)=>send(path[1],input));
 action('POST','/projects/{id}/zammad/outgoing/{messageId}','Sendeversuch prüfen oder ausdrücklich erneut senden',
-  z.strictObject({ retry:z.boolean() }),({path},input)=>reviewOutgoing(path[1],path[4],input.retry));
+  z.strictObject({ retry:z.boolean(),revision:zammadRevision }),({path},input)=>reviewOutgoing(path[1],path[4],input.retry,input.revision));
 
 const limitBounds = {minimum:1,maximum:200,default:100};
 const offsetBounds = {minimum:0,maximum:1_000_000,default:0};
