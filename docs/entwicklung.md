@@ -110,8 +110,8 @@ Beginne mit dem höchsten belegten Nutzen für Desk. Prüfe vorhandene Issues, P
 
 Wende für neue und wiederaufgenommene Aufgaben das [Issue-Review](#issue-review-vor-der-planung) an. Ein PR ist nach Selbstprüfung, unabhängigem Review und grüner erforderlicher CI auf seinem aktuellen Stand prüfbereit. Bei betroffener Oberfläche gehören Vergleichsbilder zur Abnahme.
 
-Bearbeitbare Aufgaben unter „In Arbeit“ haben Vorrang. Ist ein PR vollständig geprüft und wartet allein auf die
-Maintainer-Freigabe, kannst du eine sinnvoll abgegrenzte, unabhängige Aufgabe weiterbearbeiten oder nach dem
+Bearbeitbare Aufgaben unter „In Arbeit“ haben Vorrang. Ist ein PR vollständig geprüft, prüfbereit übergeben und
+wartet allein auf die Maintainer-Freigabe, kannst du eine sinnvoll abgegrenzte, unabhängige Aufgabe weiterbearbeiten oder nach dem
 üblichen Ablauf übernehmen. Greife das laufende Issue wieder auf, sobald ein Befund, eine Freigabe oder eine
 andere konkrete Folgearbeit vorliegt. Für Merge und Release gelten die [Freigaberegeln](#änderungen-prüfen).
 
