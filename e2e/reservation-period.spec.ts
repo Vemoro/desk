@@ -59,7 +59,7 @@ test('Gerätekonflikt im Zielzeitraum lässt Buchung, Revision und Verlauf stehe
   const api=page.request;
   const headers={Origin:new URL(page.url()).origin};
   const projects=await (await api.get('/api/v1/projects')).json();
-  const project=projects.find((row:{name:string})=>row.name==='Veranstaltungsbetreuung im Kulturhaus');
+  const project=projects.find((row:{name:string})=>row.name==='Büroinstallation Westflügel');
   const post=async(path:string,data:unknown)=>{
     const response=await api.post('/api/v1/'+path,{headers,data});
     expect(response.status(),await response.text()).toBe(201);
