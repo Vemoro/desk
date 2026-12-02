@@ -1,9 +1,9 @@
-import { expect,test } from '@playwright/test';
+import { expect,test,type Page } from '@playwright/test';
 import { signIn } from './session';
 
-test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen des Bestands',async({page})=>{
-  const booking={project_id:'office',status:'firm',checked_out:1};
-  const motion={quantity:1,project_id:'office',created_at:'2028-05-17T09:00:00Z'};
+async function mockWarehouse(page:Page) {
+  const booking={project_id:'office',status:'firm',quantity:1,starts_at:'2024-01-01T00:00:00Z',ends_at:'2035-01-01T00:00:00Z'};
+  const motion={quantity:1,project_id:'office',actor_id:'mira'};
   const fixtures={
     projects:[{id:'office',name:'Musterinstallation',stage:'running'}],
     items:[
@@ -16,23 +16,36 @@ test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen d
     ],
     locations:[{id:'ost',name:'Musterlager Ost'},{id:'west',name:'Musterlager West'}],
     reservations:[
-      {...booking,id:'r1',item_id:'checkout-kit',location_id:'ost'},
-      {...booking,id:'r2',item_id:'tool',location_id:'west'},
+      {...booking,id:'r1',item_id:'checkout-kit',location_id:'ost',checked_out:1},
+      {...booking,id:'r2',item_id:'tool',location_id:'west',checked_out:1},
+      {...booking,id:'r3',item_id:'reserve-kit',location_id:'ost',checked_out:0},
     ],
     movements:[
-      {...motion,id:'m1',action:'receive',location_id:'ost',item_id:'kit',delivery_reference:'LS-01'},
-      {...motion,id:'m2',action:'issue',location_id:'west',item_id:'tool'},
+      ...['kit','west-kit','reserve-kit','accessories','checkout-kit','tool'].map((item_id,index)=>({
+        ...motion,id:`receipt-${item_id}`,action:'receive',item_id,
+        created_at:'2028-05-17T08:00:00Z',location_id:['west-kit','tool'].includes(item_id)?'west':'ost',
+        delivery_reference:`LS-0${index+1}`,
+      })),
+      {...motion,id:'m1',action:'issue',location_id:'ost',item_id:'checkout-kit',reservation_id:'r1',created_at:'2028-05-17T09:00:00Z'},
+      {...motion,id:'m2',action:'issue',location_id:'west',item_id:'tool',reservation_id:'r2',created_at:'2028-05-17T09:00:00Z'},
     ],
   };
   for(const [resource,json] of Object.entries(fixtures)){
     await page.route('**/api/v1/'+resource+'?*',route=>route.fulfill({json}));
   }
+  await page.route('**/api/v1/users',route=>route.fulfill({json:[{id:'mira',name:'Mira Muster'}]}));
   await page.route('**/api/v1/stock',route=>route.fulfill({json:[
     {item_id:'kit',location_id:'ost',physical:1,reserved:0,free:1},
     {item_id:'west-kit',location_id:'west',physical:1,reserved:0,free:1},
     {item_id:'reserve-kit',location_id:'ost',physical:1,reserved:1,free:0},
     {item_id:'accessories',location_id:'ost',physical:1,reserved:0,free:1},
+    {item_id:'checkout-kit',location_id:'ost',physical:0,reserved:0,free:0},
+    {item_id:'tool',location_id:'west',physical:0,reserved:0,free:0},
   ]}));
+}
+
+test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen des Bestands',async({page})=>{
+  await mockWarehouse(page);
   await signIn(page);
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
   const panel=(name:string)=>page.locator('section.panel').filter({has:page.getByRole('heading',{name,exact:true})});
@@ -47,7 +60,7 @@ test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen d
   const available=stock.getByRole('checkbox',{name:'Nur mit freiem Bestand'});
   const article=checkout.getByLabel('Artikel filtern');
   const kind=movement.getByLabel('Bewegungsart filtern');
-  await expect(stockRows).toHaveCount(4);
+  await expect(stockRows).toHaveCount(6);
   await search.fill('Montagekoffer');
   await location.selectOption('ost');
   await available.check();
@@ -59,12 +72,13 @@ test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen d
   await expect(checkoutRows).toHaveCount(1);
   await expect(checkoutRows).toContainText('Messgerät');
   await expect(checkoutRows.getByRole('link',{name:'Musterinstallation'})).toHaveAttribute('href','#projects/office');
-  await expect(movementRows).toHaveCount(1);
-  await expect(movementRows).toContainText('LS-01');
+  await expect(movementRows).toHaveCount(6);
+  await expect(movementRows.filter({hasText:'LS-01'})).toHaveCount(1);
+  await expect(movementRows.getByRole('cell',{name:'Ausgabe',exact:true})).toHaveCount(0);
   await expect(movement.getByRole('button',{name:'CSV herunterladen'})).toBeEnabled();
 
   await stock.getByRole('button',{name:'Filter zurücksetzen'}).click();
-  await expect(stockRows).toHaveCount(4);
+  await expect(stockRows).toHaveCount(6);
   await expect(search).toHaveValue('');
   await expect(location).toHaveValue('');
   await expect(available).not.toBeChecked();
@@ -72,6 +86,7 @@ test('Bestand, Ausgaben und Bewegungen behalten ihre Filter beim Zurücksetzen d
   await expect(checkoutRows).toHaveCount(1);
   await expect(checkoutRows).toContainText('Messgerät');
   await expect(kind).toHaveValue('receive');
-  await expect(movementRows).toHaveCount(1);
-  await expect(movementRows).toContainText('LS-01');
+  await expect(movementRows).toHaveCount(6);
+  await expect(movementRows.filter({hasText:'LS-01'})).toHaveCount(1);
+  await expect(movementRows.getByRole('cell',{name:'Ausgabe',exact:true})).toHaveCount(0);
 });
