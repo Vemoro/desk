@@ -24,13 +24,13 @@ test('Zammad zeigt den letzten Sendeversuch und aktualisiert ihn beim Wiederhole
   }}));
   await page.route(path+'/outgoing/offer',route=>{
     expect(route.request().method()).toBe('POST');
-    expect(route.request().postDataJSON()).toEqual({retry:true});
+    expect(route.request().postDataJSON()).toEqual({retry:true,revision:ticketRevision});
     retries++;
     return route.fulfill({json:{id:'offer',status:'sent'}});
   });
   await page.route(path+'/outgoing/confirmation',route=>{
     expect(route.request().method()).toBe('POST');
-    expect(route.request().postDataJSON()).toEqual({retry:false});
+    expect(route.request().postDataJSON()).toEqual({retry:false,revision:ticketRevision});
     reconciled=true;
     return route.fulfill({json:{id:'confirmation',status:'sent'}});
   });

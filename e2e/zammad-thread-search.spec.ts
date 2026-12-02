@@ -15,7 +15,7 @@ async function openTarget(page:Page,withAttempts=false,ticketTitle='Anfrage vom 
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[data]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await page.route('**'+apiPath+'/unlink',route=>{
-    expect(route.request().postDataJSON()).toEqual({id:42});
+    expect(route.request().postDataJSON()).toEqual({id:42,revision:ticketRevision});
     data.zammad_ticket_id=null;
     return route.fulfill({status:201,json:{ok:true}});
   });

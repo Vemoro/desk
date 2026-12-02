@@ -74,7 +74,7 @@ for (const rejected of [false,true]) {
     await expect(replay).toBeVisible();
     await expect(body).toHaveValue('Bitte den Termin am Montag bestätigen.');
     await expect(body).toBeDisabled();
-    expect(checks).toEqual([{retry:false}]);
+    expect(checks).toEqual([{retry:false,revision:ticketRevision}]);
     expect(messages).toHaveLength(1);
     await replay.click();
     if (rejected) {
@@ -124,7 +124,7 @@ for (const [status,history] of [['pending','loaded'],['unknown','outside-list'],
     });
     await page.route(path+'/outgoing/*', route => {
       expect(route.request().url().split('/').at(-1)).toBe(draftId);
-      expect(route.request().postDataJSON()).toEqual({retry:false});
+      expect(route.request().postDataJSON()).toEqual({retry:false,revision:ticketRevision});
       checks++;
       if(history==='outside-list' && checks===1) return route.fulfill({status:201,json:{id:draftId,status}});
       historyUnavailable=true;
