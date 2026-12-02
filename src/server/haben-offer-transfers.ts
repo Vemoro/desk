@@ -90,13 +90,13 @@ export async function linkTransferredOffer(
   // Lock the expected customer mapping while applying the compare-and-set on the project.
   const linked = await first(query,`
     WITH customer AS MATERIALIZED (
-      SELECT id FROM contacts WHERE id=$2 AND haben_id=$3 FOR SHARE
+      SELECT id FROM contacts WHERE id=$2 AND haben_id=$3 AND haben_origin=$7 FOR SHARE
     )
     UPDATE projects SET haben_offer_id=$4,haben_offer=$5::text::jsonb,offer_ref=$6
     WHERE id=$1 AND contact_id IN (SELECT id FROM customer) AND haben_offer_id IS NULL AND offer_ref=''
     RETURNING id
   `, [projectId,transfer.snapshot.contactId,transfer.snapshot.customerId,transfer.offer_id,
     JSON.stringify({status:offer.status,url:offer.url,invoiceLink:null,fetchedAt:new Date().toISOString()}),
-    offer.number || transfer.offer_id]);
+    offer.number || transfer.offer_id,transfer.origin]);
   return Boolean(linked);
 }

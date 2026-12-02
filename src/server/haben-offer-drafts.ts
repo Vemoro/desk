@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
+import { habenContactOriginProblem, requireHabenContactOrigin } from './haben-contact-origin';
 import { matchingHabenOffer, requireHabenOfferContract, transferredOfferId } from './haben-offer-contract';
 import { habenOfferPositionDetails, habenOfferTaxTreatment, prepareHabenOfferPositions } from './haben-offer-positions';
 import {
@@ -25,6 +26,7 @@ export const habenOfferTransferView=z.strictObject({
   origin:z.string().nullable(),
   url:z.string().nullable(),
   retryBlocker:z.enum(['notConfigured','differentOrigin']).nullable(),
+  customerOriginProblem:z.string().nullable(),
   confirmedPositions:z.array(z.object({
     description:z.string(),quantity:z.number().int(),unit:z.string(),unitPrice:z.number().int(),taxRate:z.number().int(),
   })),
@@ -51,9 +53,10 @@ function offerConfiguration(haben:Haben|undefined) {
 
 async function offerProject(query:Query,projectId:string,includePositions=false) {
   return required(await first<{
-    id:string;contact_id:string;customer_id:string|null;haben_offer_id:string|null;offer_ref:string;positions:Position[];
+    id:string;contact_id:string;customer_id:string|null;customer_origin:string|null;
+    haben_offer_id:string|null;offer_ref:string;positions:Position[];
   }>(query,`
-    SELECT p.id,p.contact_id,c.haben_id AS customer_id,p.haben_offer_id,p.offer_ref,
+    SELECT p.id,p.contact_id,c.haben_id AS customer_id,c.haben_origin AS customer_origin,p.haben_offer_id,p.offer_ref,
       to_jsonb(ARRAY(
         SELECT jsonb_build_object('name',l.name,'quantity',l.quantity,'unit_cents',l.unit_cents)
         FROM lines l WHERE $2 AND l.project_id=p.id AND l.kind='sell' ORDER BY l.id LIMIT 201
@@ -76,6 +79,9 @@ export async function habenOfferTransferStatus(projectId:string):Promise<View> {
   let retryBlocker:View['retryBlocker']=null;
   if (usesSnapshot && !haben) retryBlocker='notConfigured';
   if (usesSnapshot && haben && transfer.origin!==haben.origin) retryBlocker='differentOrigin';
+  const needsCustomer=canStart && !usesSnapshot || transfer?.state==='pending' && !retryBlocker;
+  const customerOriginProblem=needsCustomer && project.customer_id && haben
+    ? habenContactOriginProblem(project.customer_origin,haben.origin) : null;
   return {
     state,customerId:usesSnapshot ? transfer.snapshot.customerId : project.customer_id,
     origin:usesSnapshot ? transfer.origin : configuration?.haben.origin ?? null,
@@ -83,22 +89,24 @@ export async function habenOfferTransferStatus(projectId:string):Promise<View> {
     url:includesSavedOffer && transfer.origin===haben?.origin ? transfer.origin+'/angebote/'+transfer.offer_id : null,
     retryBlocker,
     confirmedPositions:usesSnapshot ? transfer.snapshot.lines : [],
+    customerOriginProblem,
   };
 }
 
-async function requireCurrentProject(query:Query,projectId:string,snapshot:Transfer['snapshot']) {
+async function requireCurrentProject(query:Query,projectId:string,snapshot:Transfer['snapshot'],origin:string) {
   const project=await offerProject(query,projectId);
   if (project.contact_id!==snapshot.contactId || project.customer_id!==snapshot.customerId ||
       project.haben_offer_id || project.offer_ref) {
     throw new DeskError(409,'Kontakt oder Angebotsverknüpfung wurde geändert. Prüfe den Vorgang im Projekt.');
   }
+  requireHabenContactOrigin(project.customer_origin,origin);
 }
 
 async function sendOffer(query:Query,projectId:string,haben:Haben,transfer:Transfer,firstAttempt:boolean) {
   const {attempt_id:attemptId,snapshot}=transfer;
   let result:Awaited<ReturnType<Haben['requestJson']>>;
   try {
-    await requireCurrentProject(query,projectId,snapshot);
+    await requireCurrentProject(query,projectId,snapshot,haben.origin);
     result=await haben.requestJson('/angebote','POST',{
       externalSource:'desk',externalId:snapshot.externalId,contactId:snapshot.customerId,priceMode:'netto',lines:snapshot.lines,
     });
@@ -134,6 +142,7 @@ export async function confirmHabenOffer(projectId:string,input:Confirmation) {
     if (!unchanged || project.customer_id!==input.customerId.toLowerCase() || project.haben_offer_id || project.offer_ref) {
       throw new DeskError(409,'Kunde, Positionen oder Angebotsverknüpfung wurden geändert. Lade die Vorschau neu.');
     }
+    requireHabenContactOrigin(project.customer_origin,haben.origin);
     await requireHabenOfferContract(haben);
     const details=input.positions.map(({unit,taxRate})=>({unit,taxRate}));
     const positions=prepareHabenOfferPositions(project.positions,details,treatment);
@@ -165,6 +174,7 @@ export async function retryHabenOffer(projectId:string):Promise<View> {
       if (offerConfiguration(haben)?.treatment!==transfer.snapshot.taxTreatment) {
         throw new DeskError(409,'Die bestätigte Steuerbehandlung hat sich geändert. Prüfe den Vorgang in Haben.');
       }
+      await requireCurrentProject(query,projectId,transfer.snapshot,haben.origin);
       await requireHabenOfferContract(haben);
       await sendOffer(query,projectId,haben,transfer,false);
     }

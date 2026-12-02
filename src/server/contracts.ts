@@ -128,7 +128,9 @@ export const costBatchLimit = 500;
 export const costBatch = z.strictObject({ entries: z.array(costInput).min(1).max(costBatchLimit) });
 export const costAssignment = z.strictObject({ project_id: id.nullable() });
 export const habenOfferInput = z.strictObject({ id });
-export const habenContactInput = z.strictObject({ link_id: id.optional(), prefer: z.enum(['desk','haben']).optional() });
+export const habenContactInput = z.strictObject({
+  link_id:id.optional(), prefer:z.enum(['desk','haben']).optional(), expected_origin:z.url().max(500).optional(),
+});
 export const ticketId = z.number().int().positive().max(2_147_483_647);
 export const zammadLinkInput = z.strictObject({ id: ticketId });
 export const zammadCreateInput = z.strictObject({ title, customer: z.email().max(254), note: memo.min(1) });
