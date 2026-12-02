@@ -1,6 +1,6 @@
 # Desk
 
-Desk is open-source project management for small teams that organise client work on their own server. It brings enquiries, contacts, Kanban tasks, staff and equipment reservations, project stock and actual costs together. A sample office installation shows how those pieces fit together. [Watch the short demo in German](docs/media/desk-kurzdemo.mp4)
+Desk is open-source project management for small teams that organise client work on their own server. It brings enquiries, contacts, Kanban tasks, staff and equipment reservations, project stock and actual costs together. A sample office installation shows how those pieces fit together. [Download the short demo (MP4, German)](docs/media/desk-kurzdemo.mp4)
 
 ## Get started
 
