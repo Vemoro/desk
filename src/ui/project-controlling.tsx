@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, euros, money, type Row } from './client';
+import { api, downloadBlob, euros, money, type Row } from './client';
+import { csvFile, csvText } from './csv';
 import { Field } from './field';
 import { ListEmpty } from './list-page';
 import type { Data } from './projects';
 import { Expand, Form, Panel, Table, type Run } from './widgets';
+
+function downloadCosts(costs:Row[]) {
+  const lines=costs.map(row=>[
+    csvText(row.reference),csvText(row.name),csvText(row.source),(row.cents/100).toFixed(2).replace('.',','),
+  ].join(';'));
+  downloadBlob('ist-kosten.csv',csvFile(['Belegreferenz;Bezeichnung;Quelle;Netto in Euro',...lines]));
+}
 
 export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) {
   const [source,setSource]=useState('');
@@ -31,7 +39,8 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
     <div className="metrics">{[
       ['Einkauf geplant',budget('buy')],['Ist-Kosten',actual],['Abweichung',actual-budget('buy')],['Verkauf geplant',budget('sell')],
     ].map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{euros(Number(value))}</strong></div>)}</div>
-    <Panel title="Belegbezogene Ist-Kosten">
+    <Panel title="Belegbezogene Ist-Kosten" action={<button type="button" disabled={!visibleCosts.length}
+      onClick={()=>downloadCosts(visibleCosts)}>Sichtbare Ist-Kosten als CSV herunterladen</button>}>
       <div className="panel-body">
         <div className="form-grid">
           <Field label="Belege suchen">{props=><input {...props} type="search" ref={searchInput}
