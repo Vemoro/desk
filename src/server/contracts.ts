@@ -160,7 +160,8 @@ export const costBatch = z.strictObject({
   entries: z.array(costInput).min(1).max(costBatchLimit).superRefine((entries,ctx)=>{
     const rowsByKey=new Map<string,number[]>();
     for (const [index,entry] of entries.entries()) {
-      const key=JSON.stringify([entry.source,entry.reference]);
+      // Bun kodiert einzelne UTF-16-Surrogate als Ersatzzeichen, bevor PostgreSQL den Schlüssel vergleicht.
+      const key=JSON.stringify([entry.source.toWellFormed(),entry.reference.toWellFormed()]);
       const rows=rowsByKey.get(key) ?? [];
       rows.push(index+1);
       rowsByKey.set(key,rows);
@@ -170,7 +171,8 @@ export const costBatch = z.strictObject({
         code:'custom',message:`Zeilen ${rows.join(', ')} haben dieselbe Quelle und Belegreferenz.`,
       });
     }
-  }).describe('Jede Kombination aus Quelle und Belegreferenz darf innerhalb einer Anfrage nach Entfernen äußerer Leerzeichen höchstens einmal vorkommen. Die Zeilennummern beginnen bei 1.'),
+  }).describe('Jede Kombination aus Quelle und Belegreferenz darf innerhalb einer Anfrage nach Entfernen äußeren Leerraums höchstens einmal vorkommen. '
+    +'Bei der UTF-8-Kodierung werden einzelne UTF-16-Surrogate durch U+FFFD ersetzt. Die Zeilennummern beginnen bei 1.'),
 });
 export const costAssignment = z.strictObject({ project_id: id.nullable() });
 export const habenOfferInput = z.strictObject({ id });

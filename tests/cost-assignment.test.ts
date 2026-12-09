@@ -44,6 +44,20 @@ test('REST-Kostenimport weist wiederholte normalisierte Belegschlüssel vor dem 
     expect(updated).toMatchObject({id:existing.id,cents:4200});
     expect(partner).toMatchObject({cents:9900});
     expect(partner.id).not.toBe(existing.id);
+
+    const unicodeEntry={...entry,reference:'\uD800'};
+    const singleUnicode=await post([unicodeEntry]);
+    expect(singleUnicode.status).toBe(201);
+    const [storedUnicode]=await singleUnicode.json() as {id:string;reference:string}[];
+    expect(storedUnicode.reference).toBe('\uFFFD');
+    const unicodeCollision=await post([
+      {...unicodeEntry,cents:1110},{...unicodeEntry,reference:'\uFFFD',cents:2220},
+    ]);
+    expect(unicodeCollision.status).toBe(400);
+    expect(await unicodeCollision.json()).toEqual({
+      code:'invalid_input',error:expect.stringContaining('Zeilen 1, 2'),
+    });
+    expect(await db.unsafe('SELECT cents FROM costs WHERE id=$1',[storedUnicode.id])).toEqual([{cents:1230}]);
   } finally {
     await db.unsafe('DELETE FROM costs WHERE source IN ($1,$2)',[source,partnerSource]);
     await db.unsafe('DELETE FROM api_tokens WHERE user_id=$1',[actor.id]);
