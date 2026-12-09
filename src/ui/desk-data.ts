@@ -22,6 +22,7 @@ export function useDeskData(resetUi:()=>void) {
   const signInPending=useRef(false);
   const logoutPending=useRef(false);
   const confirmationRequests=useRef(new Map<string,Promise<boolean>>());
+  const projectFieldRequests=useRef(new Map<string,Promise<void>>());
 
   async function load(session:number) {
     if(session!==sessionVersion.current) return false;
@@ -49,6 +50,7 @@ export function useDeskData(resetUi:()=>void) {
   function endSession() {
     sessionVersion.current++;
     confirmationRequests.current=new Map();
+    projectFieldRequests.current=new Map();
     displayedSavedVersion.current=savedVersion.current;
     setPerson(null);
     setSnapshot({data:initialData,version:savedVersion.current});
@@ -91,7 +93,7 @@ export function useDeskData(resetUi:()=>void) {
   const run=deskAction({sessionVersion,savedVersion,displayedSavedVersion,load,refreshSavedData,endSession,setNotice});
 
   // Apply the write response without marking the Desk collections as refreshed.
-  const writeFieldsForProject=(projectId:string)=>projectFieldWriter(projectId,run,(id,values)=>{
+  const writeFieldsForProject=(projectId:string)=>projectFieldWriter(projectId,run,projectFieldRequests.current,(id,values)=>{
     setSnapshot(previous=>({...previous,data:{...previous.data,
       projects:previous.data.projects.map(project=>project.id===id?{...project,...values}:project),
     }}));

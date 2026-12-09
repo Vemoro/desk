@@ -1,5 +1,5 @@
 import { api, type Row } from './client';
-import type { Run } from './widgets';
+import { noWrite, type Run } from './widgets';
 
 const groups={
   details:{fields:['name','contact_id','due','cost_center','notes'],feedback:'Projekt gespeichert.'},
@@ -8,14 +8,30 @@ const groups={
 export type ProjectFieldGroup=keyof typeof groups;
 export type ProjectFieldWriter=(group:ProjectFieldGroup,changes:Record<string,string|null>)=>Promise<boolean>;
 
-export function projectFieldWriter(projectId:string,run:Run,apply:(projectId:string,values:Record<string,unknown>)=>void):ProjectFieldWriter {
+export function projectFieldWriter(projectId:string,run:Run,pending:Map<string,Promise<void>>,
+  apply:(projectId:string,values:Record<string,unknown>)=>void,
+):ProjectFieldWriter {
   return (group,changes)=>{
     const {fields,feedback}=groups[group];
+    const key=`${projectId}:${group}`;
+    const previous=pending.get(key);
+    const {promise,resolve}=Promise.withResolvers<void>();
+    pending.set(key,promise);
     let confirmed:Row;
-    return run(async()=>{
+
+    function finish() {
+      if(pending.get(key)===promise) pending.delete(key);
+      resolve();
+    }
+
+    return run(async(isCurrent)=>{
+      // Reopening a form must not let an earlier write arrive after its replacement.
+      await previous;
+      if(!isCurrent()) return noWrite;
       confirmed=await api<Row>(`projects/${projectId}`,'PATCH',changes);
     },feedback,{reportInlineError:true,onSaved:()=>{
       apply(projectId,Object.fromEntries(fields.map(field=>[field,confirmed[field]])));
-    }});
+      finish();
+    }}).finally(finish);
   };
 }
