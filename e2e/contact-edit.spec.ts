@@ -179,3 +179,55 @@ test('Haben-Aktualisierung erreicht das saubere Formular und erhält einen offen
   expect(patches).toEqual([{notes:'Entwurf beim Abgleich'}]);
   await expect(dirtyDetail.getByLabel('Telefon')).toHaveValue(syncedPhones[1]);
 });
+
+test('Ein überholender Listenabruf liefert nach dem Speichern die neuere Telefonnummer',async({page,browser,baseURL})=>{
+  const second=await browser.newContext({baseURL});
+  try {
+    await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
+    await signIn(page);
+    const other=await second.newPage();
+    await signIn(other,'noah@example.test');
+    const name=original.name+' '+crypto.randomUUID().slice(0,8);
+    const path=await createContact(page,{...original,name});
+    await page.reload();
+    const detail=await openContact(page,name);
+    await detail.getByText('Haben-Kontakt',{exact:true}).click();
+
+    const delayed=holdRoute();
+    await page.route('**/api/v1/contacts?*',delayed.resolve,{times:1});
+    const newPhone='030 555 0201';
+    await page.route('**'+path+'/haben',async route=>{
+      const changed=await other.request.patch(path,{
+        headers:{origin:new URL(other.url()).origin},data:{phone:newPhone},
+      });
+      expect(changed.ok()).toBe(true);
+      await route.fulfill({json:{action:'imported'}});
+    });
+
+    const notes=detail.getByLabel('Notiz');
+    const newNotes='Neue Notiz beim überholenden Abruf';
+    await notes.fill(newNotes);
+    const patch=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
+    await saveButton(detail).press('Enter');
+    const saved=await patch;
+    expect(saved.ok()).toBe(true);
+    expect(saved.request().postDataJSON()).toEqual({notes:newNotes});
+    expect(await saved.json()).toMatchObject({phone:original.phone,notes:newNotes});
+
+    const older=await delayed.request;
+    try {
+      await expect(notes).toBeDisabled();
+      await detail.getByRole('button',{name:'Abgleichen',exact:true}).press('Enter');
+      await expect(page.getByRole('cell',{name:newPhone,exact:true})).toBeVisible();
+      await expect(notes).toBeDisabled();
+    } finally {
+      await older.continue();
+    }
+
+    await expect(saveButton(detail)).toBeEnabled();
+    await expect(notes).toHaveValue(newNotes);
+    await expect(detail.getByLabel('Telefon')).toHaveValue(newPhone);
+  } finally {
+    await second.close();
+  }
+});
