@@ -118,12 +118,56 @@ test('Geprüfte Einzelerfassung erhält unzugeordnete Belege bei konkurrierenden
   expect(await costs(request,input.reference)).toEqual([{...stored,project_id:first.id}]);
   expect((await assign(second.id)).status()).toBe(200);
   expect((await assign(null)).status()).toBe(200);
+  const [unassigned]=await costs(request,input.reference);
+  expect(unassigned).toMatchObject({id:stored.id,name:winner.name,cents:winner.cents,project_id:null});
   const returned=(await (await save({...other,revision:pending.current.revision})).json()).current;
   expect(returned.revision).not.toBe(pending.current.revision);
-  expect(await costs(request,input.reference)).toEqual([stored]);
+  expect(await costs(request,input.reference)).toEqual([unassigned]);
   const confirmed=await save({...other,revision:returned.revision});
   expect(await confirmed.json()).toEqual({status:'saved'});
-  expect(await costs(request,input.reference)).toEqual([{...stored,name:other.name,cents:other.cents}]);
+  expect(await costs(request,input.reference)).toEqual([{...unassigned,name:other.name,cents:other.cents}]);
+
+  const proposal=(await (await save(winner)).json()).current;
+  expect((await request.post('/api/v1/costs/manual',{headers,data:winner})).status()).toBe(201);
+  const converged=await (await save({...winner,revision:proposal.revision})).json();
+  expect(converged).toMatchObject({status:'confirm',current:{name:winner.name,cents:winner.cents}});
+  expect(converged.current.revision).not.toBe(proposal.revision);
+  expect(await (await save({...winner,revision:converged.current.revision})).json()).toEqual({status:'saved'});
+});
+
+test('Schließen der Einzelerfassung während der Prüfung öffnet keinen versteckten Dialog',async({page,baseURL})=>{
+  await signIn(page);
+  const headers={Origin:new URL(baseURL!).origin};
+  const reference='PRUEFBELEG-FORMULAR-ZU-289';
+  const stored={reference,name:'Montagematerial',cents:1230,project_id:null};
+  expect((await page.request.post('/api/v1/costs/manual',{headers,data:stored})).status()).toBe(201);
+  let release!:()=>void;
+  const hold=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/api/v1/costs/manual/checked',async route=>{
+    const response=await route.fetch();
+    await hold;
+    await route.fulfill({response});
+  });
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
+  const disclosure=page.getByText('Kosten einzeln erfassen',{exact:true});
+  await disclosure.click();
+  await page.getByLabel('Belegreferenz',{exact:true}).fill(reference);
+  await page.getByLabel('Bezeichnung',{exact:true}).fill('Montagematerial und Kabelkanal');
+  const amount=page.getByLabel('Netto in Euro',{exact:true});
+  await amount.fill('45,60');
+  const inFlight=page.waitForRequest(request=>request.url().endsWith('/costs/manual/checked'));
+  await page.getByRole('button',{name:'Beleg speichern',exact:true}).click();
+  await inFlight;
+  await disclosure.click();
+  release();
+  await expect(page.getByRole('button',{name:'Beleg speichern',exact:true,includeHidden:true})).toBeEnabled();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await disclosure.click();
+  await expect(amount).toHaveValue('45,60');
+  const dialog=page.getByRole('dialog',{name:'Beleg korrigieren',exact:true});
+  await page.getByRole('button',{name:'Beleg speichern',exact:true}).click();
+  await expect(dialog.getByRole('button',{name:'Abbrechen',exact:true})).toBeFocused();
+  expect(await costs(page.request,reference)).toMatchObject([stored]);
 });
 
 test('Globale Belege schützen Zuordnungen auch bei paralleler Erfassung und Wiederholimport',async({page})=>{

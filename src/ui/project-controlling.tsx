@@ -5,7 +5,7 @@ import { Field } from './field';
 import { ListEmpty } from './list-page';
 import type { Data } from './projects';
 import { ManualCostForm } from './manual-cost-form';
-import { Expand, Panel, Table, type Run } from './widgets';
+import { Panel, Table, type Run } from './widgets';
 
 function downloadCosts(costs:Row[]) {
   const lines=costs.map(row=>[
@@ -56,7 +56,7 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
           onClick={()=>{setSource('');clearSearch();}}>
           Filter zurücksetzen
         </button>
-        <Expand title="Ist-Kosten erfassen"><ManualCostForm projectId={project.id} run={run}/></Expand></div>
+        <ManualCostForm projectId={project.id} run={run}/></div>
       {term && costs.length>0 && !visibleCosts.length
         ? <ListEmpty action={<button type="button" onClick={clearSearch}>Suche leeren</button>}>
           Keine Belege für diese Filter.

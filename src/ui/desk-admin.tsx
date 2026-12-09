@@ -51,7 +51,7 @@ export function Costs({data,run}:{data:Data;run:Run}) {
     {visibleCosts.length} von {data.costs.length} {data.costs.length===1?'Beleg':'Belegen'}
   </span>}><div className="panel-body compact-actions">
     <CostImport run={run}/>
-    <Expand title="Kosten einzeln erfassen"><ManualCostForm projects={choices} run={run}/></Expand>
+    <ManualCostForm projects={choices} run={run}/>
   </div><div className="panel-body form-grid">
     <Field label="Belege suchen">{props=><input {...props} type="search" ref={searchInput} value={query} onChange={event=>setQuery(event.target.value)}/>}</Field>
     <Field label="Quelle filtern">{props=><select {...props} value={source} onChange={event=>setSource(event.target.value)}>

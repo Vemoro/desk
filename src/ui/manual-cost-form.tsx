@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { CheckedManualCost, CheckedManualCostResult } from '../server/contracts';
 import { api, ApiError, euros, money } from './client';
 import type { ObjectOption } from './object-choice';
-import { ConfirmDialog, Form, noWrite, type Run } from './widgets';
+import { ConfirmDialog, Expand, Form, noWrite, type Run } from './widgets';
 
 type Props = {run:Run} & ({projectId:string;projects?:never} | {projectId?:never;projects:ObjectOption[]});
 type PendingCost = {
@@ -35,18 +35,22 @@ export function ManualCostForm({run,projectId,projects}:Props) {
     return run(async isCurrent=>{
       const result=await saveManualCost(input,projectForm);
       if(result.status==='saved') return result;
-      if(isCurrent()) setPending({input,current:result.current});
+      if(isCurrent() && submitButton.current?.closest('details')?.open) {
+        setPending({input,current:result.current});
+      }
       return noWrite;
     },feedback,{reportInlineError:true});
   }
 
   const trigger=submitButton.current;
   return <>
-    <Form caption={projectForm?'Kosten speichern':'Beleg speichern'} submitButtonRef={submitButton} submit={submit} fields={[
-      {name:'reference',label:'Belegreferenz',required:true},{name:'name',label:'Bezeichnung',required:true},
-      {name:'amount',label:'Netto in Euro',required:true},
-      ...(projects ? [{name:'project_id',label:'Projekt',searchChoices:projects,emptyChoiceLabel:'Ohne Zuordnung'}] : []),
-    ]}/>
+    <Expand title={projectForm?'Ist-Kosten erfassen':'Kosten einzeln erfassen'}>
+      <Form caption={projectForm?'Kosten speichern':'Beleg speichern'} submitButtonRef={submitButton} submit={submit} fields={[
+        {name:'reference',label:'Belegreferenz',required:true},{name:'name',label:'Bezeichnung',required:true},
+        {name:'amount',label:'Netto in Euro',required:true},
+        ...(projects ? [{name:'project_id',label:'Projekt',searchChoices:projects,emptyChoiceLabel:'Ohne Zuordnung'}] : []),
+      ]}/>
+    </Expand>
     {pending && trigger && <ConfirmDialog key={pending.current.revision} run={run} fallbackFocus={submitButton}
       dismiss={confirmed=>{
         setPending(confirmed ? refreshed.current : undefined);

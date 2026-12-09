@@ -111,6 +111,10 @@ test('Projektformular stoppt eine offene Korrektur nach Umbuchung und erhält de
   const original={reference,name:'Montagematerial',cents:1230};
   expect((await importCosts([{...original,source:'haben-export',project_id:second.id}])).status()).toBe(201);
   expect((await capture(first.id,original)).status()).toBe(201);
+  const sameProject=await page.request.patch('/api/v1/costs/manual/checked',{headers,
+    data:{...original,project_id:first.id.toUpperCase(),cents:4560}});
+  expect(sameProject.status()).toBe(200);
+  expect(await sameProject.json()).toMatchObject({status:'confirm',current:{cents:1230}});
   const manual=(await costs(page.request,reference)).find((row:{source:string})=>row.source==='manual');
   const panel=await open(page,installation);
   await panel.getByLabel('Belegreferenz',{exact:true}).fill(reference);
