@@ -61,7 +61,7 @@ Wähle unter **Kontakte** den Namen eines Kontakts. Unter **Zugehörige Projekte
 
 Wenn Desk meldet, dass eine Änderung gespeichert wurde und die Ansicht nicht aktualisiert werden konnte, wähle **Ansicht aktualisieren**. Desk ruft die Daten erneut ab. Der Schreibvorgang wird dabei nicht wiederholt. Ist deine Sitzung abgelaufen, meldet Desk die erfolgreiche Speicherung in der Anmeldemaske. Nach der Anmeldung lädt Desk die aktuelle Ansicht.
 
-In der Ressourcenplanung und im Projektlager steht die Inventarnummer eines Einzelgeräts neben seinem Namen. Unter **Ausgabe, Rückgabe oder Verbrauch** zeigt Desk nach der Wahl der **Projektreservierung** die vollständige Beschreibung mit Inventarnummer im Formular. Bei Artikeln ohne Inventarnummer zeigt Desk den Artikelnamen.
+In der Ressourcenplanung und im Projektlager steht die Inventarnummer eines Einzelgeräts neben seinem Namen. Wähle unter **Ausgabe, Rückgabe oder Verbrauch** zuerst die Bewegungsart. Bei einer Ausgabe siehst du feste Gerätereservierungen im aktuellen Ausgabezeitfenster, bei einer Rückgabe Geräte mit offener Ausgabemenge und beim Verbrauch feste Reservierungen für Verbrauchsmaterial. Nach der Wahl der **Projektreservierung** zeigt Desk die vollständige Beschreibung mit Inventarnummer im Formular. Bei Artikeln ohne Inventarnummer zeigt Desk den Artikelnamen.
 
 ### Reservierungen im Projekt filtern
 
