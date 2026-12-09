@@ -1,0 +1,250 @@
+import { expect, test, type Page } from '@playwright/test';
+import { holdRoute, project, settleResponse, signIn } from './session';
+
+const initialDue='2033-04-15';
+const newDue='2033-04-23';
+const initialNotes='Bisherige Projektnotiz';
+const initialLink='https://vorgaenge.example.test/alt';
+const newLink='https://vorgaenge.example.test/neu';
+const initialCommunication='Bisherige Kommunikationsnotiz';
+
+async function createProject(page:Page) {
+  await signIn(page);
+  const headers={Origin:new URL(page.url()).origin};
+  const suffix=crypto.randomUUID().slice(0,8);
+  const name='Muster Projektänderungen '+suffix;
+  const contact=await page.request.post('/api/v1/contacts',{headers,data:{name:'Muster Kontakt '+suffix}});
+  expect(contact.status()).toBe(201);
+  const created=await page.request.post('/api/v1/projects',{headers,data:{
+    name,contact_id:(await contact.json()).id,due:initialDue,notes:initialNotes,cost_center:'PR-'+suffix,
+    external_link:initialLink,communication_note:initialCommunication,
+  }});
+  expect(created.status()).toBe(201);
+  const {id}=await created.json();
+  await page.reload();
+  return {id,name,headers};
+}
+
+function projectWrites(page:Page,id:string) {
+  const writes:Record<string,string|null>[]=[];
+  page.on('request',request=>{
+    if(request.method()==='PATCH' && new URL(request.url()).pathname==='/api/v1/projects/'+id)
+      writes.push(request.postDataJSON());
+  });
+  return writes;
+}
+
+function projectForm(page:Page) {
+  const panel=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Projektdaten',exact:true})});
+  return {name:panel.getByLabel('Projektname'),due:panel.getByLabel('Termin'),cost:panel.getByLabel('Kostenstelle'),
+    notes:panel.getByLabel('Projektnotiz'),save:panel.getByRole('button',{name:'Projektdaten speichern',exact:true})};
+}
+
+function referenceForm(page:Page) {
+  const dialog=page.getByRole('dialog',{name:/Verweis (bearbeiten|hinzufügen)/});
+  return {dialog,trigger:page.getByRole('button',{name:/^Verweis (bearbeiten|hinzufügen)$/}),
+    link:dialog.getByLabel('Vorgangslink'),notes:dialog.getByLabel('Kommunikationsnotiz'),
+    save:dialog.getByRole('button',{name:'Verweis speichern',exact:true})};
+}
+
+function communication(page:Page) {
+  return page.getByRole('navigation',{name:'Projektansichten'}).getByRole('link',{name:'Kommunikation',exact:true});
+}
+
+test('Getrennte Sitzungen speichern Termin und Projektnotiz unabhängig',async({page,browser})=>{
+  const {id,name}=await createProject(page);
+  const other=await browser.newPage({baseURL:new URL(page.url()).origin});
+  try {
+    await signIn(other,'noah@example.test');
+    await Promise.all([project(page,name),project(other,name)]);
+    const first=projectForm(page);
+    const second=projectForm(other);
+    const firstWrites=projectWrites(page,id);
+    const secondWrites=projectWrites(other,id);
+    await first.due.fill(newDue);
+    await first.save.click();
+    await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+    await expect(second.due).toHaveValue(initialDue);
+    await second.notes.fill('Ergänzung aus zweiter Sitzung');
+    await second.save.click();
+    await expect(other.getByRole('status')).toHaveText('Projekt gespeichert.');
+    expect.soft(firstWrites).toEqual([{due:newDue}]);
+    expect.soft(secondWrites).toEqual([{notes:'Ergänzung aus zweiter Sitzung'}]);
+    await other.reload();
+    await expect.soft(second.due).toHaveValue(newDue);
+    await expect(second.notes).toHaveValue('Ergänzung aus zweiter Sitzung');
+  } finally {
+    await other.close();
+  }
+});
+
+test('Getrennte Sitzungen speichern Vorgangslink und Kommunikationsnotiz unabhängig',async({page,browser})=>{
+  const {id,name}=await createProject(page);
+  const other=await browser.newPage({baseURL:new URL(page.url()).origin});
+  try {
+    await signIn(other,'noah@example.test');
+    await Promise.all([project(page,name),project(other,name)]);
+    await Promise.all([communication(page).click(),communication(other).click()]);
+    const first=referenceForm(page);
+    const second=referenceForm(other);
+    const firstWrites=projectWrites(page,id);
+    const secondWrites=projectWrites(other,id);
+    await first.trigger.click();
+    await second.trigger.click();
+    await first.link.fill(newLink);
+    await first.save.click();
+    await expect(first.dialog).toBeHidden();
+    await expect(second.link).toHaveValue(initialLink);
+    await second.notes.fill('Rückmeldung aus zweiter Sitzung');
+    await second.save.click();
+    await expect(second.dialog).toBeHidden();
+    expect.soft(firstWrites).toEqual([{external_link:newLink}]);
+    expect.soft(secondWrites).toEqual([{communication_note:'Rückmeldung aus zweiter Sitzung'}]);
+    await other.reload();
+    await expect.soft(other.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',newLink);
+    await expect(other.getByText('Rückmeldung aus zweiter Sitzung',{exact:true})).toBeVisible();
+  } finally {
+    await other.close();
+  }
+});
+
+test('Projektdaten übernehmen den normalisierten Stand und lassen Werte bewusst leeren',async({page})=>{
+  const {id,name}=await createProject(page);
+  await project(page,name);
+  const form=projectForm(page);
+  const writes=projectWrites(page,id);
+  await form.save.click();
+  await expect(form.save).toBeEnabled();
+  await form.name.fill('');
+  await form.save.click();
+  await expect(form.name).toBeFocused();
+  expect.soft(writes).toEqual([]);
+  await form.name.fill(name);
+
+  await form.cost.fill('  K-'+id.slice(0,8)+'  ');
+  await form.save.click();
+  await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+  await expect(form.cost).toHaveValue('K-'+id.slice(0,8));
+  expect.soft(writes.map(Object.keys)).toEqual([['cost_center']]);
+
+  await form.due.fill('');
+  await form.notes.fill('');
+  await form.save.click();
+  await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+  await form.cost.fill('');
+  await form.save.click();
+  await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+  expect(writes.slice(-2)).toEqual([{due:null,notes:''},{cost_center:''}]);
+  await page.reload();
+  await expect(form.due).toHaveValue('');
+  await expect(form.cost).toHaveValue('');
+  await expect(form.notes).toHaveValue('');
+});
+
+test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Projektnotiz',async({page})=>{
+  const {id,name,headers}=await createProject(page);
+  await project(page,name);
+  const form=projectForm(page);
+  const writes=projectWrites(page,id);
+  const draft='Noch nicht gespeicherter Projektentwurf';
+  await form.notes.fill(draft);
+  await page.route('**/api/v1/projects?*',route=>
+    route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
+  await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+  const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
+  await expect(retry).toBeVisible();
+  const remoteName=name+' aktualisiert';
+  const changed=await page.request.patch('/api/v1/projects/'+id,{headers,data:{name:remoteName}});
+  expect(changed.ok()).toBeTruthy();
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(page.getByRole('heading',{name:remoteName,exact:true})).toBeVisible();
+  await expect(form.notes).toHaveValue(draft);
+  await form.save.click();
+  await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+  expect(writes).toEqual([{notes:draft}]);
+  await expect(page.getByRole('heading',{name:remoteName,exact:true})).toBeVisible();
+});
+
+test('Ein nachgeladener Vorgangslink bleibt bei einer offenen Kommunikationsnotiz erhalten',async({page})=>{
+  const {id,name,headers}=await createProject(page);
+  await project(page,name);
+  await page.route('**/api/v1/projects?*',route=>
+    route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
+  await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+  const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
+  await expect(retry).toBeVisible();
+  const reread=holdRoute();
+  await page.route('**/api/v1/projects?*',reread.resolve,{times:1});
+  await retry.click();
+  const route=await reread.request;
+
+  const form=referenceForm(page);
+  const writes=projectWrites(page,id);
+  const draft='Noch nicht gespeicherte Kommunikationsnotiz';
+  try {
+    await communication(page).click();
+    await form.trigger.click();
+    await form.notes.fill(draft);
+    const changed=await page.request.patch('/api/v1/projects/'+id,{headers,data:{external_link:newLink}});
+    expect(changed.ok()).toBeTruthy();
+    const response=await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    await settleResponse(page,route,await response.json());
+  } finally {
+    await route.fallback().catch(()=>{});
+  }
+  await expect(retry).toBeHidden();
+  await expect(form.notes).toHaveValue(draft);
+  await form.save.click();
+  await expect(form.dialog).toBeHidden();
+  expect.soft(writes).toEqual([{communication_note:draft}]);
+  await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',newLink);
+});
+
+for(const mobile of [false,true]) test.describe(mobile?'Smartphone':'Desktop',()=>{
+  if(mobile) test.use({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  for(const theme of ['light','dark']) test('Vorgangsverweis korrigieren und Fokus zurückgeben ('+theme+')',async({page})=>{
+    const {id,name}=await createProject(page);
+    await page.goto('/#projects/'+id+'/communication');
+    await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+    if(theme==='dark') {
+      const menu=page.getByRole('button',{name:'Menü',exact:true});
+      if(mobile) await menu.tap();
+      await page.getByRole('button',{name:'Dunkles Design'}).click();
+      if(mobile && await menu.isVisible()) await menu.tap();
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    const writes=projectWrites(page,id);
+    const form=referenceForm(page);
+    await form.trigger.click();
+    await expect(form.link).toBeFocused();
+    await form.save.click();
+    await expect(form.dialog).toBeHidden();
+    await expect(form.trigger).toBeFocused();
+    expect.soft(writes).toEqual([]);
+
+    await form.trigger.click();
+    const rejectedLink='ftp://vorgaenge.example.test/unzulaessig';
+    await form.link.fill(rejectedLink);
+    await form.save.click();
+    await expect(form.dialog.getByRole('alert')).toBeVisible();
+    await expect(form.link).toBeFocused();
+    await expect(form.link).toHaveValue(rejectedLink);
+    await expect(form.notes).toHaveValue(initialCommunication);
+    await form.link.fill('');
+    await form.save.click();
+    await expect(form.dialog).toBeHidden();
+    await expect(form.trigger).toBeFocused();
+    expect.soft(writes.slice(-2)).toEqual([{external_link:rejectedLink},{external_link:''}]);
+    await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveCount(0);
+    await expect(page.getByText(initialCommunication,{exact:true})).toBeVisible();
+
+    await form.trigger.click();
+    await expect(form.link).toHaveValue('');
+    await expect(form.link).toBeFocused();
+    await form.dialog.getByRole('button',{name:'Schließen',exact:true}).click();
+    await expect(form.dialog).toBeHidden();
+    await expect(form.trigger).toBeFocused();
+  });
+});
