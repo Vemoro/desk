@@ -31,6 +31,8 @@ Unter **Controlling** lädt **Sichtbare Ist-Kosten als CSV herunterladen** die a
 
 Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung.
 
+Solange Geräte ausstehen, zeigt **Auftrag und Abrechnung** auch, wie viele Geräte für das Projekt insgesamt zurückzugeben sind. Die Anzahl bleibt nach Abrechnung oder Absage sichtbar und sinkt mit jeder Rückgabe. Wähle **Ressourcen & Kalkulation öffnen** und aktiviere **Nur offene Geräteausgaben**, um die betroffenen Reservierungen zu sehen. Die Rückgabe buchst du im **Projektlager**.
+
 Unter **Kontakte → Kontakt anlegen** prüft Desk beim Speichern, ob der Name oder die ausgefüllte E-Mail-Adresse mit einem vorhandenen Kontakt übereinstimmt. Äußere Leerzeichen und Groß- oder Kleinschreibung spielen beim Vergleich keine Rolle. Öffne einen Treffer aus der Liste oder wähle **Trotzdem anlegen** und bestätige den zusätzlichen Kontakt. **Abbrechen** erhält die Eingabe und die Trefferliste.
 
 Unter **Kontakte suchen** findest du Namen, E-Mail-Adressen und Rufnummern. Für die Rufnummernsuche kannst du einen Teil der Nummer eingeben. Desk vergleicht die Ziffern unabhängig von Leerzeichen, Pluszeichen, Klammern und Bindestrichen. Leerzeichen vor und nach dem Suchbegriff kannst du beim Einfügen stehen lassen. Bei einer Suche ohne Treffer zeigt **Suche leeren** wieder alle Kontakte. **Neuer Kontakt** öffnet das Formular aus dem Seitenkopf oder aus der leeren Liste.
