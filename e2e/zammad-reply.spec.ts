@@ -2,11 +2,12 @@ import { expect, test } from '@playwright/test';
 import { project, signIn, ticketRevision } from './session';
 
 test('Zammad-HTML behält Absatzgrenzen in Verlauf, Zitat und Weiterleitung',async({page})=>{
-  const expected='Material: Montage & Koffer\n\nLieferung Montag\nAufbau Dienstag\n\nAbnahme\n\nRückgabe\n\nAbschluss';
+  const expected='Material: Montage & Koffer\n\nLieferung Montag\nAufbau Dienstag\n\nAbnahme\n\nRückgabe\n\nAbschluss\n\nArchivieren';
   const body=`<div><div><p><strong>Material</strong>: Montage &amp; Koffer</p></div>
     <p>Lieferung <b>Montag</b><br>Aufbau Dienstag<br><br><a href="https://inaktiv.example.test/link">Abnahme</a></p>
     <div>Rückgabe<img src="https://inaktiv.example.test/bild"></div>
     <div><div><br></div></div><div>Abschluss</div>
+    <div><br>Archivieren</div>
     <script>Unsichtbar</script><style>Unsichtbar</style><template>Unsichtbar</template></div>`;
   const unexpectedRequests:string[]=[];
   await page.route('https://inaktiv.example.test/**',route=>{
