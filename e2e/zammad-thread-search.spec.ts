@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { project, signIn } from './session';
+import { project, signIn, ticketRevision } from './session';
 
 const projectName='Musterinstallation';
 const apiPath='/api/v1/projects/muster/zammad';
 async function openTarget(page:Page,withAttempts=false,ticketTitle='Anfrage vom Musterbüro'){
-  const data={id:'muster',name:projectName,stage:'planning',zammad_ticket_id:42 as number|null};
+  const data={id:'muster',name:projectName,stage:'planning',zammad_ticket_id:42 as number|null,zammad_ticket_revision:ticketRevision};
   const common={from:'Mira Muster',created_at:'2028-05-17T09:00:00Z',content_type:'text/plain'};
   const articles=[
     {...common,id:1,subject:'Montage bestätigt',body:'Der Termin steht.',
@@ -15,7 +15,7 @@ async function openTarget(page:Page,withAttempts=false,ticketTitle='Anfrage vom 
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[data]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await page.route('**'+apiPath+'/unlink',route=>{
-    expect(route.request().postDataJSON()).toEqual({id:42});
+    expect(route.request().postDataJSON()).toEqual({id:42,revision:ticketRevision});
     data.zammad_ticket_id=null;
     return route.fulfill({status:201,json:{ok:true}});
   });
@@ -25,7 +25,7 @@ async function openTarget(page:Page,withAttempts=false,ticketTitle='Anfrage vom 
     return route.fulfill({status:201,json:{id:43}});
   });
   await page.route('**'+apiPath,route=>route.fulfill({json:{
-    ticket:{id:data.zammad_ticket_id,number:String(data.zammad_ticket_id),title:ticketTitle,url:'https://zammad.example.test/'},
+    ticket:{revision:ticketRevision,id:data.zammad_ticket_id,number:String(data.zammad_ticket_id),title:ticketTitle,url:'https://zammad.example.test/'},
     articles:data.zammad_ticket_id===42?articles:[{...common,id:4,subject:'Neues Ticket',body:'Rückmeldung für den Folgeauftrag.'}],
     outgoing:withAttempts ? [{id:'muster-sendeversuch',subject:'Anfrage bestätigen',status:'sent'}] : [],
   }}));

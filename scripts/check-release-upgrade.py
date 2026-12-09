@@ -53,6 +53,13 @@ WHERE i.code='UPGRADE-01'
 ORDER BY m.id;
 """
 ROLLBACK_MARKER = "absichtlicher_desk_upgrade_fehler"
+ZAMMAD_ORIGIN_MIGRATION = "migrations/015_zammad_ticket_origin.sql"
+ZAMMAD_SNAPSHOT = """
+SELECT p.zammad_ticket_id, to_jsonb(p)->>'zammad_ticket_origin' AS origin,
+       to_jsonb(p)->>'zammad_ticket_revision' AS revision, to_jsonb(o) AS attempt
+FROM projects p JOIN outgoing o ON o.project_id=p.id
+WHERE o.id='06b45a12-8394-457b-8ad1-acd3accab5c2';
+"""
 
 
 def git(*arguments):
@@ -147,6 +154,31 @@ def ledger(env):
     return sql("SELECT name, applied_at FROM desk_migrations ORDER BY name", env)
 
 
+def seed_zammad(env, already_versioned):
+    revision = ",zammad_ticket_revision=gen_random_uuid()" if already_versioned else ""
+    sql(f"""
+WITH linked AS (
+  UPDATE projects SET zammad_ticket_id=481{revision} WHERE name='Musterinstallation'
+  RETURNING id,zammad_ticket_id
+)
+INSERT INTO outgoing(id,project_id,ticket_id,subject,body,recipient,status,attempted_at)
+SELECT '06b45a12-8394-457b-8ad1-acd3accab5c2',linked.id,linked.zammad_ticket_id,
+       'Musteranfrage','Synthetische Nachricht','upgrade@example.test','unknown','2026-01-01T10:00:00Z'
+FROM linked;
+""", env)
+    return sql(ZAMMAD_SNAPSHOT, env)
+
+
+def verify_zammad_upgrade(previous, current, versioned):
+    if len(previous) != 1 or len(current) != 1:
+        raise ValueError("Das Zammad-Testticket oder sein Sendeversuch fehlt.")
+    before, after = previous[0], current[0]
+    if (after["zammad_ticket_id"] != 481 or after["origin"] is not None
+            or bool(after["revision"]) != versioned or after["attempt"] != before["attempt"]
+            or (before["revision"] and after["revision"] != before["revision"])):
+        raise ValueError("Die alte Zammad-Zuordnung oder ihr Sendeversuch ist nach dem Upgrade unerwartet verändert.")
+
+
 def verify_upgrade(release, candidate, env, temp):
     if sql("SELECT count(*)::int AS tables FROM pg_tables WHERE schemaname='public'", env)[0]["tables"]:
         raise ValueError("Die Upgrade-Testdatenbank enthält bereits Tabellen.")
@@ -157,17 +189,20 @@ def verify_upgrade(release, candidate, env, temp):
     finally:
         git("worktree", "remove", str(checkout))
     sql(SEED, env)
+    zammad_before = seed_zammad(env, ZAMMAD_ORIGIN_MIGRATION in migrations(release))
     before = sql(SNAPSHOT, env)
     if len(before) != 1 or before[0]["quantity"] != 7 or before[0]["physical"] != 7:
         raise ValueError("Der projektbezogene Lagerbestand der Vergleichsbasis fehlt.")
     migrate(ROOT, env)
+    zammad_after = sql(ZAMMAD_SNAPSHOT, env)
+    verify_zammad_upgrade(zammad_before, zammad_after, ZAMMAD_ORIGIN_MIGRATION in candidate)
     expected = {Path(path).name for path in candidate}
     applied = ledger(env)
     if {row["name"] for row in applied} != expected or sql(SNAPSHOT, env) != before:
         raise ValueError("Migrationseinträge oder Beispieldaten stimmen nach dem Upgrade nicht.")
     check_ready(env, temp)
     migrate(ROOT, env)
-    if ledger(env) != applied or sql(SNAPSHOT, env) != before:
+    if ledger(env) != applied or sql(SNAPSHOT, env) != before or sql(ZAMMAD_SNAPSHOT, env) != zammad_after:
         raise ValueError("Ein zweiter Migrationslauf hat Daten oder Protokoll verändert.")
     verify_rollback(env, temp, applied, before)
 

@@ -11,7 +11,7 @@ test('Überfällig zeigt offene Projekte mit Termin vor dem lokalen Kalendertag'
   const entry=(number:number,name:string,stage:string,day:string|null,contact_id=kontor)=>({
     id:id(number),name,stage,contact_id,notes:'',due:day&&`2028-05-${day}T00:00:00.000Z`,
     offer_ref:'',invoice_ref:'',external_link:'',communication_note:'',haben_offer_id:null,
-    haben_offer:null,cost_center:'',zammad_ticket_id:null,
+    haben_offer:null,cost_center:'',zammad_ticket_id:null,zammad_ticket_origin:null,zammad_ticket_revision:null,
   });
   const projects=projectResponse.array().parse([
     entry(3,'Montage Musterbüro','planning','16'),

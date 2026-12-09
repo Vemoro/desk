@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { project, signIn } from './session';
+import { project, signIn, ticketRevision } from './session';
 
 test('Die Ticketdetails erklären die Sperre beim Laden und bei Versandhistorie',async({page})=>{
   const name='Büroinstallation Westflügel';
@@ -10,7 +10,7 @@ test('Die Ticketdetails erklären die Sperre beim Laden und bei Versandhistorie'
   await page.route(/\/api\/v1\/projects\?/,async route=>{
     const response=await route.fetch();
     const projects=await response.json() as {name:string}[];
-    await route.fulfill({response,json:projects.map(row=>row.name===name ? {...row,zammad_ticket_id:42} : row)});
+    await route.fulfill({response,json:projects.map(row=>row.name===name ? {...row,zammad_ticket_id:42,zammad_ticket_revision:ticketRevision} : row)});
   });
   await page.route('**/api/v1/projects/*/zammad',async route=>{
     // The development build can run mount effects twice before the explicit retry.
@@ -20,7 +20,7 @@ test('Die Ticketdetails erklären die Sperre beim Laden und bei Versandhistorie'
     }
     await retry.promise;
     return route.fulfill({json:{
-      ticket:{id:42,number:'TEST-42',url:'https://example.test/#ticket/zoom/42'},articles:[],
+      ticket:{revision:ticketRevision,id:42,number:'TEST-42',url:'https://example.test/#ticket/zoom/42'},articles:[],
       outgoing:[{id:'sendeversuch-1',subject:'Musterangebot',status:'sent'}],
     }});
   });
@@ -61,11 +61,11 @@ test('Zammad-Zuordnung verlangt Bestätigung und erlaubt erneutes Verknüpfen',a
     const response=await route.fetch();
     const projects=await response.json() as {name:string}[];
     const json=projects.map(row=>row.name===name
-      ? {...row,zammad_ticket_id:linked,communication_note:note,external_link:url} : row);
+      ? {...row,zammad_ticket_id:linked,zammad_ticket_revision:ticketRevision,communication_note:note,external_link:url} : row);
     await route.fulfill({response,json});
   });
   await page.route('**/api/v1/projects/*/zammad',route=>route.fulfill({json:{
-    ticket:linked ? {id:linked,number:`TEST-${linked}`,url:`https://example.test/#ticket/zoom/${linked}`} : undefined,
+    ticket:linked ? {revision:ticketRevision,id:linked,number:`TEST-${linked}`,url:`https://example.test/#ticket/zoom/${linked}`} : undefined,
     articles:[],outgoing:[],
   }}));
   await page.route('**/api/v1/projects/*/zammad/unlink',route=>{
@@ -100,7 +100,7 @@ test('Zammad-Zuordnung verlangt Bestätigung und erlaubt erneutes Verknüpfen',a
   await unlink.click();
   await confirmation.getByRole('button',{name:'Verknüpfung lösen',exact:true}).click();
   await expect(page.getByRole('status')).toHaveText('Ticketverknüpfung gelöst.');
-  expect(submitted).toEqual([{id:42}]);
+  expect(submitted).toEqual([{id:42,revision:ticketRevision}]);
   await expect(page.getByRole('link',{name:'Ticket TEST-42 öffnen'})).toHaveCount(0);
   await expect(page.getByText(note,{exact:true})).toBeVisible();
   await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',url);

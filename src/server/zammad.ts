@@ -1,18 +1,17 @@
 import { z } from 'zod';
 import { db, first, rows, type Query } from './db';
-import { DeskError, required } from './errors';
-import { getProject } from './core';
-import { integration, RemoteError } from './remote';
-import type { zammadCreateInput, zammadMessage, zammadNoteInput } from './contracts';
+import { DeskError } from './errors';
+import { integration, integrationStatus, RemoteError } from './remote';
+import { ticketId as projectTicketId, zammadRecordId, type zammadCreateInput, type zammadMessage, type zammadNoteInput } from './contracts';
+import { assertTicketOrigin, assertTicketRevision, projectTicketLink, ticketOriginProblem, writeTicketLink } from './zammad-ticket-link';
 
-const ticketSchema = z.object({ id: z.number().int().positive(), number: z.string(), title: z.string() });
+const ticketSchema = z.object({ id:projectTicketId, number:z.string(), title:z.string() });
 const attachmentSchema = z.object({ filename:z.string(), id:z.unknown().optional() });
-const zammadId = z.number().int().positive();
-const articleSchema = z.object({ id: z.number().int().positive(), body: z.string(), subject: z.string().nullable().optional(),
+const articleSchema = z.object({ id:zammadRecordId, body: z.string(), subject: z.string().nullable().optional(),
   from: z.string().nullable().optional(), created_at: z.string().optional(), content_type: z.string().optional(),
   attachments: z.array(attachmentSchema).optional() });
 const articleMetadata = z.object({
-  ticket_id:z.number().int().positive(),
+  ticket_id:projectTicketId,
   type:z.string(),
   sender:z.string(),
   internal:z.boolean(),
@@ -74,11 +73,6 @@ function articleContext(source:unknown, article:z.infer<typeof articleSchema>, t
   };
 }
 
-async function lockProjectTicket(transaction: Query, projectId: string) {
-  return required(await first<{ zammad_ticket_id: number | null }>(transaction,
-    'SELECT zammad_ticket_id FROM projects WHERE id=$1 FOR UPDATE',[projectId])).zammad_ticket_id;
-}
-
 async function requireUnusedTicket(transaction:Query,projectId:string,ticketId:number) {
   if (await first(transaction,`SELECT 1 FROM outgoing WHERE project_id=$1 AND ticket_id=$2
     UNION ALL SELECT 1 FROM zammad_note_attempts WHERE project_id=$1 AND ticket_id=$2 LIMIT 1`,[projectId,ticketId])) {
@@ -111,9 +105,12 @@ export async function checkZammadConnection(id: number) {
 export async function linkTicket(projectId: string, link: number | z.infer<typeof zammadCreateInput>) {
   const remote = integration('ZAMMAD');
   return db.begin(async (transaction) => {
-    const current = await lockProjectTicket(transaction,projectId);
-    if (current && typeof link !== 'number') throw new DeskError(409, 'Das Projekt hat bereits ein Ticket.');
-    if (current && current !== link) await requireUnusedTicket(transaction,projectId,current);
+    const current=await projectTicketLink(projectId,transaction);
+    if (current.ticketId) {
+      assertTicketOrigin(current,remote.origin);
+      if (typeof link!=='number') throw new DeskError(409,'Das Projekt hat bereits ein Ticket.');
+      if (current.ticketId!==link) await requireUnusedTicket(transaction,projectId,current.ticketId);
+    }
     const result = typeof link === 'number' ? await remote.request(`/tickets/${link}`) : await remote.request('/tickets','POST',{
       title: link.title, group: process.env.ZAMMAD_GROUP || 'Users', customer_id: `guess:${link.customer}`,
       article: { subject: link.title, body: link.note, type: 'note', internal: true, sender: 'Agent', content_type: 'text/plain' },
@@ -122,43 +119,64 @@ export async function linkTicket(projectId: string, link: number | z.infer<typeo
     if (typeof link === 'number' && ticket.id !== link) {
       throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
     }
-    await transaction.unsafe('UPDATE projects SET zammad_ticket_id=$1 WHERE id=$2',[ticket.id,projectId]);
-    return { ...ticket, url: `${remote.origin}/#ticket/zoom/${ticket.id}` };
+    const revision=current.ticketId===ticket.id ? current.revision :
+      (await writeTicketLink(transaction,projectId,{ticketId:ticket.id,origin:remote.origin})).revision;
+    return {...ticket,revision,url:`${remote.origin}/#ticket/zoom/${ticket.id}`};
   });
 }
 
-export async function unlinkTicket(projectId: string, expectedId: number) {
+export async function unlinkTicket(projectId: string, expectedId: number, revision:string) {
   return db.begin(async (transaction) => {
-    const current = await lockProjectTicket(transaction,projectId);
-    if (current !== expectedId) throw new DeskError(409, 'Die Ticketverknüpfung hat sich geändert.');
-    await requireUnusedTicket(transaction,projectId,current);
-    await transaction.unsafe('UPDATE projects SET zammad_ticket_id=NULL WHERE id=$1',[projectId]);
+    const current=await projectTicketLink(projectId,transaction);
+    assertTicketRevision(current,revision);
+    if (current.ticketId!==expectedId) throw new DeskError(409,'Die Ticketverknüpfung hat sich geändert.','zammad_ticket_link_changed');
+    await requireUnusedTicket(transaction,projectId,expectedId);
+    await writeTicketLink(transaction,projectId,null);
     return { ok:true };
   });
 }
 
 export async function conversations(projectId: string) {
-  const project = await getProject(projectId);
-  if (!project.zammad_ticket_id) return { articles: [], outgoing: [] };
-  const remote = integration('ZAMMAD');
-  const [ticket, articles, outgoing] = await Promise.all([
-    remote.request(`/tickets/${project.zammad_ticket_id}`),
-    loadArticles(remote, project.zammad_ticket_id),
-    rows(db, `SELECT id,status,recipient,subject,attempted_at FROM outgoing WHERE project_id=$1 AND ticket_id=$2
-      UNION ALL SELECT id,status,recipient,subject,attempted_at FROM zammad_note_attempts WHERE project_id=$1 AND ticket_id=$2
-      ORDER BY attempted_at DESC LIMIT 30`,[projectId,project.zammad_ticket_id]),
+  const link=await projectTicketLink(projectId);
+  if (!link.ticketId) return {articles:[],outgoing:[]};
+  const outgoing=await rows(db,`SELECT id,status,recipient,subject,attempted_at FROM outgoing WHERE project_id=$1 AND ticket_id=$2
+    UNION ALL SELECT id,status,recipient,subject,attempted_at FROM zammad_note_attempts WHERE project_id=$1 AND ticket_id=$2
+    ORDER BY attempted_at DESC LIMIT 30`,[projectId,link.ticketId]);
+  if (!integrationStatus().zammad) {
+    return {articles:[],outgoing,problem:'Zammad ist nicht eingerichtet.'};
+  }
+  let remote:ReturnType<typeof integration>;
+  try {
+    remote=integration('ZAMMAD');
+  } catch (error) {
+    if (error instanceof DeskError && error.status===503) return {articles:[],outgoing,problem:error.message};
+    throw error;
+  }
+  const problem=ticketOriginProblem(link,remote.origin);
+  if (problem) return {articles:[],outgoing,problem};
+  const [ticket, articles] = await Promise.all([
+    remote.request(`/tickets/${link.ticketId}`),
+    loadArticles(remote,link.ticketId),
   ]);
-  return { ticket: { ...ticketSchema.parse(ticket), url: `${remote.origin}/#ticket/zoom/${project.zammad_ticket_id}` }, articles, outgoing };
+  assertTicketRevision(await projectTicketLink(projectId),link.revision);
+  const parsed=ticketSchema.parse(ticket);
+  if (parsed.id!==link.ticketId) throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
+  return {ticket:{...parsed,revision:link.revision,url:`${remote.origin}/#ticket/zoom/${link.ticketId}`},articles,outgoing};
 }
 
 async function loadArticles(remote: ReturnType<typeof integration>, id: number) {
   const source = await remote.request(`/ticket_articles/by_ticket/${id}`);
   const articles = z.array(articleSchema).safeParse(source);
   if (!Array.isArray(source) || !articles.success) throw new RemoteError('Zammad hat keinen gültigen Nachrichtenverlauf geliefert.');
+  const articleTicket=z.object({ticket_id:z.unknown().optional()});
+  if (source.some(entry=>{
+    const ticket=articleTicket.parse(entry).ticket_id;
+    return ticket!==undefined && ticket!==id;
+  })) throw new RemoteError('Zammad hat Nachrichten aus einem abweichenden Ticket geliefert.');
   return articles.data.map((article,index)=>{
     const context = articleContext(source[index],article,id);
     const attachments=article.attachments?.map(item=>{
-      const identifier=zammadId.safeParse(item.id);
+      const identifier=zammadRecordId.safeParse(item.id);
       return {filename:attachmentName(item.filename),...(identifier.success ? {id:identifier.data} : {})};
     });
     return { ...article, attachments, kind:context.kind, ...(context.reply ? {
@@ -167,22 +185,38 @@ async function loadArticles(remote: ReturnType<typeof integration>, id: number) 
   });
 }
 
-export async function downloadAttachment(projectId:string,ticketId:number,articleId:number,attachmentId:number,signal:AbortSignal) {
-  const project=await getProject(projectId);
-  if(project.zammad_ticket_id!==ticketId) throw attachmentMissing();
+export async function downloadAttachment(projectId:string,ticketId:number,articleId:number,attachmentId:number,revision:string,signal:AbortSignal) {
+  const link=await projectTicketLink(projectId);
+  if(link.ticketId!==ticketId || link.revision!==revision) throw attachmentMissing();
   const remote=integration('ZAMMAD');
+  assertTicketOrigin(link,remote.origin);
   try {
-    const article=articleSchema.extend({ticket_id:zammadId}).safeParse(await remote.request(`/ticket_articles/${articleId}`));
+    const article=articleSchema.extend({ticket_id:projectTicketId}).safeParse(await remote.request(`/ticket_articles/${articleId}`));
     if(!article.success || article.data.id!==articleId || article.data.ticket_id!==ticketId) throw attachmentMissing();
     const file=article.data.attachments?.find(item=>item.id===attachmentId);
     if(!file) throw attachmentMissing();
     const upstream=await remote.download(`/ticket_attachment/${ticketId}/${articleId}/${attachmentId}`,signal);
+    async function requireCurrentLink() {
+      const current=await projectTicketLink(projectId);
+      if(current.revision!==revision || current.ticketId!==ticketId || current.origin!==link.origin) throw attachmentMissing();
+    }
     try {
-      if((await getProject(projectId)).zammad_ticket_id!==ticketId) throw attachmentMissing();
+      await requireCurrentLink();
       if(upstream.status!==200 || !upstream.body) throw new RemoteError('Zammad hat keine vollständige Datei geliefert.');
       const filename=encodeURIComponent(attachmentName(file.filename)).replace(/['()*]/g,character=>
         `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
-      return new Response(upstream.body,{headers:{
+      let firstChunk=true;
+      const checkedBody=upstream.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({
+        async transform(chunk,controller) {
+          if (firstChunk) {
+            await requireCurrentLink();
+            firstChunk=false;
+          }
+          controller.enqueue(chunk);
+        },
+        flush:requireCurrentLink,
+      }),{signal});
+      return new Response(checkedBody,{headers:{
         'Content-Type':'application/octet-stream',
         'Content-Disposition':`attachment; filename="Anhang"; filename*=UTF-8''${filename}`,
         'Cache-Control':'no-store',
@@ -203,10 +237,13 @@ export async function send(projectId: string, input: z.infer<typeof zammadMessag
   const message='recipient' in input ? input : undefined;
   const table=attemptTable(Boolean(note));
   const {remote,saved} = await db.begin(async (transaction) => {
-    const ticketId = await lockProjectTicket(transaction,projectId);
+    const link=await projectTicketLink(projectId,transaction);
+    assertTicketRevision(link,input.revision);
+    const {ticketId}=link;
     if (!ticketId) throw notStored(409, 'Zuerst ein Zammad-Ticket verknüpfen.');
     if (note && note.ticketId!==ticketId) throw notStored(409, 'Die Ticketverknüpfung hat sich geändert.');
     const remote = integration('ZAMMAD');
+    assertTicketOrigin(link,remote.origin);
     if (await first(transaction,`SELECT 1 FROM ${attemptTable(!note)} WHERE id=$1 AND project_id=$2`,[input.id,projectId])) {
       throw notStored(409,'Diese Vorgangs-ID gehört zu einer anderen Nachrichtenart.');
     }
@@ -244,20 +281,22 @@ export async function send(projectId: string, input: z.infer<typeof zammadMessag
       [input.id,projectId,ticketId,message?.subject ?? 'Interne Notiz',input.body,message?.recipient ?? null,message?.attachment?.name ?? null,message?.attachment?.data ?? null,reference]);
     return {remote,saved};
   });
-  if (!saved) return reviewOutgoing(projectId,input.id,false,Boolean(note));
+  if (!saved) return reviewOutgoing(projectId,input.id,false,input.revision,Boolean(note));
   return deliver(remote,saved);
 }
 
-export async function reviewOutgoing(projectId: string, id: string, retry: boolean, expectedNote?:boolean) {
+export async function reviewOutgoing(projectId: string, id: string, retry: boolean, revision:string, expectedNote?:boolean) {
   const select=(note:boolean)=>`SELECT *,attempted_at::text AS attempt_key FROM ${attemptTable(note)} WHERE id=$1 AND project_id=$2`;
   const query=expectedNote===undefined ? `${select(false)} UNION ALL ${select(true)}` : select(expectedNote);
   const current = await first<Outgoing>(db,query,[id,projectId]);
   if (!current) throw new DeskError(404,'Der Sendeversuch wurde nicht gefunden.','zammad_attempt_not_found');
   const note=current.recipient===null;
-  const project = await getProject(projectId);
-  if (project.zammad_ticket_id !== current.ticket_id) throw new DeskError(409, 'Der Sendeversuch gehört zu einem anderen Ticket.');
+  const link=await projectTicketLink(projectId);
+  assertTicketRevision(link,revision);
+  if (link.ticketId!==current.ticket_id) throw new DeskError(409,'Der Sendeversuch gehört zu einem anderen Ticket.');
   if (current.status === 'sent') return { id, status:'sent' };
   const remote = integration('ZAMMAD');
+  assertTicketOrigin(link,remote.origin);
   const match = (await loadArticles(remote,current.ticket_id)).find((article) =>
     (!note || article.kind==='internal-note') && article.body.includes(marker(id)));
   if (match) {
@@ -286,7 +325,7 @@ async function deliver(remote: ReturnType<typeof integration>, current: Outgoing
       ...(current.in_reply_to ? { in_reply_to:current.in_reply_to } : {}),
       ...(current.attachment_name ? { attachments:[{ filename:current.attachment_name,data:current.attachment_data,'mime-type':'application/pdf' }] } : {}),
     });
-    const articleIdSchema=z.object({ id:z.number().int().positive() });
+    const articleIdSchema=z.object({ id:zammadRecordId });
     articleId = (note ? articleIdSchema.extend({internal:z.literal(true)}) : articleIdSchema).parse(result).id;
   } catch (error) {
     const status = error instanceof RemoteError && error.upstream && error.upstream >= 400 && error.upstream < 500 ? 'failed' : 'unknown';

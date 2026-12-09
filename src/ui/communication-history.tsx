@@ -15,10 +15,10 @@ const deliveryStatus:Record<AttemptStatus,{role:WorkStatusRole;detail?:string}> 
 
 type ArticleAction = (article:TicketArticle,trigger:HTMLButtonElement)=>void;
 
-export function TicketActivity({loading,problem,articles,hasTicket,search,setSearch,attachmentDownloads,projectId,ticketId,
+export function TicketActivity({loading,problem,articles,hasTicket,search,setSearch,attachmentDownloads,projectId,ticketId,revision,
   replyId,forwarding,locked,replyTo,forward,quote,children}:{
   loading:boolean; problem:string; articles:TicketArticle[]; hasTicket:boolean; search:string; setSearch:(value:string)=>void;
-  attachmentDownloads:ReturnType<typeof useAttachmentDownloads>; projectId:string; ticketId:number; replyId?:number;
+  attachmentDownloads:ReturnType<typeof useAttachmentDownloads>; projectId:string; ticketId:number; revision?:string; replyId?:number;
   forwarding:boolean; locked:boolean; replyTo:ArticleAction; forward:ArticleAction; quote:(article:TicketArticle)=>void; children:ReactNode;
 }) {
   const term=search.trim().toLowerCase();
@@ -34,7 +34,7 @@ export function TicketActivity({loading,problem,articles,hasTicket,search,setSea
         {term && visibleArticles.length>0 && <p className="subtle" role="status">{visibleArticles.length} von {articles.length} Nachrichten</p>}
       </div>}
       {visibleArticles.length>0 && <ol className="thread">{visibleArticles.map(article=><TicketEntry key={article.id}
-        article={article} attachmentDownloads={attachmentDownloads} projectId={projectId} ticketId={ticketId}
+        article={article} attachmentDownloads={attachmentDownloads} projectId={projectId} ticketId={ticketId} revision={revision}
         replyId={replyId} forwarding={forwarding} locked={locked} replyTo={replyTo} forward={forward} quote={quote}/>)}</ol>}
       {term && articles.length>0 && visibleArticles.length===0 && <p className="subtle" role="status">Keine Nachrichten für diese Suche.</p>}
       {hasTicket && articles.length===0 && !loading && !problem && <p className="subtle">Dieses Ticket enthält noch keine Nachrichten.</p>}
@@ -43,9 +43,10 @@ export function TicketActivity({loading,problem,articles,hasTicket,search,setSea
   </div>;
 }
 
-export function SendingAttempts({entries,attempt,request,refresh,run,outgoingKey,setConfirmation}:{
+export function SendingAttempts({entries,attempt,request,refresh,run,outgoingKey,setConfirmation,revision}:{
   entries:Conversation['outgoing']; attempt:ReturnType<typeof useSendingAttempt>; request:RequestZammad;
   refresh:()=>Promise<Conversation|undefined>; run:Run; outgoingKey:string; setConfirmation:(confirmation:Confirmation)=>void;
+  revision?:string;
 }) {
   const {retryVersion,retryInProgress,applyAttemptResult,draft,setUnresolvedRetry}=attempt;
   const focusedAttempt=useAttemptFocus(entries);
@@ -63,12 +64,13 @@ export function SendingAttempts({entries,attempt,request,refresh,run,outgoingKey
     const reference=(counts.get(attemptContextKey(entry))??0)>1?entry.id:undefined;
     const context=[subjectId,timestamp?timeId:undefined].filter(Boolean).join(' ');
     return {key:entry.id,cells:[<span id={subjectId} tabIndex={-1}>{entry.subject}
-      {reference && <small className="booking-details">Referenz {reference}</small>}</span>,<WorkStatus label={attemptLabels[entry.status]} {...deliveryStatus[entry.status]}/>,
+      {reference && <small className="booking-details">Referenz {reference}</small>}</span>,
+        <WorkStatus label={attemptLabels[entry.status]} {...deliveryStatus[entry.status]} {...(!revision ? {detail:undefined} : {})}/>,
           timestamp ? <time id={timeId} dateTime={entry.attempted_at}>{timestamp}</time> : '–',
-        entry.status==='sent' ? '–' : <RowActions>
+        entry.status==='sent' || !revision ? '–' : <RowActions>
           <button type="button" aria-describedby={context} onFocus={()=>{focusedAttempt.current=entry.id;}} onClick={()=>run(async(isCurrent)=>{
             const version=retryVersion.current;
-            const result=await request(`outgoing/${entry.id}`,{retry:false});
+            const result=await request(`outgoing/${entry.id}`,{retry:false,revision});
             if(!isCurrent()) return;
             const refreshed=await refresh();
             if(isCurrent() && retryVersion.current===version && retryInProgress.current!==entry.id) {
@@ -89,7 +91,7 @@ export function SendingAttempts({entries,attempt,request,refresh,run,outgoingKey
                 setUnresolvedRetry(entry.id);
               }
               try {
-                const result=await request(`outgoing/${entry.id}`,{retry:true});
+                const result=await request(`outgoing/${entry.id}`,{retry:true,revision});
                 if(!isCurrent()) return;
                 const refreshed=await refresh();
                 if(isCurrent()) applyAttemptResult(entry.id,result.status,refreshed);

@@ -50,6 +50,7 @@ export const projectResponse = z.strictObject({
     url:z.url(), invoiceLink:z.url().nullable(), fetchedAt:z.iso.datetime(),
   }).nullable(),
   cost_center:z.string(), zammad_ticket_id:z.number().int().positive().nullable(),
+  zammad_ticket_origin:z.string().nullable(), zammad_ticket_revision:id.nullable(),
 });
 export const reservationInput = z.strictObject({
   project_id: id, user_id: id.optional(), item_id: id.optional(), location_id: id.optional(),
@@ -129,12 +130,32 @@ export const costBatch = z.strictObject({ entries: z.array(costInput).min(1).max
 export const costAssignment = z.strictObject({ project_id: id.nullable() });
 export const habenOfferInput = z.strictObject({ id });
 export const habenContactInput = z.strictObject({ link_id: id.optional(), prefer: z.enum(['desk','haben']).optional() });
-export const ticketId = z.number().int().positive().max(2_147_483_647);
+export const zammadRecordId = z.number().int().positive();
+export const ticketId = zammadRecordId.max(2_147_483_647);
 export const zammadLinkInput = z.strictObject({ id: ticketId });
+export const zammadRevision = z.uuid();
+export const zammadTicketResponse = z.strictObject({
+  id:ticketId,number:z.string(),title:z.string(),revision:zammadRevision,url:z.url(),
+});
+export const zammadConversationResponse = z.strictObject({
+  ticket:zammadTicketResponse.optional(),
+  problem:z.string().optional(),
+  articles:z.array(z.object({
+    id:zammadRecordId,body:z.string(),subject:z.string().nullable().optional(),from:z.string().nullable().optional(),
+    content_type:z.string().optional(),created_at:z.string().optional(),
+    kind:z.enum(['unknown','internal-note','internal','other','incoming-email','outgoing-email']),
+    reply:z.object({recipient:z.email(),subject:z.string()}).optional(),
+    attachments:z.array(z.object({id:zammadRecordId.optional(),filename:z.string()})).optional(),
+  })),
+  outgoing:z.array(z.object({
+    id,status:z.enum(['pending','unknown','sent','failed']),recipient:z.string().nullable(),subject:z.string(),attempted_at:z.iso.datetime(),
+  })),
+});
+export const zammadUnlinkInput = zammadLinkInput.extend({ revision:zammadRevision });
 export const zammadCreateInput = z.strictObject({ title, customer: z.email().max(254), note: memo.min(1) });
-export const zammadNoteInput = z.strictObject({ id, ticketId, body: memo.min(1) });
+export const zammadNoteInput = z.strictObject({ id, ticketId, revision:zammadRevision, body: memo.min(1) });
 export const zammadMessage = z.strictObject({
-  id, recipient: z.email().max(254), subject: title, body: memo.min(1),
+  id, revision:zammadRevision, recipient: z.email().max(254), subject: title, body: memo.min(1),
   replyArticleId: z.number().int().positive().max(2_147_483_647).optional(),
   attachment: z.strictObject({ name: z.string().max(180).regex(/^[^/\\\r\n]+\.pdf$/i), data: z.base64().max(6_990_508) }).optional(),
 });

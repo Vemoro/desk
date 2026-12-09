@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { project, signIn } from './session';
+import { project, signIn, ticketRevision } from './session';
 
 const apiPath='**/api/v1/projects/muster/zammad';
 const article=(id:number,subject:string,body:string)=>({id,subject,body,created_at:'2028-05-17T09:00:00Z'});
 const baseArticles=[article(1,'Montage bestätigt','Termin steht.'),article(2,'Rückfrage','Montagekoffer mitbringen.'),article(3,'Anfahrt','Haupteingang')];
 async function openTarget(page:Page){
-  const record={id:'muster',name:'Musterinstallation',stage:'planning',zammad_ticket_id:42};
+  const record={id:'muster',name:'Musterinstallation',stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision};
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[record]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await signIn(page);
@@ -14,7 +14,7 @@ async function openTarget(page:Page){
   return page.getByRole('region',{name:'Anfrage vom Musterbüro',exact:true});
 }
 function conversation(articles:typeof baseArticles){
-  return {ticket:{id:42,number:'42',title:'Anfrage vom Musterbüro',url:'https://zammad.example.test/'},
+  return {ticket:{revision:ticketRevision,id:42,number:'42',title:'Anfrage vom Musterbüro',url:'https://zammad.example.test/'},
     articles,outgoing:[{id:'attempt',subject:'Montageangebot gesendet',status:'sent'}]};
 }
 

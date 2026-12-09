@@ -16,7 +16,7 @@ test('Fällige Aufgaben aktiver Projekte sind vor dem Zehnerlimit nach Termin so
     {id:cancelled,name:'Abgesagtes Projekt',stage:'cancelled'},
   ].map(project=>({
     ...project,contact_id:fixtureId(5),notes:'',due:null,offer_ref:'',invoice_ref:'',
-    external_link:'',communication_note:'',haben_offer_id:null,haben_offer:null,cost_center:'',zammad_ticket_id:null,
+    external_link:'',communication_note:'',haben_offer_id:null,haben_offer:null,cost_center:'',zammad_ticket_id:null,zammad_ticket_origin:null,zammad_ticket_revision:null,
   })));
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:projects}));
   const task=(number:number,name:string,project_id:string,day:string|null,status='todo')=>({

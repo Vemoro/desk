@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signIn } from './session';
+import { signIn, ticketRevision } from './session';
 
-const selected = {id:'muster-buero',name:'Büroinstallation Westflügel',stage:'confirmed',due:'2026-11-27T00:00:00.000Z',zammad_ticket_id:42};
+const selected = {id:'muster-buero',name:'Büroinstallation Westflügel',stage:'confirmed',due:'2026-11-27T00:00:00.000Z',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision};
 const projects = [selected,
   {id:'muster-laufend',name:'Aufbau für Muster Auftragsservice',stage:'running',due:'2026-11-28T00:00:00.000Z'},
   {id:'muster-fertig',name:'Abgerechneter Musterauftrag',stage:'complete',due:'2026-11-27T00:00:00.000Z'},
@@ -24,7 +24,7 @@ async function mockStatusViews(page:Page) {
   await page.route('**/api/v1/users?*',route=>route.fulfill({json:[{id:'muster-person',name:'Noah Muster'}]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,zammad:true}}));
   await page.route('**/api/v1/projects/muster-buero/zammad',route=>route.fulfill({json:{
-    ticket:{number:'42',title:'Muster Auftragsservice',url:'https://zammad.example.test/#ticket/zoom/42'}, articles:[], outgoing,
+    ticket:{revision:ticketRevision,number:'42',title:'Muster Auftragsservice',url:'https://zammad.example.test/#ticket/zoom/42'}, articles:[], outgoing,
   }}));
 }
 
@@ -41,7 +41,7 @@ for(const [theme,width] of [['light',1440],['dark',390]] as const){
     await mockStatusViews(page);
     let checks=0;
     await page.route('**/api/v1/projects/muster-buero/zammad/outgoing/muster-versuch-1',route=>{
-      expect(route.request().postDataJSON()).toEqual({retry:false});
+      expect(route.request().postDataJSON()).toEqual({retry:false,revision:ticketRevision});
       checks++;
       return route.fulfill({json:{status:'unknown'}});
     });

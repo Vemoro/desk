@@ -7,6 +7,7 @@ const {db, first}=await import('../src/server/db');
 const {createAccount,createToken}=await import('../src/server/auth');
 const {handle}=await import('../src/server/api');
 const {saveCore}=await import('../src/server/core');
+const {projectTicketLink}=await import('../src/server/zammad-ticket-link');
 
 test('Zammad serialisiert das Lösen mit dem ersten Sendeversuch und schützt bestehende Versuche',async()=>{
   const suffix=crypto.randomUUID();
@@ -45,7 +46,9 @@ test('Zammad serialisiert das Lösen mit dem ersten Sendeversuch und schützt be
     expect((await call(project.id,'link',{id:ticketId})).status).toBe(201);
     return project.id;
   }
-  const send=(project:string)=>call(project,'messages',{id:crypto.randomUUID(),recipient:'muster@example.test',subject:'Angebot',body:'Musterantwort'});
+  const send=(project:string,revision:string)=>call(project,'messages',{
+    id:crypto.randomUUID(),revision,recipient:'muster@example.test',subject:'Angebot',body:'Musterantwort',
+  });
 
   async function waitForBlockedRequests(expected:number) {
     for(let attempt=0;attempt<120;attempt++) {
@@ -85,17 +88,23 @@ test('Zammad serialisiert das Lösen mit dem ersten Sendeversuch und schützt be
     process.env.ZAMMAD_URL=service.url.origin;
     process.env.ZAMMAD_TOKEN='muster-zammad-token';
     const firstProject=await prepareProject(ticketBase);
-    expect((await call(firstProject,'unlink',{id:ticketBase+1})).status).toBe(409);
+    const revision=(await projectTicketLink(firstProject)).revision!;
+    expect((await call(firstProject,'unlink',{id:ticketBase+1,revision})).status).toBe(409);
     expect((await projectRow(firstProject))?.zammad_ticket_id).toBe(ticketBase);
-    const firstRace=await race(firstProject,()=>call(firstProject,'unlink',{id:ticketBase}),()=>send(firstProject));
+    const firstRace=await race(firstProject,()=>call(firstProject,'unlink',{id:ticketBase,revision}),()=>send(firstProject,revision));
     expect(firstRace.map(response=>response.status)).toEqual([201,409]);
     expect(await projectRow(firstProject)).toEqual({zammad_ticket_id:null,external_link:externalLink,communication_note:note});
     expect(await outgoingCount(firstProject)).toBe(0);
     expect(sentTickets).toEqual([]);
 
+    expect((await call(firstProject,'link',{id:ticketBase})).status).toBe(201);
+    expect((await call(firstProject,'unlink',{id:ticketBase,revision})).status).toBe(409);
+    expect((await send(firstProject,revision)).status).toBe(409);
+    expect(sentTickets).toEqual([]);
     expect((await call(firstProject,'link',{id:ticketBase+1})).status).toBe(201);
+    const current=(await projectTicketLink(firstProject)).revision!;
     expect((await projectRow(firstProject))?.zammad_ticket_id).toBe(ticketBase+1);
-    const secondRace=await race(firstProject,()=>send(firstProject),()=>call(firstProject,'unlink',{id:ticketBase+1}));
+    const secondRace=await race(firstProject,()=>send(firstProject,current),()=>call(firstProject,'unlink',{id:ticketBase+1,revision:current}));
     expect(secondRace.map(response=>response.status)).toEqual([201,409]);
     expect((await projectRow(firstProject))?.zammad_ticket_id).toBe(ticketBase+1);
     expect(await outgoingCount(firstProject)).toBe(1);
@@ -103,7 +112,7 @@ test('Zammad serialisiert das Lösen mit dem ersten Sendeversuch und schützt be
 
     for(const status of ['pending','unknown','failed','sent']) {
       await db.unsafe('UPDATE outgoing SET status=$1 WHERE project_id=$2',[status,firstProject]);
-      expect((await call(firstProject,'unlink',{id:ticketBase+1})).status).toBe(409);
+      expect((await call(firstProject,'unlink',{id:ticketBase+1,revision:current})).status).toBe(409);
     }
     expect((await projectRow(firstProject))?.zammad_ticket_id).toBe(ticketBase+1);
     expect(sentTickets).toEqual([ticketBase+1]);

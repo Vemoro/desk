@@ -61,11 +61,15 @@ test('Zammad ermittelt die Antwortadresse am ausgewählten Artikel und behält d
   try {
     process.env.ZAMMAD_URL=service.url.origin;
     process.env.ZAMMAD_TOKEN='muster-zammad-token';
-    expect((await call('/link',{id:otherTicket})).status).toBe(201);
-    const message={id:crypto.randomUUID(),recipient:'antwort@example.test',subject:'Erste Anfrage',body:'Musterantwort',replyArticleId:12};
+    const firstLink=await call('/link',{id:otherTicket});
+    expect(firstLink.status).toBe(201);
+    const firstRevision=(await firstLink.json()).revision;
+    const message={id:crypto.randomUUID(),revision:firstRevision,recipient:'antwort@example.test',subject:'Erste Anfrage',body:'Musterantwort',replyArticleId:12};
     expect((await call('/messages',message)).status).toBe(409);
-    expect((await call('/unlink',{id:otherTicket})).status).toBe(201);
-    expect((await call('/link',{id:ticketId})).status).toBe(201);
+    expect((await call('/unlink',{id:otherTicket,revision:firstRevision})).status).toBe(201);
+    const linked=await call('/link',{id:ticketId});
+    expect(linked.status).toBe(201);
+    message.revision=(await linked.json()).revision;
     const history=await (await call('')).json() as {articles:{kind:string;reply?:{recipient:string;subject:string}}[]};
     expect(history.articles.map(article=>article.kind)).toEqual(['incoming-email','incoming-email','incoming-email','internal-note','outgoing-email','incoming-email']);
     expect(history.articles.map(article=>article.reply?.recipient)).toEqual(['antwort@example.test','mara@example.test',undefined,undefined,undefined,undefined]);
@@ -76,12 +80,12 @@ test('Zammad ermittelt die Antwortadresse am ausgewählten Artikel und behält d
     expect(await invalidReference.json()).toMatchObject({code:'zammad_message_not_stored'});
     expect((await call('/messages',{...message,recipient:'mara@example.test'})).status).toBe(409);
     expect(sent).toHaveLength(0);
-    const missingAttempt=await call(`/outgoing/${message.id}`,{retry:false});
+    const missingAttempt=await call(`/outgoing/${message.id}`,{retry:false,revision:message.revision});
     expect(missingAttempt.status).toBe(404);
     expect(await missingAttempt.json()).toMatchObject({code:'zammad_attempt_not_found'});
     expect(await (await call('/messages',message)).json()).toMatchObject({status:'failed'});
     holdHistory=true;
-    const retry=call(`/outgoing/${message.id}`,{retry:true});
+    const retry=call(`/outgoing/${message.id}`,{retry:true,revision:message.revision});
     await held.promise;
     try {
       expect((await call('/link',{id:otherTicket})).status).toBe(409);
@@ -98,7 +102,7 @@ test('Zammad ermittelt die Antwortadresse am ausgewählten Artikel und behält d
     const {replyArticleId,...freeMessage}=message;
     expect(await (await call('/messages',{...freeMessage,id:crypto.randomUUID()})).json()).toMatchObject({status:'sent'});
     expect(sent[2]).not.toHaveProperty('in_reply_to');
-    const note={id:crypto.randomUUID(),ticketId,body:'Interner Montagetermin'};
+    const note={id:crypto.randomUUID(),ticketId,revision:message.revision,body:'Interner Montagetermin'};
     expect((await call('/notes',{...note,ticketId:otherTicket})).status).toBe(409);
     expect((await call('/notes',{...note,recipient:'extern@example.test'})).status).toBe(400);
     expect((await call('/notes',{...note,id:message.id})).status).toBe(409);
