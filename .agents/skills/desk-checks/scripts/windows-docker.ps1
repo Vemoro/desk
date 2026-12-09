@@ -12,9 +12,11 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
 function Get-PhysicalDirectoryPath([IO.DirectoryInfo]$directory) {
-    $target = $directory.ResolveLinkTarget($true)
-    if ($target) { return (Get-PhysicalDirectoryPath $target) }
     if (!$directory.Parent) { return $directory.FullName }
+    if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        $target = $directory.ResolveLinkTarget($true)
+        if ($target) { return (Get-PhysicalDirectoryPath $target) }
+    }
     Join-Path (Get-PhysicalDirectoryPath $directory.Parent) $directory.Name
 }
 
