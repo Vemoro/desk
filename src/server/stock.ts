@@ -24,7 +24,11 @@ const reservation = async (query: Query, id: string) =>
   required(await first<Reservation>(query, `SELECT ${reservationColumns} FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
 
 const physicalDelta = "CASE WHEN action IN ('receive','return','correct_consume') THEN quantity ELSE -quantity END";
+const physicalCount = `COALESCE(sum(${physicalDelta}),0)`;
 const consumedDelta = "CASE WHEN action='consume' THEN quantity WHEN action='correct_consume' THEN -quantity ELSE 0 END";
+const movementTotals = `COALESCE(sum(quantity) FILTER (WHERE action='issue'),0) AS issued,
+                        COALESCE(sum(quantity) FILTER (WHERE action='return'),0) AS returned,
+                        COALESCE(sum(${consumedDelta}),0) AS consumed`;
 const activeHolds = `
   SELECT r.id,r.item_id,r.location_id,r.starts_at,r.ends_at,
     greatest(0, r.quantity - COALESCE((SELECT sum(CASE
@@ -34,7 +38,7 @@ const activeHolds = `
 `;
 
 async function physical(query: Query, itemId: string, locationId: string) {
-  const stock = await first<{ count: number }>(query, `SELECT COALESCE(sum(${physicalDelta}),0)::integer AS count
+  const stock = await first<{ count: number }>(query, `SELECT ${physicalCount}::integer AS count
     FROM movements WHERE item_id=$1 AND location_id=$2`, [itemId, locationId]);
   return stock?.count ?? 0;
 }
@@ -221,10 +225,8 @@ export async function createMovement(input: z.infer<typeof movementInput>, actor
     if (!current.item_id || !current.location_id) throw new DeskError(400, 'Diese Reservierung betrifft kein Material.');
     const material = await item(transaction, current.item_id);
     const counts = await first<{ issued: number; returned: number; consumed: number }>(transaction, `
-      SELECT COALESCE(sum(quantity) FILTER (WHERE action='issue'),0)::integer AS issued,
-             COALESCE(sum(quantity) FILTER (WHERE action='return'),0)::integer AS returned,
-             COALESCE(sum(${consumedDelta}),0)::integer AS consumed
-      FROM movements WHERE reservation_id=$1`, [current.id]);
+      SELECT issued::integer,returned::integer,consumed::integer
+      FROM (SELECT ${movementTotals} FROM movements WHERE reservation_id=$1) totals`, [current.id]);
     const issued = (counts?.issued ?? 0) - (counts?.returned ?? 0);
     if (input.action === 'return') {
       if (input.quantity > issued) throw new DeskError(409, 'Die Rückgabe übersteigt die offene Ausgabe.');
@@ -291,13 +293,24 @@ export async function listStock() {
 }
 
 export function listReservations(limit: number, offset: number) {
-  return rows(db, `SELECT ${reservationColumns}, COALESCE((SELECT sum(CASE
-    WHEN m.action='issue' THEN m.quantity WHEN m.action='return' THEN -m.quantity ELSE 0 END)
-    FROM movements m WHERE m.reservation_id=r.id),0)::integer AS checked_out,
+  return rows(db, `WITH page AS (
+    SELECT ${reservationColumns} FROM reservations ORDER BY starts_at,(user_id IS NULL),id LIMIT $1 OFFSET $2
+  ), stock_keys AS (
+    SELECT DISTINCT item_id,location_id FROM page WHERE status='firm' AND item_id IS NOT NULL
+  ), stock AS (
+    SELECT k.*,p.physical FROM stock_keys k CROSS JOIN LATERAL (
+      SELECT ${physicalCount} AS physical FROM movements WHERE item_id=k.item_id AND location_id=k.location_id
+    ) p
+  )
+  SELECT r.*, (m.issued-m.returned)::integer AS checked_out,
+    CASE WHEN r.status='firm' AND r.item_id IS NOT NULL THEN
+      greatest(0,least(COALESCE(p.physical,0),r.quantity-m.issued-m.consumed))::integer ELSE 0 END AS bookable_quantity,
     EXTRACT(MICROSECONDS FROM r.starts_at)::integer % 1000 AS starts_at_submillisecond,
     EXTRACT(MICROSECONDS FROM r.ends_at)::integer % 1000 AS ends_at_submillisecond,
     div(EXTRACT(EPOCH FROM (r.ends_at - r.starts_at)),60)::double precision AS duration_minutes
-    FROM reservations r ORDER BY starts_at,(r.user_id IS NULL),id LIMIT $1 OFFSET $2`, [limit,offset]);
+    FROM page r LEFT JOIN stock p USING(item_id,location_id) CROSS JOIN LATERAL (
+      SELECT ${movementTotals} FROM movements WHERE reservation_id=r.id
+    ) m ORDER BY r.starts_at,(r.user_id IS NULL),r.id`, [limit,offset]);
 }
 
 export function listPlanningReservations(from:string, to:string, limit:number, offset:number) {

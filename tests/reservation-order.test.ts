@@ -11,7 +11,7 @@ const { createAccount, createToken } = await import('../src/server/auth');
 const { handle } = await import('../src/server/api');
 const { saveCore } = await import('../src/server/core');
 const { db, first } = await import('../src/server/db');
-const { createReservation } = await import('../src/server/stock');
+const { createMovement, createReservation } = await import('../src/server/stock');
 
 test('Reservierungsseiten behalten die Zeitfolge bei Offset-Gleichstand und Mikrosekunden', async () => {
   const actor = await createAccount({
@@ -29,6 +29,7 @@ test('Reservierungsseiten behalten die Zeitfolge bei Offset-Gleichstand und Mikr
   const firstStart = `${day}T08:00:00.000050Z`;
   const base = { project_id: data.project, quantity: 1, ends_at: `${day}T10:00:00Z` };
   const item = { item_id: data.material, location_id: data.location };
+  await createMovement({...item,action:'receive',quantity:1},actor.id);
   const reserve = async (input: Parameters<typeof createReservation>[0]) => {
     const reservation = required(await createReservation(input));
     return reservation.id;
@@ -38,6 +39,7 @@ test('Reservierungsseiten behalten die Zeitfolge bei Offset-Gleichstand und Mikr
   const secondTiedItem = await reserve({ ...base, ...item, starts_at: `${day}T08:00:00.000100Z` });
   const tiedPerson = await reserve({ ...base, user_id: actor.id, starts_at: `${day}T08:00:00.000100Z` });
   const firstItem = await reserve({ ...base, ...item, starts_at: firstStart });
+  await db.unsafe("UPDATE reservations SET status='firm' WHERE id=$1",[tiedPerson]);
 
   const { token } = await createToken(actor, { label: 'Reservierungen lesen', scope: 'read' });
   async function page(pageOffset: number, limit: number) {
@@ -47,9 +49,12 @@ test('Reservierungsseiten behalten die Zeitfolge bei Offset-Gleichstand und Mikr
     });
     const response = await handle(request);
     expect(response.status).toBe(200);
-    return ((await response.json()) as { id: string }[]).map(row => row.id);
+    return await response.json() as { id: string; status: string; bookable_quantity: number; checked_out: number }[];
   }
   const [lowerId, higherId] = [tiedItem, secondTiedItem].sort();
-  expect(await page(offset, 3)).toEqual([firstItem, tiedPerson, lowerId]);
-  expect(await page(offset + 3, 2)).toEqual([higherId, last]);
+  const firstPage=await page(offset,3);
+  expect(firstPage.map(row=>row.id)).toEqual([firstItem,tiedPerson,lowerId]);
+  expect(firstPage[0]).toMatchObject({status:'tentative',bookable_quantity:0,checked_out:0});
+  expect(firstPage[1]).toMatchObject({status:'firm',bookable_quantity:0,checked_out:0});
+  expect((await page(offset+3,2)).map(row=>row.id)).toEqual([higherId,last]);
 });

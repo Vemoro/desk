@@ -64,6 +64,16 @@ async function warehouseExample(kind:'equipment'|'consumable'='consumable', trac
     const entries=await (await request('/stock')).json() as {location_id:string;item_id:string}[];
     return entries.find(row=>row.location_id===location && row.item_id===material);
   };
+  const reservationQuantity=async (id:string)=>{
+    const {offset}=required(await first<{offset:number}>(db,`SELECT count(*)::int AS offset
+      FROM reservations r JOIN reservations target ON target.id=$1
+      WHERE (r.starts_at,r.user_id IS NULL,r.id) < (target.starts_at,target.user_id IS NULL,target.id)`,[id]));
+    const response=await request(`/reservations?offset=${offset}&limit=1`);
+    expect(response.status).toBe(200);
+    const [row]=await response.json();
+    expect(row.id).toBe(id);
+    return row;
+  };
   const cleanup=async ()=>{
     // Correction rows point to the original row. Remove both in the same statement.
     await db.unsafe('DELETE FROM movements WHERE location_id=$1',[location]);
@@ -75,7 +85,7 @@ async function warehouseExample(kind:'equipment'|'consumable'='consumable', trac
     await db.unsafe('DELETE FROM api_tokens WHERE id=$1',[token.id]);
     await db.unsafe('DELETE FROM users WHERE id=$1',[actor.id]);
   };
-  return { request,receive,correct,cleanup,reserve,balance,location,material };
+  return { request,receive,correct,cleanup,reserve,balance,reservationQuantity,location,material };
 }
 
 test('Eine Teilkorrektur erhält den Wareneingang und erscheint mit Begründung im Bewegungsprotokoll',async()=>{
@@ -104,23 +114,71 @@ test('Eine Teilkorrektur erhält den Wareneingang und erscheint mit Begründung 
 });
 
 test('Eine Verbrauchskorrektur stellt Bestand und den noch verfügbaren Reservierungsrest wieder her',async()=>{
-  const {request,receive,correct,cleanup,reserve,balance}=await warehouseExample();
+  const {request,receive,correct,cleanup,reserve,balance,reservationQuantity}=await warehouseExample();
   try {
     await receive(8);
     const reservation=await reserve(5,'2032-06-02T08:00:00Z','2032-06-02T10:00:00Z');
+    expect(await reservationQuantity(reservation)).toMatchObject({bookable_quantity:5,checked_out:0});
     const consume=(quantity:number)=>request('/movements','POST',{action:'consume',reservation_id:reservation,quantity});
     const used=await consume(4);
     expect(used.status).toBe(201);
     const movement=await used.json();
     expect(await balance()).toMatchObject({physical:4,reserved:1,free:3});
+    expect(await reservationQuantity(reservation)).toMatchObject({bookable_quantity:1,checked_out:0});
     const restored=await correct(movement.id,2,'Verbrauch um zwei zu hoch erfasst');
     expect(restored.status).toBe(201);
     expect(await restored.json()).toMatchObject({action:'correct_consume',reservation_id:reservation,project_id:movement.project_id});
     expect(await balance()).toMatchObject({physical:6,reserved:3,free:3});
+    expect(await reservationQuantity(reservation)).toMatchObject({bookable_quantity:3,checked_out:0});
     expect((await consume(4)).status).toBe(409);
     expect((await consume(3)).status).toBe(201);
     expect(await balance()).toMatchObject({physical:3,reserved:0,free:3});
+    expect(await reservationQuantity(reservation)).toMatchObject({bookable_quantity:0,checked_out:0});
   } finally {
+    await cleanup();
+  }
+});
+
+test('Die ausbuchbare Gerätemenge berücksichtigt offene Alt-Ausgaben am eigenen Lagerort',async()=>{
+  const {request,receive,cleanup,reserve,reservationQuantity,location,material}=await warehouseExample('equipment');
+  const otherLocation=(await saveCore('locations',{name:'Außenlager'})).id;
+  const now=Date.now();
+  const time=(hours:number)=>new Date(now+hours*3_600_000).toISOString();
+  try {
+    expect((await receive(4)).status).toBe(201);
+    expect((await request('/movements','POST',{action:'receive',item_id:material,location_id:otherLocation,quantity:8})).status).toBe(201);
+    const old=await reserve(4,time(-2),time(1));
+    const next=await reserve(4,time(1),time(3));
+    const movement=(action:'issue'|'return',quantity:number,id=old)=>(
+      request('/movements','POST',{action,reservation_id:id,quantity})
+    );
+    expect(await reservationQuantity(next)).toMatchObject({bookable_quantity:4,checked_out:0});
+    expect((await movement('issue',2)).status).toBe(201);
+    expect(await reservationQuantity(old)).toMatchObject({bookable_quantity:2,checked_out:2});
+    expect((await movement('return',1)).status).toBe(201);
+    expect(await reservationQuantity(old)).toMatchObject({bookable_quantity:2,checked_out:1});
+    expect((await movement('issue',2)).status).toBe(201);
+    expect(await reservationQuantity(old)).toMatchObject({bookable_quantity:0,checked_out:3});
+    expect(await reservationQuantity(next)).toMatchObject({bookable_quantity:1,checked_out:0});
+
+    // Let the first period end and the second begin without a clock-dependent wait.
+    await db.unsafe('UPDATE reservations SET ends_at=$2 WHERE id=$1',[old,time(-1)]);
+    await db.unsafe('UPDATE reservations SET starts_at=$2 WHERE id=$1',[next,time(-1)]);
+    expect(await reservationQuantity(next)).toMatchObject({bookable_quantity:1,checked_out:0});
+    expect((await movement('issue',2,next)).status).toBe(409);
+    expect((await movement('issue',1,next)).status).toBe(201);
+    expect(await reservationQuantity(next)).toMatchObject({bookable_quantity:0,checked_out:1});
+
+    expect((await request(`/reservations/${old}`,'PATCH',{status:'released'})).status).toBe(200);
+    expect(await reservationQuantity(old)).toMatchObject({status:'released',bookable_quantity:0,checked_out:3});
+    expect((await movement('return',1)).status).toBe(201);
+    expect(await reservationQuantity(old)).toMatchObject({status:'released',bookable_quantity:0,checked_out:2});
+    expect(await reservationQuantity(next)).toMatchObject({bookable_quantity:1,checked_out:1});
+    expect((await request(`/reservations/${next}`,'PATCH',{status:'released'})).status).toBe(200);
+    expect(await reservationQuantity(next)).toMatchObject({status:'released',bookable_quantity:0,checked_out:1});
+  } finally {
+    await db.unsafe('DELETE FROM movements WHERE location_id=$1',[otherLocation]);
+    await db.unsafe('DELETE FROM locations WHERE id=$1',[otherLocation]);
     await cleanup();
   }
 });

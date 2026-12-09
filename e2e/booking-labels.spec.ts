@@ -32,6 +32,7 @@ test('Buchungsoptionen unterscheiden Lagerort und Zeitraum und behalten ihre Zuo
   await choice.selectOption({label:'Musterauftrag · Musterkoffer · Lager West · 15.04.2028, 08:00 bis 15.04.2028, 10:00'});
   await expect(choice).toHaveAccessibleDescription(/Lager West · 15\.04\.2028, 08:00 bis 15\.04\.2028, 10:00/);
   await expect(page.locator('#warehouse-booking-details')).toBeVisible();
+  await expect(page.getByRole('spinbutton',{name:'Menge',exact:true})).toHaveAccessibleDescription('Noch 1 buchbar');
   const request=page.waitForRequest(req=>req.method()==='POST' && new URL(req.url()).pathname==='/api/v1/movements');
   await page.getByRole('button',{name:'Bewegung buchen',exact:true}).click();
   expect((await request).postDataJSON()).toMatchObject({reservation_id:reservations[1].id,action:'return'});
@@ -42,11 +43,11 @@ test('Das Lagerformular filtert Buchungen nach Aktion und aktualisiert offene Ze
   await page.clock.install({time:new Date('2028-04-15T07:58:00Z')});
   await page.clock.pauseAt(new Date('2028-04-15T07:59:59Z'));
   const booking={project_id:'projekt',location_id:'west',item_id:'geraet',status:'firm',checked_out:0,
-    starts_at:'2028-04-15T08:00:00Z',ends_at:'2028-04-15T08:00:02Z',quantity:2};
+    starts_at:'2028-04-15T08:00:00Z',ends_at:'2028-04-15T08:00:02Z',quantity:2,bookable_quantity:2};
   const reservations=[
     {...booking,id:'wartezeit'},
-    {...booking,id:'teilausgabe',starts_at:'2028-04-15T07:00:00Z',ends_at:'2028-04-15T08:00:02Z',checked_out:1},
-    {...booking,id:'freigegeben',status:'released',checked_out:1},
+    {...booking,id:'teilausgabe',starts_at:'2028-04-15T07:00:00Z',ends_at:'2028-04-15T08:00:02Z',checked_out:1,bookable_quantity:1},
+    {...booking,id:'freigegeben',status:'released',checked_out:1,bookable_quantity:0},
     {...booking,id:'verbrauch',item_id:'material',starts_at:'2028-04-16T08:00:00Z',ends_at:'2028-04-16T09:00:00Z'},
   ];
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'projekt',name:'Büroinstallation Westflügel'}]}));
