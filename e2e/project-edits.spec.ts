@@ -108,7 +108,7 @@ test('Getrennte Sitzungen speichern Vorgangslink und Kommunikationsnotiz unabhä
   }
 });
 
-test('Projektdaten übernehmen den normalisierten Stand und lassen Werte bewusst leeren',async({page})=>{
+test('Projektdaten übernehmen den normalisierten Stand auch nach einem fehlgeschlagenen Abruf',async({page})=>{
   const {id,name}=await createProject(page);
   await project(page,name);
   const form=projectForm(page);
@@ -121,11 +121,15 @@ test('Projektdaten übernehmen den normalisierten Stand und lassen Werte bewusst
   expect.soft(writes).toEqual([]);
   await form.name.fill(name);
 
-  await form.cost.fill('  K-'+id.slice(0,8)+'  ');
+  const savedName=name+' bestätigt';
+  await page.route('**/api/v1/projects?*',route=>
+    route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
+  await form.name.fill('  '+savedName+'  ');
   await form.save.click();
-  await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
-  await expect(form.cost).toHaveValue('K-'+id.slice(0,8));
-  expect.soft(writes.map(Object.keys)).toEqual([['cost_center']]);
+  const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
+  await expect(retry).toBeVisible();
+  await expect.soft(form.name).toHaveValue(savedName);
+  expect.soft(writes.map(Object.keys)).toEqual([['name']]);
 
   await form.due.fill('');
   await form.notes.fill('');
@@ -136,6 +140,7 @@ test('Projektdaten übernehmen den normalisierten Stand und lassen Werte bewusst
   await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
   expect(writes.slice(-2)).toEqual([{due:null,notes:''},{cost_center:''}]);
   await page.reload();
+  await expect(form.name).toHaveValue(savedName);
   await expect(form.due).toHaveValue('');
   await expect(form.cost).toHaveValue('');
   await expect(form.notes).toHaveValue('');
@@ -200,6 +205,15 @@ test('Ein nachgeladener Vorgangslink bleibt bei einer offenen Kommunikationsnoti
   await expect(form.dialog).toBeHidden();
   expect.soft(writes).toEqual([{communication_note:draft}]);
   await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',newLink);
+
+  await form.trigger.click();
+  await expect(form.link).toHaveValue(newLink);
+  await form.notes.fill('');
+  await form.save.click();
+  await expect(form.dialog).toBeHidden();
+  expect(writes.at(-1)).toEqual({communication_note:''});
+  await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',newLink);
+  await expect(page.getByText(draft,{exact:true})).toHaveCount(0);
 });
 
 for(const mobile of [false,true]) test.describe(mobile?'Smartphone':'Desktop',()=>{
