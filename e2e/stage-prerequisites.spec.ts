@@ -97,20 +97,27 @@ test('Veraltetes Referenzformular meldet den Abrechnungskonflikt am Smartphone b
   const save=form.getByRole('button',{name:'Referenzen speichern',exact:true});
   const message='Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.';
   await invoice.fill('');
-  await save.scrollIntoViewIfNeeded();
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await save.evaluate(button=>{
+    button.scrollIntoView({block:'end'});
+    window.scrollBy(0,4);
+  });
+  await expect(save).toBeInViewport({ratio:1});
 
   const colleague=await browser.newPage({baseURL:new URL(page.url()).origin});
   try {
     await signIn(colleague);
     expect((await colleague.request.patch(path+'/stage',{headers,data:{stage:'complete'}})).ok()).toBeTruthy();
     const conflict=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
-    await save.click();
+    await page.keyboard.press('Enter');
     expect((await conflict).status()).toBe(409);
     const alert=page.getByRole('alert');
     await expect(alert).toHaveText(message);
-    await expect(save).toBeInViewport();
     await expect(alert).toBeInViewport({ratio:1});
+    await expect(save).toBeInViewport({ratio:1});
     await expect(form.getByRole('alert')).toHaveText(message);
+    await expect(save).toBeFocused();
     await expect(save).toHaveAccessibleDescription(message);
     await expect(invoice).toHaveValue('');
     expect(await (await colleague.request.get(path)).json()).toMatchObject({stage:'complete',invoice_ref:'RE-295'});

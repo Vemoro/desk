@@ -11,7 +11,7 @@ export function ProjectReferenceForm({project,run}:{project:Row;run:Run}) {
   const invoiceReference=project.invoice_ref ?? '';
   const completed=project.stage==='complete';
   const requireInvoice=completed && Boolean(invoiceReference.trim());
-  return <Form key={JSON.stringify([project.id,offerReference,invoiceReference])} caption="Referenzen speichern"
+  return <Form key={JSON.stringify([project.id,offerReference,invoiceReference])} caption="Referenzen speichern" revealError
     className="form-grid project-reference-form" fields={[
     {name:'offer_ref',label:'Angebotsreferenz',value:offerReference},
     {name:'invoice_ref',label:'Rechnungsreferenz',value:invoiceReference,required:requireInvoice,
