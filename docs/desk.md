@@ -131,6 +131,10 @@ Ohne aktive Filter zeigt ein leerer Bestand den nächsten Schritt. **Wareneingan
 
 In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und zugleich nach Quelle und Projektzuordnung filtern. Wählst du unter **Zuordnung filtern** den Eintrag **Ohne Zuordnung** und weist einem Beleg ein Projekt zu, verschwindet er aus der gefilterten Liste. Die Filter bleiben gesetzt. **Filter zurücksetzen** zeigt wieder alle Belege. Die Spalte **Kostenstelle** zeigt den am Beleg gespeicherten Wert. Bei einem Beleg ohne Kostenstelle steht dort „–“. Eine manuelle Projektzuordnung ändert diesen Belegwert nicht.
 
+Entfernst du das Projekt eines Belegs bewusst, bleibt der Beleg beim wiederholten CSV-Import ohne Projekt. Belegdaten wie der Betrag können sich dabei aktualisieren. Die Importvorschau zeigt **Zuordnung bewusst aufgehoben**. Du kannst dem Beleg später wieder ein Projekt zuweisen.
+
+Für den REST-Import übernimmt ein ausgelassenes `project_id` die bestehende Zuordnungsentscheidung und kann einen bisher ungeklärten Beleg über die Kostenstelle zuordnen. `project_id: null` hält den Beleg bewusst ohne Projekt. Eine angegebene Projekt-ID weist ihn diesem Projekt zu. Der Beleg zeigt eine bewusst leere Zuordnung als `auto_assignment_blocked: true`. Beim Update behalten bereits gespeicherte Zuordnungen und Beträge ihre Werte. Bisher unzugeordnete Belege bleiben für die automatische Zuordnung offen.
+
 ### Kosten einzeln erfassen
 
 Unter **Ist-Kosten → Kosten einzeln erfassen** kannst du neue manuelle Belege mit oder ohne Projekt anlegen. Bei einer Korrektur verwendest du dieselbe Belegreferenz und dieselbe Projektzuordnung. Ist dieselbe Referenz bereits durch einen manuellen Beleg mit anderer Zuordnung belegt, zeigt Desk einen Konflikt an und lässt deine Eingaben stehen. Wenn du die Zuordnung bewusst ändern willst, nutze **Projektzuordnung** in der Zeile des vorhandenen Belegs.
