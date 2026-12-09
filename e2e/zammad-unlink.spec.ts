@@ -54,6 +54,7 @@ test('Zammad-Zuordnung verlangt Bestätigung und erlaubt erneutes Verknüpfen',a
   const url='https://example.test/vorgang';
   let linked:number|null=42;
   const submitted:unknown[]=[];
+  await page.route('**/api/v1/projects/*/zammad/ticket-creation',route=>route.fulfill({json:{state:'idle'}}));
   let shouldRejectLink=true;
   const allowLinkError=Promise.withResolvers<void>();
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,zammad:true}}));

@@ -163,6 +163,10 @@ Für den ersten und jeden weiteren Schreibversuch muss die Haben-Adresse der Kun
 
 `ZAMMAD_URL`, `ZAMMAD_TOKEN` und die Ticketgruppe `ZAMMAD_GROUP` setzen. Der Zammad-Zugang benötigt für die Gruppe die passenden Agentenrechte. Desk verwendet das Ticket für den Nachrichtenverlauf und die Übergabe ausgehender Antworten. Der Versand bleibt in Zammad nachvollziehbar. Ausgehende PDF-Anhänge sind bis 5 MB möglich. Ohne Zammad sind Kommunikationslink und Notiz im Projekt verfügbar.
 
+Wenn Desk nach **Ticket anlegen** keine eindeutige Antwort erhält, zeigt es **Ticketanlage ungeklärt**. Suche das angelegte Ticket in der ursprünglichen Zammad-Instanz. Trage unter **Ticket verknüpfen** die ID aus dessen Adresse ein. Desk prüft den Vorgangsbezug in der internen Erstnotiz. Das Agenten-Token muss diese Notiz lesen dürfen. Bleibt die Suche leer, etwa wegen fehlender Rechte oder verzögerter Indexierung, bleibt die Anlage in Desk gesperrt. Du kannst im Projekt weiterarbeiten und einen **externen Vorgang** hinterlegen. [Interne Artikel in Zammad](https://docs.zammad.org/en/latest/api/ticket/articles.html#list-articles-by-ticket)
+
+API-Clients lesen den Stand unter `GET /api/v1/projects/{id}/zammad/ticket-creation`. Bei `pending` prüfen sie das Ticket in Zammad und verwenden `POST /api/v1/projects/{id}/zammad/link` mit dessen ID. Bei `different-origin` muss zuerst die ursprüngliche Verbindung wiederhergestellt werden.
+
 Unter **Kommunikation** steht der Ticketkopf mit Betreff und Nummer mittig über dem Verlauf. In **Ticketdetails** kannst du das Ticket in Zammad öffnen und die Projektzuordnung verwalten. Der Verlauf zeigt eingehende E-Mails rechts und ausgehende links. Die Aktionen stehen unter dem jeweiligen Beitrag. Interne Notizen sind beschriftet und haben einen schraffierten Rand. Wenn Desk die Art des Eintrags nicht erkennen kann, steht dort **Art unbekannt**.
 
 In ausreichend breiten und hohen Fenstern scrollen Verlauf und Sendeversuche unter **Ticketaktivität** unabhängig vom Notizeditor und der Detailspalte. Du kannst den Bereich per Tab fokussieren und mit der Tastatur scrollen. In schmalen oder niedrigen Fenstern scrollt die ganze Seite. Notizeditor und Details stehen dann unter der Ticketaktivität.
@@ -207,6 +211,10 @@ API-Clients lesen `ticket.revision` aus dem Kommunikationsverlauf und übermitte
 ### Update für Lieferscheinreferenzen
 
 Wende `011_delivery_reference.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Buchungen behalten ihre Daten und zeigen einen leeren Referenzwert. Beim API-Aufruf für einen Wareneingang ist `delivery_reference` optional. Desk entfernt äußere Leerzeichen und akzeptiert bis zu 160 Zeichen.
+
+### Update für die Zammad-Ticketanlage
+
+Wende `019_zammad_ticket_creations.sql` vor dem Start an. Bestehende Ticketverknüpfungen bleiben erhalten. Bei einem vorübergehenden Wechsel auf einen älteren Desk-Stand lege für Projekte mit ungeklärter Ticketanlage aus Desk keine neuen Tickets an. Der ältere Stand kann diese Sperre nicht anzeigen oder durchsetzen.
 
 ### Bestehende Zammad-Zuordnungen nach dem Update bestätigen
 

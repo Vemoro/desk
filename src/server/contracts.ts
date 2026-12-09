@@ -155,6 +155,7 @@ export const zammadRevision = z.uuid();
 export const zammadTicketResponse = z.strictObject({
   id:ticketId,number:z.string(),title:z.string(),revision:zammadRevision,url:z.url(),
 });
+export const zammadTicketCreationStatus = z.strictObject({state:z.enum(['idle','pending','different-origin'])});
 export const zammadConversationResponse = z.strictObject({
   ticket:zammadTicketResponse.optional(),
   problem:z.string().optional(),
