@@ -10,6 +10,7 @@ import { OfferExport } from './offer-export';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type ProjectView } from './project-views';
+import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
 import { localDayRange, useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
@@ -201,6 +202,7 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
       ]} submit={(fields)=>run(()=>api(`projects/${project.id}`,'PATCH',{...fields,due:fields.due||null}),'Projekt gespeichert.')}/>
     </div></Panel>
     <Panel title="Auftrag und Abrechnung"><div className="panel-body">
+      <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
       <Form key={`${project.offer_ref}-${project.invoice_ref}`} caption="Referenzen speichern" fields={[
         {name:'offer_ref',label:'Angebotsreferenz',value:project.offer_ref},
         {name:'invoice_ref',label:'Rechnungsreferenz',value:project.invoice_ref},
