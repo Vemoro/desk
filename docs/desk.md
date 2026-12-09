@@ -218,6 +218,7 @@ API-Clients lesen `ticket.revision` aus dem Kommunikationsverlauf und übermitte
 - Vor einem Update PostgreSQL sichern und die Wiederherstellung in einer getrennten Instanz prüfen. [PostgreSQL sichern und Wiederherstellung prüfen](sicherung.md)
 - Für Desktop und Smartphone dieselbe HTTPS-Adresse verwenden.
 - `curl -i http://127.0.0.1:3000/api/v1/ready` prüft die Bereitschaft ohne Anmeldung. Desk antwortet mit HTTP 200 und `{"ready":true}`, wenn PostgreSQL erreichbar ist und die protokollierten Migrationsnamen genau zum Build passen. Bei fehlenden oder zusätzlichen Einträgen, einem Datenbankfehler oder nach Ablauf des Zeitbudgets von zwei Sekunden lautet die Antwort HTTP 503 mit `{"ready":false}`. Fehlt `DATABASE_URL`, bricht der Start ab. Wende nötige Migrationen vor dem Dienststart an. Stelle für einen Wiederanlauf nach einem migrierten Update den früheren Build mit seiner passenden Vorab-Sicherung wieder her. Verwende bei Bedarf einen anderen Port. Die Prüfung ist unabhängig von Haben und Zammad. [Upgrade und Wiederanlauf](sicherung.md#upgrade-und-wiederanlauf-proben)
+  Builds aus veröffentlichten Desk-Ständen bis einschließlich 0.3.0.0 prüfen, ob alle erwarteten Einträge vorhanden sind.
 - Vor der ersten Veröffentlichung den vorgesehenen Stand mit dem [Prüfleitfaden zur Release-Abnahme](release-abnahme.md) protokollieren.
 
 ### Update für Lieferscheinreferenzen

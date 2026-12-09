@@ -80,7 +80,7 @@ Nach dem Datenbankstart wendet der erste einmalige Desk-Container die Migration 
 )
 ```
 
-Nach dem Start der Container wartet Compose bis zu 60 Sekunden auf die Bereitschaft von Desk. Wenn PostgreSQL erst starten muss, kommt dessen Startzeit hinzu. Die Prüfung im Desk-Container ruft `/api/v1/ready` auf und setzt eine erreichbare Datenbank voraus, deren Migrationsprotokoll genau zum Build passt. [Desk-Bereitschaft](desk.md#betrieb)
+Nach dem Start der Container wartet Compose bis zu 60 Sekunden auf die Bereitschaft von Desk. Wenn PostgreSQL erst starten muss, kommt dessen Startzeit hinzu. Die Prüfung im Desk-Container ruft `/api/v1/ready` auf. Sie setzt eine erreichbare Datenbank und ein Migrationsprotokoll voraus, das genau zum Build passt. Builds aus den veröffentlichten Desk-Ständen bis einschließlich 0.3.0.0 prüfen, ob alle erwarteten Einträge vorhanden sind. [Desk-Bereitschaft](desk.md#betrieb)
 
 Bei einem Startfehler zeigt `desk_compose ps -a` auch beendete und noch nicht gestartete Container. Die Dienstmeldungen zeigt `desk_compose logs desk db`. Definiere in einer neuen Bash die Funktion für deinen Proxy-Weg erneut.
 
