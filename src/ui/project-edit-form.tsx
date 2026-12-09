@@ -36,8 +36,9 @@ export function ProjectEditForm({fields,group,caption,write,saveInDialog}:{
     const defaults=fieldDefaults(fields);
     const updated=Object.keys(defaults).some(field=>defaults[field]!==basis.defaults[field]);
     const choosing=form.querySelector('[aria-expanded="true"][role="combobox"]');
+    const incompleteDate=form.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput;
     // Keep the displayed baseline for as long as it has local edits.
-    if(saved || (updated && !choosing && !Object.keys(changedFields(initial.current,formValues(form))).length)) {
+    if(saved || (updated && !choosing && !incompleteDate && !Object.keys(changedFields(initial.current,formValues(form))).length)) {
       if(!saved) rememberFocus();
       setBasis({defaults,revision:basis.revision+1});
       setSaved(false);

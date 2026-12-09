@@ -223,7 +223,7 @@ test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Pro
   await expect(page.getByRole('heading',{name:remoteName,exact:true})).toBeVisible();
 });
 
-test('Eine verspätete PATCH-Antwort setzt den neueren Projektnamen nicht zurück',async({page,browser})=>{
+for(const sameField of [false,true]) test(`Eine verspätete PATCH-Antwort erhält den neueren Projektnamen (${sameField?'gleiches Feld':'anderes Feld'})`,async({page,browser})=>{
   const {id,name,headers}=await createProject(page);
   const other=await browser.newPage({baseURL:new URL(page.url()).origin});
   try {
@@ -232,17 +232,20 @@ test('Eine verspätete PATCH-Antwort setzt den neueren Projektnamen nicht zurüc
     const form=projectForm(page);
     const notes='Parallel gespeicherte Projektnotiz';
     const path='/api/v1/projects/'+id;
+    const written=sameField?{name:name+' zuerst gespeichert'}:{notes};
+    const savedNotes=sameField?initialNotes:notes;
     const write=holdRoute();
     await page.route('**'+path,write.resolve,{times:1});
-    await form.notes.fill(notes);
+    if(sameField) await form.name.fill(name+' zuerst gespeichert');
+    else await form.notes.fill(notes);
     await form.save.click();
     const held=await write.request;
     const previous=await held.fetch();
     const newerName=name+' aktualisiert';
     try {
-      expect(held.request().postDataJSON()).toEqual({notes});
+      expect(held.request().postDataJSON()).toEqual(written);
       expect(previous.ok()).toBeTruthy();
-      expect(await previous.json()).toMatchObject({name,notes});
+      expect(await previous.json()).toMatchObject({name, ...written});
       const changed=await other.request.patch(path,{headers,data:{name:newerName}});
       expect(changed.ok()).toBeTruthy();
       await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
@@ -252,10 +255,10 @@ test('Eine verspätete PATCH-Antwort setzt den neueren Projektnamen nicht zurüc
     } finally {await held.fulfill({response:previous});}
     await expect(page.getByRole('button',{name:'Ansicht aktualisieren',exact:true})).toBeVisible();
     const persisted=await other.request.get(path);
-    expect(await persisted.json()).toMatchObject({name:newerName,notes});
+    expect(await persisted.json()).toMatchObject({name:newerName,notes:savedNotes});
     await expect(page.getByRole('heading',{name:newerName,exact:true})).toBeVisible();
     await expect(form.name).toHaveValue(newerName);
-    await expect(form.notes).toHaveValue(notes);
+    await expect(form.notes).toHaveValue(savedNotes);
   } finally {await other.close();}
 });
 

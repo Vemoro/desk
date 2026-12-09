@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { all, api, ApiError, type Row } from './client';
 import type { Data } from './projects';
 import type { Person } from './navigation';
-import { projectFieldWriter } from './project-field-write';
+import { applyConfirmedProjectFields, projectFieldWriter } from './project-field-write';
 import { noWrite, type Run } from './widgets';
 
 const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','movements','costs','stock'] as const;
@@ -11,6 +11,7 @@ const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknow
 export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
   const [snapshot,setSnapshot]=useState({data:initialData,version:0});
+  const visibleProjects=useRef<Row[]>([]);
   const [flags,setFlags]=useState({haben:false,zammad:false});
   const [notice,setNotice]=useState({message:'',error:false});
   const [refreshRequired,setRefreshRequired]=useState(false);
@@ -37,6 +38,7 @@ export function useDeskData(resetUi:()=>void) {
       if(!isCurrent()) return false;
       setFlags(integrations);
       const data=Object.fromEntries(collections.map((key,index)=>[key,result[index]])) as unknown as Data;
+      visibleProjects.current=data.projects;
       setSnapshot({data,version:saved});
       displayedSavedVersion.current=saved;
       setRefreshRequired(false);
@@ -51,6 +53,7 @@ export function useDeskData(resetUi:()=>void) {
     sessionVersion.current++;
     confirmationRequests.current=new Map();
     projectFieldRequests.current=new Map();
+    visibleProjects.current=[];
     displayedSavedVersion.current=savedVersion.current;
     setPerson(null);
     setSnapshot({data:initialData,version:savedVersion.current});
@@ -92,12 +95,14 @@ export function useDeskData(resetUi:()=>void) {
 
   const run=deskAction({sessionVersion,savedVersion,displayedSavedVersion,load,refreshSavedData,endSession,setNotice});
 
-  // Apply the write response without marking the Desk collections as refreshed.
-  const writeFieldsForProject=(projectId:string)=>projectFieldWriter(projectId,run,projectFieldRequests.current,(id,values)=>{
-    setSnapshot(previous=>({...previous,data:{...previous.data,
-      projects:previous.data.projects.map(project=>project.id===id?{...project,...values}:project),
-    }}));
-  });
+  const writeFieldsForProject=(projectId:string)=>projectFieldWriter(projectId,run,projectFieldRequests.current,
+    ()=>visibleProjects.current.find(project=>project.id===projectId),(before,confirmed)=>{
+      const projects=applyConfirmedProjectFields(visibleProjects.current,projectId,before,confirmed);
+      if(projects===visibleProjects.current) return;
+      visibleProjects.current=projects;
+      setSnapshot(previous=>({...previous,data:{...previous.data,projects}}));
+    },
+  );
   const {signIn,logout}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
   return {person,data:snapshot.data,dataVersion:snapshot.version,flags,notice,setNotice,refreshRequired,refreshing,
     confirmationRequests,signIn,logout,endSession,retryRefresh,run,writeFieldsForProject};
