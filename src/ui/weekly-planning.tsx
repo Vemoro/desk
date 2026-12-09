@@ -62,10 +62,11 @@ function assignDays(bookings:PlanningBooking[], days:Day[]) {
 }
 
 function filterBookings(bookings:PlanningBooking[],search:string) {
-  const term=search.trim().toLowerCase();
+  const term=search.trim();
   if(!term) return bookings;
+  const pattern=new RegExp(term.replace(/[.*+?^{}$()|[\]\\]/g,'\\$&'),'iu');
   return bookings.filter(booking=>[booking.project_name,booking.resource_name,booking.inventory_number,booking.location_name]
-    .some(value=>value?.toLowerCase().includes(term)));
+    .some(value=>value!==null && pattern.test(value)));
 }
 
 function WeekSearch({search,setSearch}:{search:string;setSearch:(value:string)=>void}) {

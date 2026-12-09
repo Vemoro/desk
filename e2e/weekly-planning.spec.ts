@@ -90,7 +90,7 @@ test('Wochenplanung führt bei abgelaufener Sitzung zur Anmeldung',async({page})
 });
 
 test('Wochenplanung filtert Buchungen vor der Gruppierung und behält die Suche beim Wochenwechsel',async({page})=>{
-  const office='Büroinstallation Westflügel';
+  const office='Büroinstallation Westflügel bei Πελάτης';
   const venue='Veranstaltungsbetreuung im Kulturhaus';
   const base={resource_kind:'item',resource_id:'material',resource_name:'Montageband',inventory_number:null,
     location_id:'warehouse',location_name:'Hauptlager',quantity:1,status:'firm',
@@ -126,6 +126,13 @@ test('Wochenplanung filtert Buchungen vor der Gruppierung und behält die Suche 
   await expect(venues).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'Montagekoffer (MUSTER-032)',exact:true})).toHaveCount(0);
   await expect(page.getByText('23:00–24:00',{exact:true})).toHaveCount(2);
+  await search.fill('ς');
+  await expect(offices).toHaveCount(4);
+  await search.fill('Σ');
+  await expect(offices).toHaveCount(4);
+  await search.fill('.*');
+  await expect(offices).toHaveCount(0);
+  await expect(venues).toHaveCount(0);
   await search.fill('montageband');
   await expect(offices).toHaveCount(2);
   await expect(venues).toHaveCount(2);
