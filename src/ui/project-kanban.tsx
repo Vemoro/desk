@@ -4,7 +4,7 @@ import { Icon } from './icons';
 import { Form, FormDialog, options, type Run } from './widgets';
 import { Field } from './field';
 import { useLocalDayWithFocus } from './local-day';
-import { normalizeNotes, notesLimit } from '../text-notes';
+import { isNoteText, normalizeNotes, notesLimit } from '../text-notes';
 
 const statusChoices=Object.entries(taskStages).map(([value,label])=>({value,label}));
 const columnEnd='end';
@@ -25,8 +25,8 @@ function taskFields(task:Row|Record<string,string>):TaskFields {
 
 function taskDescriptionError(value:string) {
   const text=normalizeNotes(value);
-  if(text.includes('\0')) return 'Die Beschreibung enthält ein ungültiges Zeichen.';
-  if(text.length>notesLimit) return 'Die Beschreibung darf höchstens 5.000 Zeichen umfassen.';
+  if(!isNoteText(text)) return 'Die Beschreibung enthält ein ungültiges Zeichen.';
+  if([...text].length>notesLimit) return 'Die Beschreibung darf höchstens 5.000 Zeichen umfassen.';
 }
 
 function matchesAssignee(assignee:string|null|undefined,accountId:string,filter:AssigneeFilter) {

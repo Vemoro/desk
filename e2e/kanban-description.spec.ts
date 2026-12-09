@@ -65,10 +65,11 @@ test('Kartendialog speichert Klartext und erhält eine gleichzeitig geänderte Z
   await page.reload();
   await card.press('Enter');
   await expect(description).toHaveValue(notes);
-  await description.fill(' '+ 'x'.repeat(5000)+' ');
+  const atLimit='x'.repeat(4999)+'📦';
+  await description.fill(' '+atLimit+' ');
   await save.click();
   await expect(dialog).toHaveCount(0);
-  expect((await taskCard()).description).toHaveLength(5000);
+  expect((await taskCard()).description).toBe(atLimit);
   await card.press('Enter');
   await description.fill('');
   await save.click();
@@ -79,13 +80,16 @@ test('Kartendialog speichert Klartext und erhält eine gleichzeitig geänderte Z
 test('Aufgaben-API beschreibt und speichert optionale Beschreibungen mit den bisherigen Rechten',async({page})=>{
   await signIn(page);
   const {task,headers,path}=await createTask(page,'Beschreibung am API-Auftrag prüfen');
-  const large='x'.repeat(5000);
+  const large='x'.repeat(4999)+'📦';
   const update=await page.request.patch(path,{headers,data:{description:'  '+large+' \n'}});
   expect(update.status()).toBe(200);
   expect(await update.json()).toMatchObject({id:task.id,description:large});
   const tooLong=await page.request.patch(path,{headers,data:{description:'x'.repeat(5001)}});
   expect(tooLong.status()).toBe(400);
   expect(await tooLong.json()).toMatchObject({code:'invalid_input'});
+  const invalid=await page.request.patch(path,{headers,data:{description:'Material '+String.fromCharCode(0xd800)}});
+  expect(invalid.status()).toBe(400);
+  expect(await invalid.json()).toMatchObject({code:'invalid_input'});
   const current=await page.request.get(path);
   expect(await current.json()).toMatchObject({description:large});
 

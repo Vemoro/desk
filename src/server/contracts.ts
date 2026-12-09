@@ -1,13 +1,13 @@
 import { deliveryReferenceInvalid, deliveryReferenceLimit, deliveryReferenceTooLong, isDeliveryReferenceText } from '../delivery-reference';
 import { z } from 'zod';
 import { microsecondsWithinMillisecond } from '../time';
-import { normalizeNotes, notesLimit } from '../text-notes';
+import { isNoteText, normalizeNotes, notesLimit } from '../text-notes';
 
 export const id = z.uuid();
 const title = z.string().trim().min(1).max(160);
 const memo = z.string().trim().max(notesLimit);
 const taskDescriptionInput = z.string().transform(normalizeNotes)
-  .pipe(memo.refine(text=>!text.includes('\0'),'Die Beschreibung enthält ein ungültiges Zeichen.'))
+  .pipe(memo.refine(isNoteText,'Die Beschreibung enthält ein ungültiges Zeichen.'))
   .describe('Klartext mit höchstens 5.000 Zeichen nach Entfernen des äußeren Leerraums und Vereinheitlichen der Zeilenumbrüche.');
 const short = z.string().trim().max(250);
 export const quantity = z.number().int().min(1).max(1_000_000);
