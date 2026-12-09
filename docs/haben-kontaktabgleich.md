@@ -35,7 +35,7 @@ Nach der Migration bleiben vorhandene Haben-IDs, gespeicherte Feldstände und au
 
 Bis zur Bestätigung sind der Einzelabgleich, die Wiederaufnahme einer Anlage und die Nutzung der Kunden-ID für einen Haben-Entwurf gesperrt. Lokale Kontakte und die CSV-Vorschau bleiben verwendbar.
 
-Wende zuerst die Desk-Migrationen bis einschließlich `014_haben_contact_origin.sql` an. Führe die folgenden Befehle mit administrativem Shell-Zugriff aus. Setze `DATABASE_URL` für die Desk-Datenbank und `HABEN_URL` passend zur laufenden Desk-Instanz im Prozess, der den Befehl ausführt. Dann erstelle eine Vorschau für die ausgewählten Desk-Kontakt-IDs. Mehrere IDs derselben belegten Adresse können gemeinsam übergeben werden.
+Wende zuerst alle Migrationen des installierten Desk-Stands an. Die Herkunftsbestätigung setzt `014_haben_contact_origin.sql` voraus. Führe die folgenden Befehle mit administrativem Shell-Zugriff aus. Setze `DATABASE_URL` für die Desk-Datenbank und `HABEN_URL` passend zur laufenden Desk-Instanz im Prozess, der den Befehl ausführt. Dann erstelle eine Vorschau für die ausgewählten Desk-Kontakt-IDs. Mehrere IDs derselben belegten Adresse können gemeinsam übergeben werden.
 
 ```sh
 bun run haben:kontakt-herkunft preview https://haben.example.test 289af062-ba48-4003-bc70-9df14ed899ba > haben-auswahl.json
