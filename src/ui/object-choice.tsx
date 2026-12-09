@@ -7,8 +7,15 @@ import './object-choice.css';
 
 export type ObjectOption = {value:string;label:string;detail?:string};
 
+function contactChoiceText(value:string) {
+  return value.replace(/[\t\n\f\r ]+/g,' ').replace(/^ | $/g,'');
+}
+
 export function contactChoices(contacts:Row[]):ObjectOption[] {
-  return contacts.map(contact=>({value:contact.id,label:contact.name,detail:[contact.email,contact.phone].filter(Boolean).join(' · ')}));
+  return contacts.map(contact=>({
+    value:contact.id,label:contactChoiceText(contact.name),
+    detail:[contact.email,contact.phone].map(value=>contactChoiceText(value??'')).filter(Boolean).join(' · '),
+  }));
 }
 
 export function articleChoices(items:Row[]):ObjectOption[] {

@@ -10,7 +10,7 @@ const missingName='Musterwartung';
 async function openTarget(page:Page,{saveError,sameDetails=false}:{saveError?:string;sameDetails?:boolean}={}){
   const contacts=[
     {id:'first',name:contactName,email:sameDetails?secondEmail:firstEmail,phone:sameDetails?phone:''},
-    {id:'second',name:contactName,email:secondEmail,phone},
+    {id:'second',name:sameDetails?'Kontor  Muster':contactName,email:secondEmail,phone:sameDetails?'+49 30  555 0102':phone},
   ];
   const projects=[
     {id:'assigned',name:assignedName,stage:'planning',contact_id:'first'},
@@ -117,7 +117,7 @@ test('Fehlender Kontakt erfordert eine neue Auswahl vor dem Speichern',async({pa
 test.describe('Kontaktauswahl per Touch',()=>{
   test.use({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
 
-  test('Gleich beschriftete Kontakte bleiben anhand ihrer ID auswählbar',async({page})=>{
+  test('Gleich dargestellte Kontakte bleiben trotz unterschiedlicher Leerzeichen per ID auswählbar',async({page})=>{
     const {panel,choice,dialog,save,writes}=await openTarget(page,{sameDetails:true});
     const action=panel.getByRole('link',{name:contactName,exact:true});
     await expect(choice).toHaveValue(`${contactName} · ${secondEmail} · ${phone} · first`);
