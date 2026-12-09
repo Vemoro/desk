@@ -178,7 +178,7 @@ test('Weitere Projektdaten warten nach dem Ansichtswechsel nur auf den ersten PA
     await page.getByRole('link',{name:'Überblick',exact:true}).click();
     await form.notes.fill(savedNotes);
     await form.save.click();
-    await expect(form.notes).toBeDisabled();
+    await expect(page.getByRole('button',{name:'Wird gespeichert …',exact:true})).toBeDisabled();
     await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
     expect.soft(writes).toEqual([{name:savedName}]);
   } finally {
