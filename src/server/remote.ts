@@ -13,13 +13,15 @@ export function integrationOrigin(base:string,service:'HABEN'|'ZAMMAD') {
   return url.origin;
 }
 
+export type RejectionHandler = (response:Response)=>Promise<void>;
+
 export function integration(service: 'HABEN' | 'ZAMMAD') {
   const base = process.env[`${service}_URL`];
   const token = process.env[`${service}_TOKEN`];
   if (!base || !token) throw new DeskError(503, `${service} ist nicht eingerichtet.`);
   const origin=integrationOrigin(base,service);
   const authorization = service === 'HABEN' ? `Bearer ${token}` : `Token token=${token}`;
-  async function requestResponse(path:string,method:string,accept:string,body?:unknown,signal=AbortSignal.timeout(12_000)) {
+  async function requestResponse(path:string,method:string,accept:string,body?:unknown,signal=AbortSignal.timeout(12_000),inspectRejection?:RejectionHandler) {
     let result:Response;
     try {
       result=await fetch(new URL(`/api/v1${path}`,origin),{
@@ -31,13 +33,14 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
       throw new RemoteError(`${service} ist nicht erreichbar oder die Antwort ist unklar.`);
     }
     if(!result.ok) {
-      await result.body?.cancel();
+      try { await inspectRejection?.(result); }
+      finally { if(!result.bodyUsed) await result.body?.cancel(); }
       throw new RemoteError(`${service} antwortet mit HTTP ${result.status}.`,result.status);
     }
     return result;
   }
-  async function requestJson(path:string,method='GET',body?:unknown) {
-    const result=await requestResponse(path,method,'application/json',body);
+  async function requestJson(path:string,method='GET',body?:unknown,inspectRejection?:RejectionHandler) {
+    const result=await requestResponse(path,method,'application/json',body,undefined,inspectRejection);
     try {
       return { data:await result.json() as unknown, status:result.status, location:result.headers.get('Location') };
     } catch {

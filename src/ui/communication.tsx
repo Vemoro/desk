@@ -5,6 +5,7 @@ import { DraftActions } from './communication-draft';
 import { draftAttemptRow, isTicketConflict, ticketDelivery, type Conversation, useSendingAttempt, useTicketConversation, type RequestZammad } from './communication-delivery';
 import { TicketEditors, useTicketComposer, useNoteFocusAfterSave } from './communication-editor';
 import { articleInitials, plainText, useAttachmentDownloads } from './communication-articles';
+import { ZammadTicketActions } from './zammad-ticket-actions';
 import { ConfirmDialog, Form, FormDialog, Panel, type Confirmation, type Run } from './widgets';
 
 function ExternalReference({project,run}:{project:Row;run:Run}) {
@@ -100,7 +101,7 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
       headingIcon={requester ? <span className="communication-avatar communication-requester" aria-hidden="true">{articleInitials(requester)}</span> : undefined}
       action={ticketId && zammad ? <button type="button" onClick={()=>void refresh()}>Verlauf aktualisieren</button> : undefined}>
       <div className="panel-body communication-workspace">
-        {!ticketId ? <LinkTicket request={request} run={run}/> : <>
+        {!ticketId ? <ZammadTicketActions projectId={project.id} request={request} run={run}/> : <>
           <TicketActivity loading={loading} problem={problem} articles={articles} hasTicket={Boolean(ticket)}
             search={search} setSearch={setSearch} attachmentDownloads={attachmentDownloads} projectId={project.id} ticketId={ticketId} revision={ticket?.revision}
             replyId={reply?.id} forwarding={forwarding} locked={locked} replyTo={replyTo} forward={forward} quote={quote}>
@@ -117,35 +118,6 @@ function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{
     {confirmation && (!pendingDelivery || actionRevision) && <ConfirmDialog confirmation={confirmation} run={run}
       dismiss={()=>setConfirmation(undefined)} fallbackFocus={zammadPanel}/>}
   </div>;
-}
-
-type DialogState = { kind:'link'|'create'; trigger:HTMLButtonElement };
-
-function LinkTicket({request,run}:{request:RequestZammad;run:Run}) {
-  const [dialog,setDialog]=useState<DialogState>();
-  const ticketIdHint=useId();
-  const dialogTitle=dialog?.kind==='link'?'Ticket verknüpfen':'Ticket anlegen';
-  return <>
-    <div className="communication-empty">
-      <p>Mit diesem Projekt ist noch kein Zammad-Ticket verknüpft.</p>
-      <div className="actions">
-        <button type="button" className="primary" onClick={event=>setDialog({kind:'link',trigger:event.currentTarget})}>Ticket verknüpfen</button>
-        <button type="button" onClick={event=>setDialog({kind:'create',trigger:event.currentTarget})}>Ticket anlegen</button>
-      </div>
-    </div>
-    {dialog && <FormDialog title={dialogTitle} trigger={dialog.trigger} dismiss={()=>setDialog(undefined)}>{save=>
-      dialog.kind==='link' ? <>
-        <p id={ticketIdHint} className="subtle communication-dialog-hint">Die Ticket-ID steht am Ende der Ticketadresse in Zammad.</p>
-        <Form caption="Ticket verknüpfen" fields={[
-          {name:'id',label:'Ticket-ID',type:'number',min:1,required:true,describedBy:ticketIdHint},
-        ]} submit={v=>save(()=>run(()=>request('link',{id:Number(v.id)}),'Ticket verknüpft.',{reportInlineError:true}))}/>
-      </>
-      : <Form caption="Ticket anlegen" fields={[
-        {name:'title',label:'Betreff',required:true},{name:'customer',label:'Kunden-E-Mail',type:'email',required:true},
-        {name:'note',label:'Interne Notiz',type:'textarea',required:true},
-      ]} submit={v=>save(()=>run(()=>request('tickets',v),'Ticket angelegt.',{reportInlineError:true}))}/>
-    }</FormDialog>}
-  </>;
 }
 
 function TicketDetails({ticketId,revision,projectId,ticket,zammad,failed,conversation,request,setConfirmation,children}:{

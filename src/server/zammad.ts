@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { db, first, rows, type Query } from './db';
 import { DeskError } from './errors';
 import { integration, integrationStatus, RemoteError } from './remote';
-import { ticketId as projectTicketId, zammadRecordId, type zammadCreateInput, type zammadMessage, type zammadNoteInput } from './contracts';
-import { assertTicketOrigin, assertTicketRevision, projectTicketLink, ticketOriginProblem, writeTicketLink } from './zammad-ticket-link';
+import { ticketId as projectTicketId, zammadRecordId, type zammadMessage, type zammadNoteInput } from './contracts';
+import { assertTicketOrigin, assertTicketRevision, projectTicketLink, ticketOriginProblem, ticketSchema, writeTicketLink } from './zammad-ticket-link';
 
-const ticketSchema = z.object({ id:projectTicketId, number:z.string(), title:z.string() });
+import { assertTicketCreationRevision, clearTicketCreation, readTicketCreation, verifyTicketCreation } from './zammad-ticket-creation';
 const attachmentSchema = z.object({ filename:z.string(), id:z.unknown().optional() });
 const articleSchema = z.object({ id:zammadRecordId, body: z.string(), subject: z.string().nullable().optional(),
   from: z.string().nullable().optional(), created_at: z.string().optional(), content_type: z.string().optional(),
@@ -102,25 +102,28 @@ export async function checkZammadConnection(id: number) {
   }
 }
 
-export async function linkTicket(projectId: string, link: number | z.infer<typeof zammadCreateInput>) {
+export async function linkTicket(projectId:string,link:number,options:{creationRevision?:string;expectedUnlinked?:true}={}) {
   const remote = integration('ZAMMAD');
   return db.begin(async (transaction) => {
     const current=await projectTicketLink(projectId,transaction);
+    const creation=await readTicketCreation(projectId,transaction);
+    if(options.expectedUnlinked && (current.ticketId || creation)) {
+      throw new DeskError(409,'Das Projekt hat inzwischen ein Ticket oder eine offene Ticketanlage. Lade die Ansicht erneut.','zammad_ticket_create_changed');
+    }
+    assertTicketCreationRevision(creation,options.creationRevision,remote);
     if (current.ticketId) {
       assertTicketOrigin(current,remote.origin);
-      if (typeof link!=='number') throw new DeskError(409,'Das Projekt hat bereits ein Ticket.');
       if (current.ticketId!==link) await requireUnusedTicket(transaction,projectId,current.ticketId);
     }
-    const result = typeof link === 'number' ? await remote.request(`/tickets/${link}`) : await remote.request('/tickets','POST',{
-      title: link.title, group: process.env.ZAMMAD_GROUP || 'Users', customer_id: `guess:${link.customer}`,
-      article: { subject: link.title, body: link.note, type: 'note', internal: true, sender: 'Agent', content_type: 'text/plain' },
-    });
-    const ticket = ticketSchema.parse(result);
-    if (typeof link === 'number' && ticket.id !== link) {
+    const result=await remote.request(`/tickets/${link}`);
+    const ticket=ticketSchema.parse(result);
+    if (ticket.id !== link) {
       throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
     }
+    if(creation) await verifyTicketCreation(creation,remote,link,result);
     const revision=current.ticketId===ticket.id ? current.revision :
       (await writeTicketLink(transaction,projectId,{ticketId:ticket.id,origin:remote.origin})).revision;
+    if(creation) await clearTicketCreation(projectId,creation.id,transaction);
     return {...ticket,revision,url:`${remote.origin}/#ticket/zoom/${ticket.id}`};
   });
 }

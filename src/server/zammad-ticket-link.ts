@@ -1,5 +1,9 @@
+import { z } from 'zod';
+import { ticketId } from './contracts';
 import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
+
+export const ticketSchema = z.object({ id:ticketId, number:z.string(), title:z.string() });
 
 type TicketLink =
   | {ticketId:null; origin:null; revision:null}

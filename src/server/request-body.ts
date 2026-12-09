@@ -1,6 +1,6 @@
 import { DeskError } from './errors';
 
-export async function readRequestBody(request: Request) {
+export async function readRequestBody(request: Pick<Request,'body'>, maxBytes=7_200_000) {
   const reader = request.body?.getReader();
   if (!reader) throw new DeskError(400,'JSON fehlt.');
   const chunks: Uint8Array[] = [];
@@ -9,7 +9,7 @@ export async function readRequestBody(request: Request) {
     const next = await reader.read();
     if (next.done) break;
     size += next.value.byteLength;
-    if (size > 7_200_000) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new DeskError(413,'Die Anfrage ist zu groß.');
     }

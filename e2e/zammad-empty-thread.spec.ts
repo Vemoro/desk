@@ -10,6 +10,7 @@ const outgoing=[{id:'attempt',subject:'Angebot gesendet',status:'sent'}];
 
 test('Der Fokus bleibt beim Tab-Umlauf im kleinen Ticketdialog sichtbar',async({page})=>{
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'muster',name:projectName,stage:'planning'}]}));
+  await page.route('**/api/v1/projects/muster/zammad/ticket-creation',route=>route.fulfill({json:{state:'idle'}}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await signIn(page);
   await project(page,projectName);
