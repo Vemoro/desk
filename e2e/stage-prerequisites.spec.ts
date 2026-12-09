@@ -85,6 +85,7 @@ async function expectConflictAfterFocusChange(page:Page,path:string,save:Locator
   expect(response.status()).toBe(409);
 
   const projectName=page.getByRole('textbox',{name:'Projektname',exact:true});
+  await projectName.evaluate(input=>input.scrollIntoView({block:'center'}));
   await projectName.click();
   await expect(projectName).toBeFocused();
   await expect(projectName).toBeInViewport({ratio:1});
