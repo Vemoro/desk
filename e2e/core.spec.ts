@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect,test,type Page } from '@playwright/test';
 import { bookProjectMovements,receiveProjectMaterials } from './core-warehouse-flow';
+import { projectStageDialog } from './project-stage-dialog';
 import { chooseObject,project as openProject,signIn } from './session';
 
 type Named = {id:string;name:string};
@@ -147,6 +148,7 @@ async function checkControlling(page:Page,suffix:string) {
 
 async function changeStage(page:Page,stage:string) {
   await page.getByRole('button',{name:stage,exact:true}).click();
+  if(stage==='Abgerechnet') await projectStageDialog(page,stage).confirm.click();
   await status(page,`Projektstatus: ${stage}.`);
 }
 
