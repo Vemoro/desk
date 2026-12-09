@@ -110,10 +110,15 @@ export async function importCosts(entries: z.infer<typeof costInput>[]) {
     for (const entry of entries) {
       const project = entry.project_id === undefined && entry.cost_center
         ? await first<{ id: string }>(transaction, 'SELECT id FROM projects WHERE cost_center=$1', [entry.cost_center]) : undefined;
-      result.push(await first(transaction, `INSERT INTO costs(project_id,source,reference,cost_center,name,cents)
-        VALUES($1,$2,$3,$4,$5,$6)
+      result.push(await first<{id:string} & Record<string,unknown>>(transaction, `INSERT INTO costs(project_id,source,reference,cost_center,name,cents,auto_assignment_blocked)
+        VALUES($1,$2,$3,$4,$5,$6,$7::boolean AND $1::uuid IS NULL)
         ON CONFLICT(source,reference) DO UPDATE SET cost_center=excluded.cost_center,name=excluded.name,cents=excluded.cents,
-          project_id=CASE WHEN $7::boolean THEN excluded.project_id ELSE coalesce(costs.project_id,excluded.project_id) END
+          project_id=CASE
+            WHEN $7::boolean THEN excluded.project_id
+            WHEN costs.auto_assignment_blocked THEN NULL
+            ELSE coalesce(costs.project_id,excluded.project_id)
+          END,
+          auto_assignment_blocked=CASE WHEN $7::boolean THEN excluded.auto_assignment_blocked ELSE costs.auto_assignment_blocked END
         RETURNING *`, [entry.project_id ?? project?.id ?? null, entry.source, entry.reference, entry.cost_center ?? '', entry.name, entry.cents, entry.project_id !== undefined]));
     }
     return result;
@@ -135,7 +140,9 @@ export async function saveManualCost(
 }
 
 export async function assignCost(id: string, project: string | null) {
-  return required(await first<{id:string} & Record<string,unknown>>(db, 'UPDATE costs SET project_id=$2 WHERE id=$1 RETURNING *', [id, project]));
+  return required(await first<{id:string} & Record<string,unknown>>(db, `
+    UPDATE costs SET project_id=$2,auto_assignment_blocked=($2::uuid IS NULL) WHERE id=$1 RETURNING *
+  `, [id, project]));
 }
 
 export async function listCosts(limit: number, offset: number) {

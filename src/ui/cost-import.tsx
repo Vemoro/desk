@@ -105,12 +105,16 @@ function PreviewTable({preview}:{preview:Preview}) {
     const existing=existingByReference.get(row.reference);
     const center=row.entry?.cost_center;
     const matchedProject=center?projectByCenter.get(center):undefined;
-    const project=existing?.project_id?projectById.get(existing.project_id):matchedProject;
+    const assignmentBlocked=existing?.auto_assignment_blocked===true;
+    const project=existing?.project_id?projectById.get(existing.project_id):assignmentBlocked?undefined:matchedProject;
     const centerHint=!center?'Kostenstelle fehlt.':!matchedProject?'Kostenstelle „'+center+'“ unbekannt.':undefined;
     return {key:String(row.line),cells:[
       row.line,row.reference||'–',row.name||'–',row.entry?euros(row.entry.cents):'–',
       row.entry?(existing?'Aktualisierung':'Neu'):<><strong>Fehlerhaft</strong>{row.problems.map(problem=><small key={problem}>{problem}</small>)}</>,
-      row.entry?<>{project?.name ?? 'Ohne Zuordnung'}{centerHint&&<small>{centerHint}</small>}</>:'–',
+      row.entry?<>{project?.name ?? 'Ohne Zuordnung'}
+        {assignmentBlocked&&<small>Zuordnung bewusst aufgehoben.</small>}
+        {centerHint&&<small>{centerHint}</small>}
+      </>:'–',
     ]};
   })}/>;
 }

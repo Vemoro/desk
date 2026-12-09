@@ -151,5 +151,29 @@ test('Die Vorschau liest aktuelle Belege und die echte Bestätigung erhält eine
       expect.objectContaining({id:exported.id,source:'haben-export',cents:2100,project_id:second.id}),
       expect.objectContaining({id:manual.id,source:'manual',cents:350,project_id:first.id}),
     ]));
+
+    await input.fill(csv);
+    await inspect.click();
+    await expect(row).toContainText(second.name);
+    const removal=await request.patch('/api/v1/costs/'+exported.id,{headers:{Origin:origin},data:{project_id:null}});
+    expect(removal.ok(),await removal.text()).toBe(true);
+    await preview.getByRole('button',{name:'1 gültige Zeile übernehmen',exact:true}).click();
+    await expect(preview).toBeHidden();
+    expect((await persisted()).find(cost=>cost.id===exported.id)).toMatchObject({
+      project_id:null,auto_assignment_blocked:true,cents:2100,
+    });
+
+    await input.fill(csv.replace('21,00','42,00'));
+    await inspect.click();
+    await expect(row).toContainText('Ohne Zuordnung');
+    await expect(row).toContainText('Zuordnung bewusst aufgehoben.');
+    await expect(row).not.toContainText(first.name);
+    await preview.getByRole('button',{name:'1 gültige Zeile übernehmen',exact:true}).click();
+    await expect(preview).toBeHidden();
+    const afterRemoval=await persisted();
+    expect(afterRemoval).toHaveLength(2);
+    expect(afterRemoval.find(cost=>cost.id===exported.id)).toMatchObject({
+      project_id:null,auto_assignment_blocked:true,cents:4200,
+    });
   } finally { await other.close(); }
 });
