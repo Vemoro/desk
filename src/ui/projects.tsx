@@ -280,7 +280,7 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
   return <Panel title="Ressourcenplanung" action={<ReservationExport rows={visibleReservations} data={data}/>}>
       <ReservationFilters filters={filters} onChange={setFilters} resourceSelector={resourceSelector}
         locations={data.locations} count={visibleReservations.length} timeZone={timeZone}/>
-      <div className="panel-body compact-actions">
+      <div className="panel-body compact-actions reservation-forms">
       <Expand title="Personal vormerken"><Form caption="Person vormerken" retryScope={`reservations:${accountId}:${project.id}:person`} prepare={reservationTimes} retryNote={retryNote} fields={[
         {name:'user_id',label:'Person',choices:activePeople,required:true},...timeFields(personTimeZoneId),
       ]} submit={(v,key)=>run(()=>api('reservations','POST',{...v,project_id:project.id,quantity:1},key),'Person vorgemerkt.',{reportWriteRejection:true})}>
