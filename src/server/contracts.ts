@@ -156,7 +156,22 @@ export type CheckedManualCost = z.infer<typeof checkedManualCostInput>;
 export type CheckedManualCostResult = z.infer<typeof checkedManualCostResponse>;
 export type CostEntry = z.infer<typeof costInput>;
 export const costBatchLimit = 500;
-export const costBatch = z.strictObject({ entries: z.array(costInput).min(1).max(costBatchLimit) });
+export const costBatch = z.strictObject({
+  entries: z.array(costInput).min(1).max(costBatchLimit).superRefine((entries,ctx)=>{
+    const rowsByKey=new Map<string,number[]>();
+    for (const [index,entry] of entries.entries()) {
+      const key=JSON.stringify([entry.source,entry.reference]);
+      const rows=rowsByKey.get(key) ?? [];
+      rows.push(index+1);
+      rowsByKey.set(key,rows);
+    }
+    for (const rows of rowsByKey.values()) {
+      if (rows.length>1) ctx.addIssue({
+        code:'custom',message:`Zeilen ${rows.join(', ')} haben dieselbe Quelle und Belegreferenz.`,
+      });
+    }
+  }).describe('Jede Kombination aus Quelle und Belegreferenz darf innerhalb einer Anfrage nach Entfernen äußerer Leerzeichen höchstens einmal vorkommen. Die Zeilennummern beginnen bei 1.'),
+});
 export const costAssignment = z.strictObject({ project_id: id.nullable() });
 export const habenOfferInput = z.strictObject({ id });
 const habenOrigin=z.url().max(500);

@@ -54,6 +54,12 @@ test('Der ausgelieferte API-Vertrag entspricht dem Schema seiner OpenAPI-Version
   expect(await specificationErrors(await servedSpecification())).toEqual([]);
 });
 
+test('OpenAPI beschreibt den eindeutigen Belegschlüssel im Kostenimport',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const schema='/paths/~1costs/post/requestBody/content/application~1json/schema/properties/entries';
+  expect(byPath.get(schema+'/description')).toMatch(/Kombination aus Quelle und Belegreferenz.*innerhalb einer Anfrage.*einmal/);
+});
+
 test('OpenAPI beschreibt den optionalen Vorgangsschlüssel und die vollständige Antwort der Projektanlage',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const action='/paths/~1projects/post';

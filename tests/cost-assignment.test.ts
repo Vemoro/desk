@@ -6,6 +6,50 @@ if (!process.env.DATABASE_URL || !new URL(process.env.DATABASE_URL).pathname.end
 
 const {db,first}=await import('../src/server/db');
 const {assignCost,controlling,importCosts,saveCore}=await import('../src/server/core');
+const {createAccount,createToken}=await import('../src/server/auth');
+const {handle}=await import('../src/server/api');
+
+test('REST-Kostenimport weist wiederholte normalisierte Belegschlüssel vor dem Schreiben zurück',async()=>{
+  const source=crypto.randomUUID();
+  const partnerSource=source+'-partner';
+  const entry={source,reference:'MUSTER-001',name:'Montagematerial',cents:1230};
+  const control={...entry,reference:'MUSTER-002'};
+  const actor=await createAccount({email:source+'@example.test',name:'Muster Kostenimport',role:'admin',password:'muster-test-passwort'});
+  if(!actor) throw new Error('Testkonto konnte nicht angelegt werden.');
+  try {
+    const token=await createToken(actor,{label:'Muster Kostenimport',scope:'write'});
+    const post=(entries:unknown[])=>handle(new Request('http://desk.local/api/v1/costs',{
+      method:'POST',headers:{Authorization:`Bearer ${token.token}`,'Content-Type':'application/json'},
+      body:JSON.stringify({entries}),
+    }));
+    const initial=await post([entry]);
+    expect(initial.status).toBe(201);
+    const [existing]=await initial.json() as {id:string}[];
+
+    const repeated=await post([
+      control,{...entry,cents:4560},{...entry,source:partnerSource},
+      {...entry,source:' '+source+' ',reference:' MUSTER-001 ',cents:5670},
+      {...entry,cents:6780},
+    ]);
+    expect(repeated.status).toBe(400);
+    expect(await repeated.json()).toEqual({
+      code:'invalid_input',error:expect.stringContaining('Zeilen 2, 4, 5'),
+    });
+    expect(await db.unsafe('SELECT id,cents FROM costs WHERE source IN ($1,$2)',[source,partnerSource]))
+      .toEqual([{id:existing.id,cents:1230}]);
+
+    const distinctSources=await post([{...entry,cents:4200},{...entry,source:partnerSource,cents:9900}]);
+    expect(distinctSources.status).toBe(201);
+    const [updated,partner]=await distinctSources.json() as {id:string;cents:number}[];
+    expect(updated).toMatchObject({id:existing.id,cents:4200});
+    expect(partner).toMatchObject({cents:9900});
+    expect(partner.id).not.toBe(existing.id);
+  } finally {
+    await db.unsafe('DELETE FROM costs WHERE source IN ($1,$2)',[source,partnerSource]);
+    await db.unsafe('DELETE FROM api_tokens WHERE user_id=$1',[actor.id]);
+    await db.unsafe('DELETE FROM users WHERE id=$1',[actor.id]);
+  }
+});
 
 test('Wiederimport respektiert eine ausdrückliche leere Kosten-Zuordnung',async()=>{
   const suffix=crypto.randomUUID();
