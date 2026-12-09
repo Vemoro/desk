@@ -11,6 +11,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
+function Get-PhysicalDirectoryPath([IO.DirectoryInfo]$directory) {
+    $target = $directory.ResolveLinkTarget($true)
+    if ($target) { return (Get-PhysicalDirectoryPath $target) }
+    if (!$directory.Parent) { return $directory.FullName }
+    Join-Path (Get-PhysicalDirectoryPath $directory.Parent) $directory.Name
+}
+
 $source = git rev-parse --show-toplevel
 $head = git rev-parse --verify 'HEAD^{commit}'
 $base = git rev-parse --verify "$BaseRef^{commit}"
@@ -23,10 +30,14 @@ if (!$bunVersion -or !$browserVersion) {
 }
 $evidence = $null
 if ($EvidenceDirectory) {
-    $evidence = Get-Item -LiteralPath $EvidenceDirectory
-    $sourcePrefix = (Get-Item -LiteralPath $source).FullName.TrimEnd('\') + '\'
-    if (!$evidence.PSIsContainer -or ($evidence.FullName.TrimEnd('\') + '\').StartsWith($sourcePrefix,[StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Wähle einen vorhandenen Nachweisordner außerhalb der Prüf-Arbeitskopie.'
+    $evidenceItem = Get-Item -LiteralPath $EvidenceDirectory
+    if (!$evidenceItem.PSIsContainer) {
+        throw 'Wähle einen vorhandenen Nachweisordner.'
+    }
+    $evidence = Get-PhysicalDirectoryPath $evidenceItem
+    $sourcePrefix = (Get-PhysicalDirectoryPath (Get-Item -LiteralPath $source)).TrimEnd('\') + '\'
+    if (($evidence.TrimEnd('\') + '\').StartsWith($sourcePrefix,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Wähle einen Nachweisordner außerhalb der Prüf-Arbeitskopie.'
     }
 }
 
@@ -71,6 +82,9 @@ bun node_modules/playwright/cli.js test --project=core "$@"
 '@
 
 Write-Host "Prüfung $runName, Basis $base, Head $head"
+Write-Host "Container: $runner, $database"
+Write-Host "Prüfimage: $image"
+Write-Host "Git-Bundle: $bundle"
 try {
     git bundle create $bundle HEAD $BaseRef
     @"
@@ -103,10 +117,16 @@ COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 finally {
     $PSNativeCommandUseErrorActionPreference = $false
     $cleanupErrors = @()
-    if ($evidence -and (docker container inspect $runner 2>$null)) {
-        $destination = Join-Path $evidence.FullName $runName
-        docker cp "${runner}:/tmp/desk/test-results" $destination
-        if ($LASTEXITCODE) { Write-Warning "Keine Browserergebnisse aus $runner exportiert." }
+    $exportFailed = $false
+    try {
+        if ($evidence -and (docker container inspect $runner 2>$null)) {
+            $destination = Join-Path $evidence $runName
+            docker cp "${runner}:/tmp/desk/test-results" $destination
+            $exportFailed = $LASTEXITCODE -ne 0
+        }
+    }
+    catch {
+        $exportFailed = $true
     }
     foreach ($container in @($runner,$database)) {
         $matchingContainer = docker container ls --all --filter "name=^/$container$" --format '{{.Names}}'
@@ -131,4 +151,5 @@ finally {
     }
     if ($cleanupErrors.Count) { throw "Prüfressourcen konnten nicht entfernt werden: $($cleanupErrors -join ', ')" }
     Write-Host "Prüfressourcen für $runName entfernt."
+    if ($exportFailed) { Write-Warning "Keine Browserergebnisse aus $runner exportiert." -WarningAction Continue }
 }

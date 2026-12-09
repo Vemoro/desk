@@ -83,12 +83,13 @@ Der Browserlauf prüft beide Musteraufträge sowie Passkey-Registrierung und Anm
 
 ## Optional unter Windows mit Docker
 
-Nutze für eine Prüfung ohne lokale Build-Dateien den [PowerShell-Ablauf](scripts/windows-docker.ps1). Er benötigt PowerShell 7.4 oder neuer, Git und Docker mit Linux-Containern. Er übernimmt den ausgecheckten Commit und die angegebene Git-Zielreferenz als Bundle. Bun und Chromium stammen aus den im Prüfstand festgelegten Paketversionen. Der Prüfcontainer startet mit synthetischen Test- und Demodaten. Die Browser-Origin bleibt `http://localhost:4280` innerhalb des isolierten Testlaufs.
+Nutze für eine Prüfung ohne lokale Build-Dateien den [PowerShell-Ablauf](scripts/windows-docker.ps1). Er benötigt PowerShell 7.4 oder neuer, Git und Docker mit Linux-Containern. Er übernimmt den ausgecheckten Commit und die angegebene Git-Zielreferenz als Bundle. Bun und Chromium stammen aus den im Prüfstand festgelegten Paketversionen. Der Prüfcontainer führt `bun run build`, `bun run check` mit der übergebenen Git-Basis und `bun run test` mit einer eigenen `_test`-Datenbank aus. Browserfälle verwenden eine getrennte `_demo`-Datenbank mit synthetischen Daten. Die Browser-Origin bleibt `http://localhost:4280` innerhalb des isolierten Testlaufs.
 
-Führe den Aufruf aus einem eigenen Prüf-Worktree aus. Aktualisiere die verwendete Basisreferenz vorher, falls sie veraltet ist. Der Standard prüft beide Musteraufträge und Passkeys. Wähle mit `-BrowserSpecs` bei Bedarf die betroffenen Browserfälle. Die Ausgabe nennt Basis, Head und die Namen der eigenen Testressourcen. Mit `-EvidenceDirectory` lassen sich vorhandene Browserberichte in einen bestehenden Ordner außerhalb der Prüf-Arbeitskopie exportieren.
+Führe den Aufruf aus einem eigenen Prüf-Worktree aus. Standard ist `-BaseRef refs/remotes/origin/main`. Aktualisiere die Referenz vorher, falls sie veraltet ist. Der Standard prüft beide Musteraufträge und Passkeys. Wähle mit `-BrowserSpecs` bei Bedarf die betroffenen Browserfälle. Die Ausgabe nennt Basis, Head und die Namen der eigenen Testressourcen. Mit `-EvidenceDirectory` lassen sich vorhandene Browserberichte in einen bestehenden Ordner außerhalb der Prüf-Arbeitskopie exportieren.
 
 ```powershell
-pwsh -File .agents/skills/desk-checks/scripts/windows-docker.ps1
+& ./.agents/skills/desk-checks/scripts/windows-docker.ps1
+& ./.agents/skills/desk-checks/scripts/windows-docker.ps1 -BrowserSpecs 'e2e/weekly-planning.spec.ts','e2e/planning-interval.spec.ts'
 ```
 
 Der Ablauf entfernt sein temporäres Bundle, das eigens gebaute Prüfimage und seine beiden Container mit ihren anonymen Volumes. Mit `-VerifyCleanup` lässt sich ein absichtlicher Fehler auslösen. Der Prüfcontainer endet dabei mit Exitcode 42 und der PowerShell-Aufruf meldet den fehlgeschlagenen Lauf. Prüfe danach, dass die genannten Ressourcen fehlen und parallele Testcontainer weiterlaufen. Entferne den eigenen Prüf-Worktree am Ende wie gewohnt mit `git worktree remove` und kontrolliere, ob sein Pfad verschwunden ist. Bleibt die Bereinigung unvollständig, nennt die Fehlermeldung die offenen Ressourcen.
