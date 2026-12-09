@@ -133,7 +133,9 @@ In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und z
 
 Entfernst du das Projekt eines Belegs bewusst, bleibt der Beleg beim wiederholten CSV-Import ohne Projekt. Belegdaten wie der Betrag können sich dabei aktualisieren. Die Importvorschau zeigt **Zuordnung bewusst aufgehoben**. Du kannst dem Beleg später wieder ein Projekt zuweisen.
 
-Für den REST-Import übernimmt ein ausgelassenes `project_id` die bestehende Zuordnungsentscheidung und kann einen bisher ungeklärten Beleg über die Kostenstelle zuordnen. `project_id: null` hält den Beleg bewusst ohne Projekt. Eine angegebene Projekt-ID weist ihn diesem Projekt zu. Der Beleg zeigt eine bewusst leere Zuordnung als `auto_assignment_blocked: true`. Beim Update behalten bereits gespeicherte Zuordnungen und Beträge ihre Werte. Bisher unzugeordnete Belege bleiben für die automatische Zuordnung offen.
+Für den REST-Import übernimmt ein ausgelassenes `project_id` die bestehende Zuordnungsentscheidung und kann einen bisher ungeklärten Beleg über die Kostenstelle zuordnen. `project_id: null` hält den Beleg bewusst ohne Projekt. Eine angegebene Projekt-ID weist ihn diesem Projekt zu. Der Beleg zeigt eine bewusst leere Zuordnung als `auto_assignment_blocked: true`.
+
+Die Datenbankmigration `016_cost_assignment_override.sql` erhält die gespeicherten Zuordnungen und Beträge. Bei Altbelegen ohne Projekt kann die automatische Zuordnung weiterhin greifen.
 
 ### Kosten einzeln erfassen
 
