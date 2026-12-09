@@ -19,18 +19,26 @@ type Transfer = {
   {state:'known';offer_id:string}
 );
 
+const transferLockKey='hashtextextended($1::uuid::text,61279)';
+
+export async function lockOfferTransferUpdate(query:Query,projectId:string) {
+  const lock=await first<{acquired:boolean}>(query,
+    `SELECT pg_try_advisory_xact_lock(${transferLockKey}) AS acquired`,[projectId]);
+  if (!lock?.acquired) throw new DeskError(409,'Die Haben-Übergabe läuft bereits.');
+}
+
 export async function withOfferTransferLock<T>(projectId: string, run: (query: Query) => Promise<T>) {
   const connection = await db.reserve({signal:AbortSignal.timeout(2_000)});
   const args = [projectId];
   try {
     const lock = await first<{acquired:boolean}>(connection,
-      'SELECT pg_try_advisory_lock(hashtextextended($1::uuid::text,61279)) AS acquired', args);
+      `SELECT pg_try_advisory_lock(${transferLockKey}) AS acquired`, args);
     if (!lock?.acquired) throw new DeskError(409, 'Die Haben-Übergabe läuft bereits.');
     try {
       return await run(connection);
     } finally {
       try {
-        await connection.unsafe('SELECT pg_advisory_unlock(hashtextextended($1::uuid::text,61279))', args);
+        await connection.unsafe(`SELECT pg_advisory_unlock(${transferLockKey})`, args);
       } catch {
         // A pooled connection must never be returned with an outstanding session lock.
         await connection.close();
@@ -43,6 +51,13 @@ export async function withOfferTransferLock<T>(projectId: string, run: (query: Q
 
 export function readOfferTransfer(query: Query, projectId: string) {
   return first<Transfer>(query, 'SELECT * FROM haben_offer_transfers WHERE project_id=$1', [projectId]);
+}
+
+export async function requireKnownOfferOrigin(query:Query,projectId:string,offerId:string,origin:string) {
+  const transfer=await readOfferTransfer(query,projectId);
+  if (transfer?.offer_id===offerId && transfer.origin!==origin) {
+    throw new DeskError(409,'Die Haben-Adresse hat sich seit der Bestätigung geändert.');
+  }
 }
 
 export async function saveOfferConfirmation(query: Query, projectId: string, origin: string, snapshot: OfferSnapshot) {
@@ -90,13 +105,13 @@ export async function linkTransferredOffer(
   // Lock the expected customer mapping while applying the compare-and-set on the project.
   const linked = await first(query,`
     WITH customer AS MATERIALIZED (
-      SELECT id FROM contacts WHERE id=$2 AND haben_id=$3 FOR SHARE
+      SELECT id FROM contacts WHERE id=$2 AND haben_id=$3 AND haben_origin=$7 FOR SHARE
     )
     UPDATE projects SET haben_offer_id=$4,haben_offer=$5::text::jsonb,offer_ref=$6
     WHERE id=$1 AND contact_id IN (SELECT id FROM customer) AND haben_offer_id IS NULL AND offer_ref=''
     RETURNING id
   `, [projectId,transfer.snapshot.contactId,transfer.snapshot.customerId,transfer.offer_id,
     JSON.stringify({status:offer.status,url:offer.url,invoiceLink:null,fetchedAt:new Date().toISOString()}),
-    offer.number || transfer.offer_id]);
+    offer.number || transfer.offer_id,transfer.origin]);
   return Boolean(linked);
 }

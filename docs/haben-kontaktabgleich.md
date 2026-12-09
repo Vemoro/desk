@@ -17,7 +17,7 @@ Die vorgesehene Instanz lieferte am 25. November 2026 unter `/api/v1/openapi.jso
 
 ## Identität und Felder
 
-Desk speichert am Kontakt die UUID des zugehörigen Haben-Kontakts. Eine UUID kann in einer Desk-Instanz nur einem Desk-Kontakt zugeordnet sein. Desk koordiniert Einzelabgleich und Import anhand dieser UUID. Namen und E-Mail-Adressen dienen der Dublettenprüfung beim Import. Das Team bestätigt die Zuordnung zu einem vorhandenen Haben-Kontakt über dessen UUID. Desk erwartet in Detail- und Änderungsantworten dieselbe UUID und alle gemeinsamen Felder. Eine vorhandene Verknüpfung lässt sich über den Abgleich nicht auf einen anderen Kontakt umbiegen. Bei einem Wechsel auf eine andere Haben-Instanz prüfe die gespeicherten Zuordnungen vor dem Abgleich, denn die IDs beziehen sich auf die bisherige Instanz.
+Desk speichert am Kontakt die UUID des zugehörigen Haben-Kontakts sowie die bestätigte Basisadresse. Eine UUID kann in einer Desk-Instanz nur einem Desk-Kontakt zugeordnet sein. Desk koordiniert Einzelabgleich und Import anhand dieser UUID. Namen und E-Mail-Adressen dienen der Dublettenprüfung beim Import. Das Team bestätigt die Zuordnung zu einem vorhandenen Haben-Kontakt über dessen UUID. Desk erwartet in Detail- und Änderungsantworten dieselbe UUID und alle gemeinsamen Felder. Eine vorhandene Verknüpfung lässt sich über den Abgleich nicht auf einen anderen Kontakt umbiegen. Nach einem Adresswechsel sperrt Desk den Abgleich bestehender Zuordnungen und ausstehender Exporte von der bisherigen Adresse. Eine Token-Erneuerung an derselben Adresse erlaubt den weiteren Abgleich. Bei getrennten Haben-Backends unter derselben Adresse muss die Administration die Zuordnungen vor dem Abgleich prüfen.
 
 | Desk | Haben | Zuständigkeit |
 | --- | --- | --- |
@@ -29,6 +29,38 @@ Desk speichert am Kontakt die UUID des zugehörigen Haben-Kontakts. Eine UUID ka
 
 Die API von Haben kann mehrere E-Mail-Adressen für einen Kontakt zurückgeben. Desk überspringt solche Kontakte beim Sammelimport und bricht einen Einzelabgleich mit einem Hinweis auf die Feldgrenzen ab. Dasselbe gilt für andere Werte, die nicht in die Desk-Kontaktfelder passen. Fehlt in einer API-Antwort ein benötigtes Feld oder hat es den falschen Datentyp, meldet Desk einen Schnittstellenfehler. Ein Einzelabgleich behält dabei die bisherigen Werte. Ein Import verarbeitet die betroffene Seite erst nach einer gültigen Antwort. Desk sendet nur die drei gemeinsamen Felder. [Kontaktfelder in Haben](https://haben.app/kontakte.html) · [Haben-OpenAPI](https://haben.app/api.html)
 
+## Ursprüngliche Haben-Adresse für Altbestand bestätigen
+
+Nach der Migration bleiben vorhandene Haben-IDs, gespeicherte Feldstände und ausstehende Exporte erhalten. Für deren Herkunft verwende einen belegten früheren Konfigurationsstand oder eine dokumentierte Zuordnung. Aktuelle Erreichbarkeit, identische UUIDs und übereinstimmende Felder genügen als Herkunftsnachweis jeweils nicht. Bestätige nur Einträge, deren ursprüngliche Adresse feststeht.
+
+Bis zur Bestätigung sind der Einzelabgleich, die Wiederaufnahme einer Anlage und die Nutzung der Kunden-ID für einen Haben-Entwurf gesperrt. Lokale Kontakte und die CSV-Vorschau bleiben verwendbar.
+
+Wende zuerst alle Migrationen des installierten Desk-Stands an. Die Herkunftsbestätigung setzt `014_haben_contact_origin.sql` voraus. Führe die folgenden Befehle mit administrativem Shell-Zugriff aus. Setze `DATABASE_URL` für die Desk-Datenbank und `HABEN_URL` passend zur laufenden Desk-Instanz im Prozess, der den Befehl ausführt. Dann erstelle eine Vorschau für die ausgewählten Desk-Kontakt-IDs. Mehrere IDs derselben belegten Adresse können gemeinsam übergeben werden.
+
+```sh
+bun run haben:kontakt-herkunft preview https://haben.example.test 289af062-ba48-4003-bc70-9df14ed899ba > haben-auswahl.json
+```
+
+Prüfe die Adresse, die lokalen IDs, die vorhandenen Haben-IDs und den jeweils gespeicherten Exportstatus in der Vorschau. Bestätige dann dieselbe Adresse und die unveränderte Datei.
+
+```sh
+bun run haben:kontakt-herkunft apply https://haben.example.test haben-auswahl.json
+```
+
+Die Bestätigung arbeitet ausschließlich in der Desk-Datenbank. Sie ändert weder Kontaktdaten noch Projektbezüge. Wurde ein ausgewählter Eintrag zwischenzeitlich geändert, erstelle eine neue Vorschau für die weiterhin ungebundenen Einträge. Die erfolgreiche Wiederholung derselben Bestätigung meldet null weitere Änderungen.
+
+Für die eigenständige Compose-Installation verwende die Funktion `desk_compose` aus der Installationsanleitung. So gelten dasselbe Compose-Projekt und gegebenenfalls dieselbe Proxy-Konfiguration wie beim Start. Der laufende Desk-Dienst stellt die Datenbank- und Haben-Konfiguration bereit. Übergib die geprüfte Vorschaudatei beim Bestätigen über die Standardeingabe. [Eigenständiger Start mit Docker Compose](installation.md#eigenständiger-start-mit-docker-compose)
+
+```sh
+desk_compose exec -T desk \
+  bun scripts/haben-contact-origin.ts preview https://haben.example.test 289af062-ba48-4003-bc70-9df14ed899ba \
+  > haben-auswahl.json
+desk_compose exec -T desk \
+  bun scripts/haben-contact-origin.ts apply https://haben.example.test /dev/stdin < haben-auswahl.json
+```
+
+Die Vorschau enthält interne IDs und bleibt bei der Administration.
+
 ## Erstabgleich und Änderungen
 
 - **Import.** Wähle in Desk unter **Kontakte** die Aktion **Aus Haben importieren**. Desk liest die Haben-Liste seitenweise. Auf gültigen Seiten überspringt es archivierte Kontakte, Werte außerhalb der Desk-Feldgrenzen und UUIDs, die bereits zugeordnet sind. Gibt es einen unverknüpften Desk-Kontakt mit demselben Namen oder derselben nicht leeren E-Mail-Adresse, legt der Import keinen zweiten Kontakt an. Groß- und Kleinschreibung sind dabei unerheblich. Verknüpfe den vorhandenen Kontakt anschließend einzeln per UUID.
@@ -36,6 +68,8 @@ Die API von Haben kann mehrere E-Mail-Adressen für einen Kontakt zurückgeben. 
 - **Neuen Haben-Kontakt anlegen.** Suche zuerst in Haben nach einem vorhandenen Kontakt. Existiert keiner, starte **Abgleichen** mit leerem ID-Feld. Desk übernimmt die von Haben bestätigte UUID. Wenn es bereits einen Kontakt gibt, verwende dessen ID.
 - **Verknüpften Kontakt abgleichen.** Desk vergleicht die drei Felder auf beiden Seiten mit dem zuletzt bestätigten gemeinsamen Stand. Hat nur eine Seite Änderungen, übernimmt Desk deren Stand. Haben beide Seiten unterschiedliche Änderungen, wählt das Team **Desk übernehmen** oder **Haben übernehmen**. Die Auswahl gilt für die drei gemeinsamen Felder zusammen. Gleiche Werte benötigen keine Änderung in Haben.
 - **Archivierte oder fehlende Haben-Kontakte.** Desk behält den lokalen Kontakt und seine Zuordnungen. Ein archivierter Kontakt wird beim Einzelabgleich abgewiesen. Wenn Haben einen verknüpften Kontakt nicht mehr findet, zeigt Desk den Fehler zur bestehenden Zuordnung.
+
+API-Aufrufer verwenden bei einer Konfliktentscheidung mit `prefer` die in der Konfliktantwort gelieferte Adresse `origin` unverändert als `expected_origin`. Ohne dieses Feld lehnt Desk die Eingabe ab. Stimmt die Adresse inzwischen nicht mehr, antwortet Desk mit HTTP 409. Lade dann den Kontaktvergleich erneut.
 
 ## Nach Fehlern wiederholen
 

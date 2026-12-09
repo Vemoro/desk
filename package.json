@@ -17,6 +17,7 @@
     "migrate": "bun scripts/migrate.ts",
     "admin": "bun scripts/admin.ts",
     "zammad:confirm": "bun scripts/zammad-confirm.ts",
+    "haben:kontakt-herkunft": "bun scripts/haben-contact-origin.ts",
     "demo": "bun scripts/demo.ts",
     "e2e": "playwright test --project core",
     "docs:screenshots": "playwright test --project screenshots",

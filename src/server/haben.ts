@@ -4,7 +4,9 @@ import { DeskError, required } from './errors';
 import { getProject, lockPlanning, type Project } from './core';
 import { recordStage } from './project-history';
 import { integration, RemoteError } from './remote';
-import { habenOfferStatus, schemas, type habenContactInput } from './contracts';
+import { habenOfferStatus, schemas, type habenContactInput, type habenContactResponse } from './contracts';
+import { requireHabenContactOrigin } from './haben-contact-origin';
+import { lockOfferTransferUpdate, requireKnownOfferOrigin } from './haben-offer-transfers';
 
 const offerSchema = z.object({
   id: z.uuid(), number: z.string().nullable().optional(), contactId: z.uuid().nullable().optional(),
@@ -16,11 +18,10 @@ const contactSchema = z.object({
 });
 type RemoteContact = z.infer<typeof contactSchema>;
 type Fields = { name: string; email: string; phone: string };
-type Local = Fields & { id: string; haben_id: string | null; haben_baseline: Fields | null; haben_export_pending: boolean };
-type ContactSyncResult =
-  | { action:'exported' | 'linked' | 'pulled' | 'pushed' }
-  | { action:'error'; message:string }
-  | { action:'conflict'; haben_id:string; desk:Fields; haben:Fields };
+type Local = Fields & {
+  id:string; haben_id:string|null; haben_origin:string|null; haben_baseline:Fields|null; haben_export_pending:boolean;
+};
+type ContactSyncResult=z.infer<typeof habenContactResponse>;
 const sharedFields = schemas.contacts.pick({name:true,email:true,phone:true});
 const incompatibleContact = 'Name, E-Mail oder Telefon entsprechen nicht den Desk-Kontaktfeldern. Prüfe auch, ob mehrere E-Mail-Adressen eingetragen sind.';
 const exportClaimed = Symbol('exportClaimed');
@@ -28,14 +29,17 @@ const rejectedCreateStatuses = new Set([400,401,403,413,415,422,429]);
 
 export async function syncOffer(projectId: string, offerId?: string, actorId?: string) {
   const existing = await getProject(projectId);
-  const id = offerId ?? existing.haben_offer_id;
+  const id = (offerId ?? existing.haben_offer_id)?.toLowerCase();
   if (!id) throw new DeskError(400, 'Zuerst eine Haben-Angebots-ID angeben.');
   const haben = integration('HABEN');
+  await requireKnownOfferOrigin(db,projectId,id,haben.origin);
   const response = offerSchema.safeParse(await haben.request(`/angebote/${id}`));
   if (!response.success || response.data.id !== id) throw new RemoteError('Haben hat kein gültiges Angebot geliefert.');
   const offer = response.data;
   const invoiceLink = offer.invoiceId ? `${haben.origin}/rechnungen/${offer.invoiceId}` : null;
   return db.begin(async transaction=>{
+    await lockOfferTransferUpdate(transaction,projectId);
+    await requireKnownOfferOrigin(transaction,projectId,id,haben.origin);
     await lockPlanning(transaction);
     const current = await getProject(projectId,transaction);
     // Compare the saved offer snapshots after the remote read, for refreshes and relinking alike.
@@ -85,19 +89,20 @@ async function requireAvailableHabenContact(query:Query, remoteId:string, localI
   if (duplicate) throw new DeskError(409, 'Dieser Haben-Kontakt gehört schon zu einem anderen Desk-Kontakt.');
 }
 
-async function storeContact(query:Query, id:string, remoteId:string, value:Fields,
+async function storeContact(query:Query, id:string, remoteId:string, origin:string, value:Fields,
   action:'exported' | 'linked' | 'pulled' | 'pushed'):Promise<ContactSyncResult> {
   await query.unsafe(`UPDATE contacts SET haben_id=$2,haben_baseline=($3::text)::jsonb,haben_export_pending=false,
-    name=$4,email=$5,phone=$6 WHERE id=$1`, [id,remoteId,JSON.stringify(value),value.name,value.email,value.phone]);
+    name=$4,email=$5,phone=$6,haben_origin=$7 WHERE id=$1`, [id,remoteId,JSON.stringify(value),value.name,value.email,value.phone,origin]);
   return { action };
 }
 
 async function finishContactExport(haben:ReturnType<typeof integration>, id:string):Promise<ContactSyncResult> {
   return db.begin(async (transaction):Promise<ContactSyncResult>=>{
     const local = await lockContact(transaction,id);
+    requireHabenContactOrigin(local.haben_origin,haben.origin);
     // An explicit recovery may have linked the contact since the export was claimed.
     if (local.haben_id) return { action:'linked' };
-    const clearPending = () => transaction.unsafe('UPDATE contacts SET haben_export_pending=false WHERE id=$1', [id]);
+    const clearPending = () => transaction.unsafe('UPDATE contacts SET haben_export_pending=false,haben_origin=NULL WHERE id=$1', [id]);
     const data = deskFields(local);
     if (!sharedFields.safeParse(data).success) {
       await clearPending();
@@ -108,7 +113,7 @@ async function finishContactExport(haben:ReturnType<typeof integration>, id:stri
         name:data.name,email:data.email,telefon:data.phone,
       }));
       await requireAvailableHabenContact(transaction,remote.id,id);
-      return storeContact(transaction,id,remote.id,fields(remote),'exported');
+      return storeContact(transaction,id,remote.id,haben.origin,fields(remote),'exported');
     } catch (error) {
       if (error instanceof RemoteError && error.upstream && rejectedCreateStatuses.has(error.upstream)) {
         await clearPending();
@@ -122,9 +127,13 @@ async function finishContactExport(haben:ReturnType<typeof integration>, id:stri
 
 export async function syncContact(id: string, input: z.infer<typeof habenContactInput>):Promise<ContactSyncResult> {
   const haben = integration('HABEN');
+  if (input.prefer && input.expected_origin!==haben.origin) {
+    throw new DeskError(409,'Vergleiche die Kontakte erneut. Die angezeigte Haben-Adresse muss bestätigt sein.');
+  }
   const linkId = input.link_id?.toLowerCase();
   const prepared = await db.begin(async (transaction):Promise<ContactSyncResult | typeof exportClaimed | { linkForWrite:string }> => {
     const local = await lockContact(transaction,id);
+    if (local.haben_id || local.haben_export_pending) requireHabenContactOrigin(local.haben_origin,haben.origin);
     const data = deskFields(local);
     if (linkId && local.haben_id && linkId !== local.haben_id) throw new DeskError(409, 'Dieser Kontakt ist bereits verknüpft.');
     const linked = local.haben_id ?? linkId;
@@ -134,32 +143,32 @@ export async function syncContact(id: string, input: z.infer<typeof habenContact
         throw new DeskError(409,incompatibleContact);
       }
       // Commit the intent before making a non-idempotent request.
-      await transaction.unsafe('UPDATE contacts SET haben_export_pending=true WHERE id=$1', [id]);
+      await transaction.unsafe('UPDATE contacts SET haben_export_pending=true,haben_origin=$2 WHERE id=$1', [id,haben.origin]);
       return exportClaimed;
     }
     await requireAvailableHabenContact(transaction,linked,id);
     const remote = readContact(await haben.request(`/kontakte/${linked}`),linked);
     const remoteFields = fields(remote);
-    if (same(local, remoteFields)) return storeContact(transaction,id,linked,remoteFields,'linked');
+    if (same(local, remoteFields)) return storeContact(transaction,id,linked,haben.origin,remoteFields,'linked');
     if (input.prefer === 'haben' || (!input.prefer && same(local,local.haben_baseline))) {
-      return storeContact(transaction,id,linked,remoteFields,'pulled');
+      return storeContact(transaction,id,linked,haben.origin,remoteFields,'pulled');
     }
     if (input.prefer === 'desk' || (!input.prefer && same(remoteFields,local.haben_baseline))) {
       if (!sharedFields.safeParse(data).success) throw new DeskError(409,incompatibleContact);
       if (!local.haben_id) {
         // A failed initial PATCH must leave a known target for the next read.
-        await transaction.unsafe('UPDATE contacts SET haben_id=$2,haben_export_pending=false WHERE id=$1',[id,linked]);
+        await transaction.unsafe('UPDATE contacts SET haben_id=$2,haben_export_pending=false,haben_origin=$3 WHERE id=$1',[id,linked,haben.origin]);
         return { linkForWrite:linked };
       }
       const saved = readContact(await haben.request(`/kontakte/${linked}`,'PATCH',{
         name:data.name,email:data.email,telefon:data.phone,
       }),linked);
-      return storeContact(transaction,id,linked,fields(saved),'pushed');
+      return storeContact(transaction,id,linked,haben.origin,fields(saved),'pushed');
     }
-    return { action: 'conflict', haben_id: linked, desk:data, haben:remoteFields };
+    return { action:'conflict',haben_id:linked,origin:haben.origin,desk:data,haben:remoteFields };
   });
   if (prepared === exportClaimed) return finishContactExport(haben,id);
-  if ('linkForWrite' in prepared) return syncContact(id,{link_id:prepared.linkForWrite,prefer:'desk'});
+  if ('linkForWrite' in prepared) return syncContact(id,{link_id:prepared.linkForWrite,prefer:'desk',expected_origin:haben.origin});
   return prepared;
 }
 
@@ -176,11 +185,11 @@ export async function pullContacts() {
       if (!sharedFields.safeParse(value).success) continue;
       const saved = await db.begin(async transaction=>{
         await lockHabenContact(transaction,remote.id);
-        return first(transaction, `INSERT INTO contacts(name,email,phone,haben_id,haben_baseline)
-          SELECT $1::text,$2::text,$3::text,$4::uuid,($5::text)::jsonb
+        return first(transaction, `INSERT INTO contacts(name,email,phone,haben_id,haben_baseline,haben_origin)
+          SELECT $1::text,$2::text,$3::text,$4::uuid,($5::text)::jsonb,$6::text
           WHERE NOT EXISTS (SELECT 1 FROM contacts WHERE haben_id IS NULL
             AND (lower(name)=lower($1) OR ($2<>'' AND lower(email)=lower($2))))
-          ON CONFLICT (haben_id) DO NOTHING RETURNING id`, [value.name,value.email,value.phone,remote.id,JSON.stringify(value)]);
+          ON CONFLICT (haben_id) DO NOTHING RETURNING id`, [value.name,value.email,value.phone,remote.id,JSON.stringify(value),haben.origin]);
       });
       if (saved) imported++;
     }

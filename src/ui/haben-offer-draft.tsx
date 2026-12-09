@@ -27,7 +27,7 @@ export function HabenOfferDraft({projectId,customer,positions,run,onCanCreate}:{
   const sending=useRef(false);
   const path='projects/'+projectId+'/haben-offer-draft';
   const editable=view?.state==='ready' || view?.state==='rejected';
-  const canCreate=editable && view?.customerId!=null && customer?.haben_id===view.customerId &&
+  const canCreate=editable && !view?.customerOriginProblem && view?.customerId!=null && customer?.haben_id===view.customerId &&
     positions.length>0 && positions.length<=200;
   useEffect(()=>{
     onCanCreate(canCreate);
@@ -86,10 +86,11 @@ export function HabenOfferDraft({projectId,customer,positions,run,onCanCreate}:{
     {problem && <p role="alert" className="inline-error">{problem}</p>}
     {view && transferMessage[view.state] && <p role="status">{transferMessage[view.state]}</p>}
     {view?.retryBlocker && <p>{retryMessage[view.retryBlocker]}</p>}
-    {editable && <OfferConfirmation view={view} positions={positions} customer={customer} pending={pending} send={send}/>}
+    {view?.customerOriginProblem && <p>{view.customerOriginProblem}</p>}
+    {editable && !view.customerOriginProblem && <OfferConfirmation view={view} positions={positions} customer={customer} pending={pending} send={send}/>}
     {showConfirmed && <ConfirmedOffer view={view}/>}
     {view?.url && <a href={view.url} target="_blank" rel="noreferrer">Angebot in Haben öffnen</a>}
-    {showConfirmed && !view.retryBlocker && <div className="actions">
+    {showConfirmed && !view.retryBlocker && !view.customerOriginProblem && <div className="actions">
       <button type="button" disabled={pending} onClick={()=>void send()}>
         {view.state==='pending' ? 'Übergabe erneut versuchen' : 'Haben-Stand prüfen'}
       </button>

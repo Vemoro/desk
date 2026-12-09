@@ -129,7 +129,17 @@ export const costBatchLimit = 500;
 export const costBatch = z.strictObject({ entries: z.array(costInput).min(1).max(costBatchLimit) });
 export const costAssignment = z.strictObject({ project_id: id.nullable() });
 export const habenOfferInput = z.strictObject({ id });
-export const habenContactInput = z.strictObject({ link_id: id.optional(), prefer: z.enum(['desk','haben']).optional() });
+const habenOrigin=z.url().max(500);
+export const habenContactInput = z.union([
+  z.strictObject({link_id:id.optional(),prefer:z.never().optional(),expected_origin:z.never().optional()}),
+  z.strictObject({link_id:id.optional(),prefer:z.enum(['desk','haben']),expected_origin:habenOrigin}),
+]);
+const habenContactFields=z.strictObject({name:z.string(), email:z.string(), phone:z.string()});
+export const habenContactResponse = z.union([
+  z.strictObject({action:z.enum(['exported','linked','pulled','pushed'])}),
+  z.strictObject({action:z.literal('error'),message:z.string()}),
+  z.strictObject({action:z.literal('conflict'),haben_id:id,origin:habenOrigin,desk:habenContactFields,haben:habenContactFields}),
+]);
 export const zammadRecordId = z.number().int().positive();
 export const ticketId = zammadRecordId.max(2_147_483_647);
 export const zammadLinkInput = z.strictObject({ id: ticketId });

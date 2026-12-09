@@ -1,6 +1,7 @@
 import { expect,test } from 'bun:test';
 import { db,first } from '../src/server/db';
 import { required } from '../src/server/errors';
+import { syncOffer } from '../src/server/haben';
 import { confirmHabenOffer,habenOfferTransferStatus,retryHabenOffer } from '../src/server/haben-offer-drafts';
 
 if (!process.env.DATABASE_URL || !new URL(process.env.DATABASE_URL).pathname.endsWith('_test')) {
@@ -34,6 +35,7 @@ async function withOfferTest(
   const previous=new Map(Object.keys(values).map(key=>[key,process.env[key]]));
   try {
     Object.assign(process.env,values);
+    await db.unsafe('UPDATE contacts SET haben_origin=$2 WHERE id=$1',[source.id,origin]);
     await db.unsafe("INSERT INTO lines(project_id,kind,name,quantity,unit_cents) VALUES ($1,'sell',$2,$3,$4)",
       [projectId,position.name,position.quantity,position.unit_cents]);
     await run({projectId,customerId:source.haben_id,origin});
@@ -56,6 +58,36 @@ function providerOffer(input:{externalId:string;contactId:string},id:string,orig
       heading:'',detail:'',itemNumber:'',arbeitskosten:false,subtotalAfter:false,hidePrice:false}],
   };
 }
+
+test('Auch der Abgleich im Projektüberblick bindet bekannte Angebote an ihre Transferadresse',async()=>{
+  const id=crypto.randomUUID();
+  await withOfferTest(async request=>{
+    const url=new URL(request.url);
+    if(url.pathname.endsWith('/openapi.json')) return Response.json(contract);
+    if(request.method==='GET') return Response.json({id,listStatus:'entwurf',number:'Musterangebot'});
+    const input=await request.json() as {externalId:string;contactId:string};
+    return Response.json(providerOffer(input,id,url.origin),{status:201,headers:{Location:'/api/v1/angebote/'+id}});
+  },async({projectId,customerId,origin})=>{
+    expect(await confirmHabenOffer(projectId,confirmation(customerId,origin))).toMatchObject({state:'linked'});
+    const stored=()=>first(db,'SELECT haben_offer,offer_ref,invoice_ref FROM projects WHERE id=$1',[projectId]);
+    const before=await stored();
+    let bRequests=0;
+    const foreign=Bun.serve({hostname:'127.0.0.1',port:0,fetch:()=>{
+      bRequests++;
+      return Response.json({id,listStatus:'abgerechnet',number:'Fremdes Angebot',invoiceNumber:'Fremde Rechnung'});
+    }});
+    try {
+      process.env.HABEN_URL=`http://127.0.0.1:${foreign.port}`;
+      await expect(retryHabenOffer(projectId)).rejects.toThrow('Haben-Adresse');
+      await expect(syncOffer(projectId,id.toUpperCase())).rejects.toThrow('Haben-Adresse');
+      await expect(syncOffer(projectId)).rejects.toThrow('Haben-Adresse');
+      expect(bRequests).toBe(0);
+      expect(await stored()).toEqual(before);
+      process.env.HABEN_URL=origin;
+      expect(await syncOffer(projectId)).toMatchObject({offer_ref:'Musterangebot'});
+    } finally { await foreign.stop(true); }
+  });
+});
 
 test('Serialisiert POST, behält die Bestätigung nach unklarer Antwort und verwendet die Haben-ID nach Wiederholung',async()=>{
   const started=Promise.withResolvers<void>();
@@ -90,6 +122,14 @@ test('Serialisiert POST, behält die Bestätigung nach unklarer Antwort und verw
     } finally { finish.resolve(); }
     expect(await firstPost).toBeInstanceOf(Error);
     await db.unsafe("UPDATE lines SET name='Geänderte Kalkulation' WHERE project_id=$1",[projectId]);
+    await db.unsafe('UPDATE contacts SET haben_origin=NULL WHERE haben_id=$1',[customerId]);
+    await expect(retryHabenOffer(projectId)).rejects.toThrow('ursprüngliche Haben-Adresse');
+    expect(await habenOfferTransferStatus(projectId)).toMatchObject({
+      state:'pending',confirmedPositions:[{description:'Montage'}],
+      customerOriginProblem:'Lass die ursprüngliche Haben-Adresse für diese Kontaktzuordnung bestätigen.',
+    });
+    expect(requests).toHaveLength(1);
+    await db.unsafe('UPDATE contacts SET haben_origin=$2 WHERE haben_id=$1',[customerId,origin]);
     process.env.HABEN_OFFER_TAX_TREATMENT='kleinunternehmer';
     await expect(retryHabenOffer(projectId)).rejects.toThrow('Steuerbehandlung');
     expect(requests).toHaveLength(1);
@@ -155,6 +195,41 @@ test('Blockiert einen POST ohne den veröffentlichten Angebotsvertrag',async()=>
     await expect(confirmHabenOffer(projectId,confirmation(customerId,origin))).rejects.toThrow('Haben-Version');
     expect(posts).toBe(0);
     expect(await habenOfferTransferStatus(projectId)).toMatchObject({state:'ready',confirmedPositions:[]});
+  });
+});
+
+test('Eine neue Angebotsübergabe verwendet eine Kunden-UUID der alten Instanz nicht auf der neuen',async()=>{
+  await withOfferTest(()=>Response.json(contract),async({projectId,customerId})=>{
+    let bRequests=0;
+    const service=Bun.serve({hostname:'127.0.0.1',port:0,fetch:()=>{
+      bRequests++;
+      return Response.json(contract);
+    }});
+    try {
+      const newOrigin=`http://127.0.0.1:${service.port}`;
+      process.env.HABEN_URL=newOrigin;
+      process.env.HABEN_OFFER_TAX_ORIGIN=newOrigin;
+      expect(await habenOfferTransferStatus(projectId)).toMatchObject({
+        state:'ready',customerOriginProblem:'Diese Kontaktzuordnung gehört zu einer anderen Haben-Adresse.',
+      });
+      await expect(confirmHabenOffer(projectId,confirmation(customerId,newOrigin))).rejects.toThrow('anderen Haben-Adresse');
+      expect(bRequests).toBe(0);
+      expect(await first(db,'SELECT project_id FROM haben_offer_transfers WHERE project_id=$1',[projectId])).toBeUndefined();
+    } finally { await service.stop(true); }
+  });
+});
+
+test('Speichert die bekannte ID, ohne nach verspäteter Antwort eine inzwischen fremde Zuordnung zu verknüpfen',async()=>{
+  const id=crypto.randomUUID();
+  await withOfferTest(async request=>{
+    const url=new URL(request.url);
+    if(url.pathname.endsWith('/openapi.json')) return Response.json(contract);
+    const received=await request.json() as {externalId:string;contactId:string};
+    await db.unsafe('UPDATE contacts SET haben_origin=$2 WHERE haben_id=$1',[received.contactId,'https://andere-haben.example.test']);
+    return Response.json(providerOffer(received,id,url.origin),{status:201,headers:{Location:'/api/v1/angebote/'+id}});
+  },async({projectId,customerId,origin})=>{
+    expect(await confirmHabenOffer(projectId,confirmation(customerId,origin))).toMatchObject({state:'review',url:origin+'/angebote/'+id});
+    expect(await first(db,'SELECT haben_offer_id FROM projects WHERE id=$1',[projectId])).toEqual({haben_offer_id:null});
   });
 });
 

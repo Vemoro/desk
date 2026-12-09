@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { projectTimelineResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
+import { habenContactResponse, projectTimelineResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -135,7 +135,8 @@ action('POST','/costs/manual','Manuellen Ist-Kosten-Beleg speichern',manualCostI
     'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ändere die Projektzuordnung in der Zeile des vorhandenen Belegs.'));
 action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,({path},input)=>assignCost(path[1],input.project_id));
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
-action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input));
+action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input),
+  {response:habenContactResponse});
 action('POST','/projects/{id}/haben-offer','Haben-Angebot verknüpfen oder aktualisieren',habenOfferInput.partial(),({actor,path},input)=>syncOffer(path[1],input.id,actor.id));
 get('/projects/{id}/haben-offer-draft','Übergabe eines Haben-Angebotsentwurfs lesen',
   ({path})=>habenOfferTransferStatus(id.parse(path[1])),{response:habenOfferTransferView});
