@@ -8,7 +8,7 @@ const initialLink='https://vorgaenge.example.test/alt';
 const newLink='https://vorgaenge.example.test/neu';
 const initialCommunication='Bisherige Kommunikationsnotiz';
 
-async function createProject(page:Page) {
+async function createProject(page:Page,due:string|null=initialDue) {
   await signIn(page);
   const headers={Origin:new URL(page.url()).origin};
   const suffix=crypto.randomUUID().slice(0,8);
@@ -16,7 +16,7 @@ async function createProject(page:Page) {
   const contact=await page.request.post('/api/v1/contacts',{headers,data:{name:'Muster Kontakt '+suffix}});
   expect(contact.status()).toBe(201);
   const created=await page.request.post('/api/v1/projects',{headers,data:{
-    name,contact_id:(await contact.json()).id,due:initialDue,notes:initialNotes,cost_center:'PR-'+suffix,
+    name,contact_id:(await contact.json()).id,due,notes:initialNotes,cost_center:'PR-'+suffix,
     external_link:initialLink,communication_note:initialCommunication,
   }});
   expect(created.status()).toBe(201);
@@ -221,6 +221,34 @@ test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Pro
   await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
   expect(writes).toEqual([{notes:draft}]);
   await expect(page.getByRole('heading',{name:remoteName,exact:true})).toBeVisible();
+});
+
+test('Ein teilweise eingegebener Termin bleibt bei der Aktualisierung erhalten',async({page})=>{
+  const {id,name,headers}=await createProject(page,null);
+  await project(page,name);
+  await page.route('**/api/v1/projects?*',route=>
+    route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
+  await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+  const refresh=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
+  await expect(refresh).toBeVisible();
+  const newerName=name+' aktualisiert';
+  const saved=await page.request.patch('/api/v1/projects/'+id,{headers,data:{name:newerName}});
+  expect(saved.ok()).toBeTruthy();
+
+  const due=projectForm(page).due;
+  const fieldsInvalid=()=>due.evaluate((field:HTMLInputElement)=>field.validity.badInput);
+  const read=holdRoute();
+  await page.route('**/api/v1/projects?*',read.resolve,{times:1});
+  await refresh.click();
+  const pending=await read.request;
+  try {
+    await due.click({position:{x:22,y:17}});
+    await due.press('ArrowUp');
+    await expect.poll(fieldsInvalid).toBe(true);
+    await expect(due).toHaveValue('');
+  } finally {await pending.continue();}
+  await expect(page.getByRole('heading',{name:newerName,exact:true})).toBeVisible();
+  await expect.poll(fieldsInvalid).toBe(true);
 });
 
 for(const sameField of [false,true]) test(`Eine verspätete PATCH-Antwort erhält den neueren Projektnamen (${sameField?'gleiches Feld':'anderes Feld'})`,async({page,browser})=>{
