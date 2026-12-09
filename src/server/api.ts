@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { habenContactResponse, projectTimelineResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
+import { habenContactResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -113,7 +113,7 @@ get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async
   return rows(db,"SELECT name,quantity,unit_cents FROM lines WHERE project_id=$1 AND kind='sell' ORDER BY id",[path[1]]);
 });
 get('/reservations','Reservierungen auflisten',({limit,offset})=>listReservations(limit,offset),
-  {pageOrder:'Startzeit, bei gleichem Start Personal vor Geräten und Material, ID'});
+  {pageOrder:'Startzeit, bei gleichem Start Personal vor Geräten und Material, ID',response:reservationListResponse});
 get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',({searchParams,limit,offset})=>{
   const {from,to}=planningRange.parse(Object.fromEntries(searchParams));
   return listPlanningReservations(from,to,limit,offset);
