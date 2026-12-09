@@ -12,6 +12,10 @@ const transferMessage:Partial<Record<View['state'],string>>={
   review:'Prüfe das vorhandene Angebot in Haben. Wenn es zum Projekt gehört, kannst du es im Projektüberblick unter „Haben-Angebot“ verknüpfen.',
   missing:'Das gespeicherte Angebot wurde in Haben nicht gefunden.',
 };
+const retryMessage:Record<NonNullable<View['retryBlocker']>,string>={
+  notConfigured:'Haben ist derzeit nicht eingerichtet. Lass die ursprüngliche Verbindung wiederherstellen, um die Übergabe abzugleichen.',
+  differentOrigin:'Die konfigurierte Haben-Adresse wurde geändert. Der Abgleich ist mit der ursprünglichen Adresse möglich.',
+};
 
 export function HabenOfferDraft({projectId,customer,positions,run,onCanCreate}:{
   projectId:string;customer:{name:string;haben_id?:string}|undefined;positions:OfferPosition[];run:Run;
@@ -81,10 +85,11 @@ export function HabenOfferDraft({projectId,customer,positions,run,onCanCreate}:{
     <h3>Entwurf in Haben</h3>
     {problem && <p role="alert" className="inline-error">{problem}</p>}
     {view && transferMessage[view.state] && <p role="status">{transferMessage[view.state]}</p>}
+    {view?.retryBlocker && <p>{retryMessage[view.retryBlocker]}</p>}
     {editable && <OfferConfirmation view={view} positions={positions} customer={customer} pending={pending} send={send}/>}
     {showConfirmed && <ConfirmedOffer view={view}/>}
     {view?.url && <a href={view.url} target="_blank" rel="noreferrer">Angebot in Haben öffnen</a>}
-    {showConfirmed && <div className="actions">
+    {showConfirmed && !view.retryBlocker && <div className="actions">
       <button type="button" disabled={pending} onClick={()=>void send()}>
         {view.state==='pending' ? 'Übergabe erneut versuchen' : 'Haben-Stand prüfen'}
       </button>
