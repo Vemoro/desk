@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { holdRoute, project, settleResponse, signIn } from './session';
+import { holdRoute, project, signIn } from './session';
 
 const initialDue='2033-04-15';
 const newDue='2033-04-23';
@@ -193,11 +193,8 @@ test('Ein nachgeladener Vorgangslink bleibt bei einer offenen Kommunikationsnoti
     await form.notes.fill(draft);
     const changed=await page.request.patch('/api/v1/projects/'+id,{headers,data:{external_link:newLink}});
     expect(changed.ok()).toBeTruthy();
-    const response=await route.fetch();
-    expect(response.ok()).toBeTruthy();
-    await settleResponse(page,route,await response.json());
   } finally {
-    await route.fallback().catch(()=>{});
+    await route.continue();
   }
   await expect(retry).toBeHidden();
   await expect(form.notes).toHaveValue(draft);
