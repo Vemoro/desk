@@ -146,6 +146,58 @@ test('Projektdaten übernehmen den normalisierten Stand auch nach einem fehlgesc
   await expect(form.notes).toHaveValue('');
 });
 
+test('Weitere Projektdaten warten nach dem Ansichtswechsel nur auf den ersten PATCH',async({page})=>{
+  const {id,name}=await createProject(page);
+  await project(page,name);
+  const form=projectForm(page);
+  const writes=projectWrites(page,id);
+  const savedName=name+' bestätigt';
+  const savedNotes='Nach dem Ansichtswechsel ergänzt';
+  const firstWrite=holdRoute();
+  await page.route('**/api/v1/projects/'+id,firstWrite.resolve,{times:1});
+
+  const projectsList='**/api/v1/projects?*';
+  const refreshError={status:503,json:{error:'Simulierter Abruffehler.'}};
+  await page.route(projectsList,route=>route.fulfill(refreshError),{times:1});
+  const firstRead=holdRoute();
+  await page.route(projectsList,firstRead.resolve,{times:1});
+
+  await form.name.fill(savedName);
+  await form.save.click();
+  const firstRoute=await firstWrite.request;
+  const firstResponse=await firstRoute.fetch();
+  expect(firstResponse.ok()).toBeTruthy();
+
+  const noteResponse=page.waitForResponse(response=>{
+    const request=response.request();
+    return request.method()==='PATCH' && new URL(request.url()).pathname==='/api/v1/projects/'+id &&
+      request.postDataJSON().notes===savedNotes;
+  });
+  try {
+    await communication(page).click();
+    await page.getByRole('link',{name:'Überblick',exact:true}).click();
+    await form.notes.fill(savedNotes);
+    await form.save.click();
+    await expect(form.notes).toBeDisabled();
+    await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    expect.soft(writes).toEqual([{name:savedName}]);
+  } finally {
+    await firstRoute.fulfill({response:firstResponse});
+  }
+
+  const pendingRead=await firstRead.request;
+  try {
+    expect((await noteResponse).ok()).toBeTruthy();
+    expect(writes).toEqual([{name:savedName},{notes:savedNotes}]);
+  } finally {
+    await pendingRead.fulfill(refreshError);
+  }
+  await expect(page.getByRole('button',{name:'Ansicht aktualisieren',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:savedName,exact:true})).toBeVisible();
+  await expect(form.name).toHaveValue(savedName);
+  await expect(form.notes).toHaveValue(savedNotes);
+});
+
 test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Projektnotiz',async({page})=>{
   const {id,name,headers}=await createProject(page);
   await project(page,name);
