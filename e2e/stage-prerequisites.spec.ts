@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { projectResponse } from '../src/server/contracts';
-import { project, signIn } from './session';
+import { holdRoute, project, signIn } from './session';
 
 test('Fehlende Referenzen sperren nur den betreffenden Projektübergang bis zum Speichern',async({page})=>{
   await page.setViewportSize({width:375,height:812});
@@ -72,4 +72,104 @@ test('Eine gespeicherte Haben-Angebots-ID genügt bei deaktivierter Anbindung',a
   await expect(page.getByRole('button',{name:'Angebot',exact:true})).toBeEnabled();
   await expect(page.getByText(/zuerst das Feld/)).toHaveCount(0);
   await expect(page.getByText('Haben-Angebot',{exact:true})).toHaveCount(0);
+});
+
+
+async function expectConflictAfterFocusChange(page:Page,path:string,save:Locator,alert:Locator,message:string) {
+  const held=holdRoute();
+  await page.route('**'+path,held.resolve,{times:1});
+  await save.press('Enter');
+  const route=await held.request;
+  expect(route.request().method()).toBe('PATCH');
+  const response=await route.fetch();
+  expect(response.status()).toBe(409);
+
+  const projectName=page.getByRole('textbox',{name:'Projektname',exact:true});
+  await projectName.evaluate(input=>input.scrollIntoView({block:'center'}));
+  await projectName.click();
+  await expect(projectName).toBeFocused();
+  await expect(projectName).toBeInViewport({ratio:1});
+  const scrollY=await page.evaluate(()=>window.scrollY);
+
+  await route.fulfill({response});
+  await expect(alert).toHaveText(message);
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await expect(projectName).toBeFocused();
+  await expect(projectName).toBeInViewport({ratio:1});
+  expect(await page.evaluate(()=>window.scrollY)).toBe(scrollY);
+}
+
+test('Veraltetes Referenzformular meldet den Abrechnungskonflikt am Smartphone beim Speichern',async({page,browser})=>{
+  await page.setViewportSize({width:375,height:812});
+  await signIn(page);
+  const headers={Origin:new URL(page.url()).origin};
+  const contact=(await (await page.request.get('/api/v1/contacts')).json())[0];
+  const name='Muster Abschluss '+crypto.randomUUID().slice(0,8);
+  const created=await page.request.post('/api/v1/projects',{
+    headers,data:{name,contact_id:contact.id,offer_ref:'ANG-295',invoice_ref:'RE-295'},
+  });
+  expect(created.status()).toBe(201);
+  const path='/api/v1/projects/'+(await created.json()).id;
+  for(const stage of ['planning','offered','confirmed','running']) {
+    expect((await page.request.patch(path+'/stage',{headers,data:{stage}})).ok()).toBeTruthy();
+  }
+  await page.reload();
+  await page.getByRole('button',{name:'Menü',exact:true}).click();
+  await project(page,name);
+  const form=page.locator('form').filter({has:page.getByRole('button',{name:'Referenzen speichern',exact:true})});
+  const invoice=form.getByLabel('Rechnungsreferenz');
+  const save=form.getByRole('button',{name:'Referenzen speichern',exact:true});
+  const message='Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.';
+  await invoice.fill('');
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await save.evaluate(button=>{
+    button.scrollIntoView({block:'end'});
+    window.scrollBy(0,4);
+  });
+  await expect(save).toBeInViewport({ratio:1});
+
+  const colleague=await browser.newPage({baseURL:new URL(page.url()).origin});
+  try {
+    await signIn(colleague);
+    expect((await colleague.request.patch(path+'/stage',{headers,data:{stage:'complete'}})).ok()).toBeTruthy();
+    const conflict=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
+    await page.keyboard.press('Enter');
+    expect((await conflict).status()).toBe(409);
+    const alert=page.getByRole('alert');
+    await expect(alert).toHaveText(message);
+    await expect(alert).toBeInViewport({ratio:1});
+    await expect(save).toBeInViewport({ratio:1});
+    await expect(form.getByRole('alert')).toHaveText(message);
+    await expect(save).toBeFocused();
+    await expect(save).toHaveAccessibleDescription(message);
+    await expect(invoice).toHaveValue('');
+    expect(await (await colleague.request.get(path)).json()).toMatchObject({stage:'complete',invoice_ref:'RE-295'});
+    await expectConflictAfterFocusChange(page,path,save,alert,message);
+
+    await page.reload();
+    await expect(page.getByText(message,{exact:true})).toBeVisible();
+    await invoice.fill('   ');
+    await save.press('Enter');
+    await expect(invoice).toBeFocused();
+    await expect(invoice).toHaveAttribute('aria-invalid','true');
+    await invoice.fill('RE-295-Korrektur');
+    await save.press('Enter');
+    await expect(page.getByText('Referenzen gespeichert.',{exact:true})).toBeVisible();
+
+    const storedReference='RE-295-Extern\nNord';
+    expect((await page.request.patch(path,{headers,data:{invoice_ref:storedReference}})).ok()).toBeTruthy();
+    await page.reload();
+    await expect(invoice).toHaveValue('RE-295-ExternNord');
+    expect((await colleague.request.patch(path,{headers,data:{invoice_ref:'RE-295-Neuer'}})).ok()).toBeTruthy();
+    const write=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
+    await page.getByLabel('Angebotsreferenz').fill('ANG-295-Korrektur');
+    await save.press('Enter');
+    expect((await write).request().postDataJSON()).toEqual({offer_ref:'ANG-295-Korrektur'});
+    expect(await (await colleague.request.get(path)).json()).toMatchObject({
+      stage:'complete',invoice_ref:'RE-295-Neuer',offer_ref:'ANG-295-Korrektur',
+    });
+  } finally {
+    await colleague.close();
+  }
 });

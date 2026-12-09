@@ -6,6 +6,7 @@ import { api, calendarDate, euros, inventoryLabel, inventoryName, isOpenProject,
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
 import { ConfirmDialog, Expand, Form, options, Panel, Pill, RowActions, Table, type Confirmation, type Run } from './widgets';
 import { ProjectHistory } from './project-history';
+import { ProjectReferenceForm } from './project-reference-form';
 import { OfferExport } from './offer-export';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
@@ -203,10 +204,7 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
     </div></Panel>
     <Panel title="Auftrag und Abrechnung"><div className="panel-body">
       <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
-      <Form key={`${project.offer_ref}-${project.invoice_ref}`} caption="Referenzen speichern" fields={[
-        {name:'offer_ref',label:'Angebotsreferenz',value:project.offer_ref},
-        {name:'invoice_ref',label:'Rechnungsreferenz',value:project.invoice_ref},
-      ]} submit={(fields)=>run(()=>api(`projects/${project.id}`,'PATCH',fields),'Referenzen gespeichert.')}/>
+      <ProjectReferenceForm project={project} run={run}/>
       {stages.map(({stage,reference})=>reference && <p key={stage} id={`${hintId}-${stage}`} className="subtle">
         Für „{projectStages[stage]}“ zuerst das Feld „{reference}“ speichern.
       </p>)}

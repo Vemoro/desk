@@ -29,7 +29,7 @@ Unter **Ist-Kosten erfassen** kannst du einen manuellen Beleg im Projekt anlegen
 
 Unter **Controlling** lädt **Sichtbare Ist-Kosten als CSV herunterladen** die angezeigten Belege des geöffneten Projekts in Tabellenreihenfolge herunter. Die Datei enthält Belegreferenz, Bezeichnung, Quelle und Nettobetrag in Euro. Suche und Quellenwahl gelten auch für den Download. Bei leerer Auswahl ist die Aktion deaktiviert.
 
-Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung.
+Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung. Bei einem abgerechneten Projekt kannst du die Rechnungsreferenz korrigieren. Sie muss ausgefüllt bleiben. Fehlt sie bei einem früher abgerechneten Projekt, kannst du sie hier nachtragen.
 
 Solange Geräte ausstehen, zeigt **Auftrag und Abrechnung** auch, wie viele Geräte für das Projekt insgesamt zurückzugeben sind. Die Anzahl bleibt nach Abrechnung oder Absage sichtbar und sinkt mit jeder Rückgabe. Wähle **Ressourcen & Kalkulation öffnen** und aktiviere **Nur offene Geräteausgaben**, um die betroffenen Reservierungen zu sehen. Die Rückgabe buchst du im **Projektlager**.
 
