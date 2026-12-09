@@ -5,7 +5,7 @@ import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
-import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketResponse, zammadUnlinkInput } from './contracts';
+import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse } from './contracts';
 import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
@@ -156,7 +156,7 @@ get('/projects/{id}/zammad/attachment','Anhang am verknüpften Zammad-Ticket her
   const {ticket,article,attachment,revision}=attachmentQuery.parse(Object.fromEntries(searchParams));
   return downloadAttachment(path[1],ticket,article,attachment,revision,signal);
 },{queryParameters:attachmentQuery.shape,fileResponse:true});
-action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadLinkInput,({path},input)=>linkTicket(path[1],input.id),{response:zammadTicketResponse});
+action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadTicketLinkInput,({path},input)=>linkTicket(path[1],input.id,input.creation_revision),{response:zammadTicketResponse});
 action('POST','/projects/{id}/zammad/unlink','Zammad-Ticketverknüpfung lösen',zammadUnlinkInput,({path},input)=>unlinkTicket(path[1],input.id,input.revision));
 action('POST','/projects/{id}/zammad/tickets','Zammad-Ticket anlegen',zammadCreateInput,({path},input)=>createTicket(path[1],input),{response:zammadTicketResponse});
 get('/projects/{id}/zammad/ticket-creation','Stand einer Zammad-Ticketanlage lesen',({path})=>ticketCreationStatus(path[1]),

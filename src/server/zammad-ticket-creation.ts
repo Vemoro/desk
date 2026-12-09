@@ -1,31 +1,32 @@
 import { z } from 'zod';
-import { ticketId, zammadRecordId, type zammadCreateInput } from './contracts';
+import { ticketId, zammadRecordId, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
 import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
 import { integration, type RejectionHandler } from './remote';
 import { readRequestBody } from './request-body';
 import { projectTicketLink, ticketSchema, writeTicketLink } from './zammad-ticket-link';
 
-type Creation = { id:string; origin:string };
+type Creation = { id:string; revision:string; origin:string };
 type Remote = ReturnType<typeof integration>;
 const creationMarker=(id:string)=>'Desk-Ticketanlage '+id;
 const pendingCreation=(status:number)=>new DeskError(status,
   'Die Ticketanlage ist ungeklärt. Prüfe das Ticket in Zammad und verknüpfe es über seine Ticket-ID.',
   'zammad_ticket_create_pending');
-const changedCreation=()=>new DeskError(409,'Der Vorgang der Ticketanlage hat sich geändert. Lade die Ansicht erneut.');
+const changedCreation=()=>new DeskError(409,'Die Ticketanlage hat sich geändert. Lade die Ansicht erneut.','zammad_ticket_create_changed');
 const firstNote=z.object({ticket_id:ticketId,internal:z.literal(true),type:z.literal('note'),sender:z.literal('Agent'),body:z.string()});
 
 export function readTicketCreation(projectId:string,query:Query) {
-  return first<Creation>(query,'SELECT id,origin FROM zammad_ticket_creations WHERE project_id=$1',[projectId]);
+  return first<Creation>(query,'SELECT id,revision,origin FROM zammad_ticket_creations WHERE project_id=$1',[projectId]);
 }
 
-export async function ticketCreationStatus(projectId:string) {
-  const result=required(await first<{origin:string|null}>(db,`
-    SELECT creation.origin FROM projects
+export async function ticketCreationStatus(projectId:string):Promise<z.infer<typeof zammadTicketCreationStatus>> {
+  const result=required(await first<{origin:string;revision:string}|{origin:null;revision:null}>(db,`
+    SELECT creation.origin,creation.revision FROM projects
     LEFT JOIN zammad_ticket_creations creation ON creation.project_id=projects.id
     WHERE projects.id=$1`,[projectId]),'Projekt nicht gefunden.');
-  if(!result.origin) return {state:'idle'};
-  return {state:result.origin===integration('ZAMMAD').origin ? 'pending' : 'different-origin'};
+  if(result.origin===null) return {state:'idle'};
+  if(result.origin!==integration('ZAMMAD').origin) return {state:'different-origin'};
+  return {state:'pending',revision:result.revision};
 }
 
 function requireCreationOrigin(creation:Creation,remote:Remote) {
@@ -44,7 +45,7 @@ async function claimTicketCreation(projectId:string,remote:Remote) {
       throw pendingCreation(409);
     }
     const id=crypto.randomUUID();
-    await transaction.unsafe('INSERT INTO zammad_ticket_creations (project_id,id,origin) VALUES ($1,$2,$3)',
+    await transaction.unsafe('INSERT INTO zammad_ticket_creations (project_id,id,revision,origin) VALUES ($1,$2,gen_random_uuid(),$3)',
       [projectId,id,remote.origin]);
     return id;
   });
@@ -108,7 +109,9 @@ function finishTicketCreation(projectId:string,id:string,remote:Remote,ticket:z.
   });
 }
 
-export async function verifyTicketCreation(creation:Creation,remote:Remote,id:number) {
+export async function verifyTicketCreation(creation:Creation|undefined,revision:string|undefined,remote:Remote,id:number) {
+  if(!creation && !revision) return;
+  if(!creation || creation.revision!==revision) throw changedCreation();
   requireCreationOrigin(creation,remote);
   const articles=z.array(z.looseObject({ id:zammadRecordId })).safeParse(await remote.request('/ticket_articles/by_ticket/'+id));
   const firstArticle=articles.success ? articles.data.sort((a,b)=>a.id-b.id)[0] : undefined;

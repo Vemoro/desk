@@ -18,7 +18,7 @@ test('Eine offene Zammad-Ticketanlage bleibt nach Neuladen per Tastatur verknüp
     await route.fulfill({response,json:rows.map(row=>row.name===name
       ? {...row,zammad_ticket_id:ticket,zammad_ticket_revision:ticketRevision} : row)});
   });
-  await page.route('**/zammad/ticket-creation',route=>route.fulfill({json:{state}}));
+  await page.route('**/zammad/ticket-creation',route=>route.fulfill({json:state==='pending'?{state,revision:ticketRevision}:{state}}));
   await page.route('**/zammad/tickets',route=>{
     attempts++;
     expect(route.request().postDataJSON()).toEqual({
@@ -28,7 +28,8 @@ test('Eine offene Zammad-Ticketanlage bleibt nach Neuladen per Tastatur verknüp
     return route.fulfill({status:502,json:{code:'zammad_ticket_create_pending',error:'Die Ticketanlage ist ungeklärt.'}});
   });
   await page.route('**/zammad/link',route=>{
-    const {id}=route.request().postDataJSON();
+    const {id,creation_revision}=route.request().postDataJSON();
+    expect(creation_revision).toBe(ticketRevision);
     if(id!==3261) return route.fulfill({status:409,json:{error:'Das Ticket lässt sich der offenen Anlage nicht zuordnen.'}});
     ticket=id;
     state='idle';

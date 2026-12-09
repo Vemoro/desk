@@ -1,13 +1,15 @@
 import { useEffect,useEffectEvent,useId,useRef,useState } from 'react';
+import type { z } from 'zod';
+import type { zammadTicketCreationStatus } from '../server/contracts';
 import { api,ApiError } from './client';
 import type { RequestZammad } from './communication-delivery';
 import { Form,FormDialog,noWrite,type Run } from './widgets';
 
 type DialogState={kind:'link'|'create';trigger:HTMLButtonElement};
-type CreationState='idle'|'pending'|'different-origin';
-type View=CreationState|'loading'|'unavailable';
+type CreationStatus=z.infer<typeof zammadTicketCreationStatus>;
+type View=CreationStatus|{state:'loading'|'unavailable'};
 
-const messages:Partial<Record<View,string>>={
+const messages:Partial<Record<View['state'],string>>={
   pending:'Desk hat keine eindeutige Antwort erhalten. Suche das Ticket in Zammad und verknüpfe es über seine Ticket-ID.',
   'different-origin':'Die offene Ticketanlage gehört zu einer anderen Zammad-Adresse. Lass die ursprüngliche Verbindung wiederherstellen.',
   loading:'Stand der Ticketanlage wird geladen …',
@@ -16,16 +18,17 @@ const messages:Partial<Record<View,string>>={
 
 export function ZammadTicketActions({projectId,request,run}:{projectId:string;request:RequestZammad;run:Run}) {
   const [dialog,setDialog]=useState<DialogState>();
-  const [view,setView]=useState<View>('loading');
+  const [view,setView]=useState<View>({state:'loading'});
   const linkButton=useRef<HTMLButtonElement>(null);
   const focusLinkAfterCreate=useRef(false);
   const hint=useId();
   const statusPath='projects/'+projectId+'/zammad/ticket-creation';
-  const canLink=view==='idle' || view==='pending';
+  const {state}=view;
+  const canLink=state==='idle' || state==='pending';
   const dialogTitle=dialog?.kind==='link'?'Ticket verknüpfen':'Ticket anlegen';
 
   async function loadStatus() {
-    return (await api<{state:CreationState}>(statusPath)).state;
+    return api<CreationStatus>(statusPath);
   }
 
   async function refresh(active:()=>boolean=()=>true) {
@@ -36,7 +39,7 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
       if(!active()) return;
       if(error instanceof ApiError && error.status===401) {
         await run(()=>Promise.reject(error),undefined,{kind:'read'});
-      } else setView('unavailable');
+      } else setView({state:'unavailable'});
     }
   }
   const load=useEffectEvent(refresh);
@@ -47,11 +50,11 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
   },[projectId]);
 
   useEffect(()=>{
-    if(!dialog && focusLinkAfterCreate.current && view==='pending') {
+    if(!dialog && focusLinkAfterCreate.current && state==='pending') {
       focusLinkAfterCreate.current=false;
       linkButton.current?.focus();
     }
-  },[dialog,view]);
+  },[dialog,state]);
 
   function submitCreate(input:unknown) {
     return run(async current=>{
@@ -59,14 +62,14 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
         return await request('tickets',input);
       } catch(error) {
         if(error instanceof ApiError && error.status===401) throw error;
-        const state=await loadStatus().catch(loadError=>{
+        const status=await loadStatus().catch(loadError=>{
           if(loadError instanceof ApiError && loadError.status===401) throw loadError;
-          return error instanceof ApiError && error.code==='zammad_ticket_create_pending' ? 'pending' : 'unavailable';
+          return {state:'unavailable'} as const;
         });
         if(!current()) return noWrite;
-        setView(state);
-        if(state==='idle') throw error;
-        focusLinkAfterCreate.current=state==='pending';
+        setView(status);
+        if(status.state==='idle') throw error;
+        focusLinkAfterCreate.current=status.state==='pending';
         return noWrite;
       }
     },'Ticket angelegt.',{reportInlineError:true});
@@ -74,14 +77,14 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
 
   return <>
     <div className="communication-empty">
-      {view==='idle' && <p>Mit diesem Projekt ist noch kein Zammad-Ticket verknüpft.</p>}
-      {view==='pending' && <p><strong>Ticketanlage ungeklärt</strong></p>}
-      {messages[view] && <p role="status">{messages[view]}</p>}
-      {(canLink || view==='unavailable') && <div className="actions">
+      {state==='idle' && <p>Mit diesem Projekt ist noch kein Zammad-Ticket verknüpft.</p>}
+      {state==='pending' && <p><strong>Ticketanlage ungeklärt</strong></p>}
+      {messages[state] && <p role="status">{messages[state]}</p>}
+      {(canLink || state==='unavailable') && <div className="actions">
         {canLink && <button type="button" className="primary" ref={linkButton}
           onClick={event=>setDialog({kind:'link',trigger:event.currentTarget})}>Ticket verknüpfen</button>}
-        {view==='idle' && <button type="button" onClick={event=>setDialog({kind:'create',trigger:event.currentTarget})}>Ticket anlegen</button>}
-        {view==='unavailable' && <button type="button" onClick={()=>void refresh()}>Stand erneut laden</button>}
+        {state==='idle' && <button type="button" onClick={event=>setDialog({kind:'create',trigger:event.currentTarget})}>Ticket anlegen</button>}
+        {state==='unavailable' && <button type="button" onClick={()=>void refresh()}>Stand erneut laden</button>}
       </div>}
     </div>
     {dialog && <FormDialog title={dialogTitle} trigger={dialog.trigger} dismiss={()=>setDialog(undefined)} fallbackFocus={linkButton}>{save=>
@@ -89,7 +92,9 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
         <p id={hint} className="subtle communication-dialog-hint">Die Ticket-ID steht am Ende der Ticketadresse in Zammad.</p>
         <Form caption="Ticket verknüpfen" fields={[
           {name:'id',label:'Ticket-ID',type:'number',min:1,required:true,describedBy:hint},
-        ]} submit={v=>save(()=>run(()=>request('link',{id:Number(v.id)}),'Ticket verknüpft.',{reportInlineError:true}))}/>
+        ]} submit={v=>save(()=>run(()=>request('link',{
+          id:Number(v.id),...(view.state==='pending' && {creation_revision:view.revision}),
+        }),'Ticket verknüpft.',{reportInlineError:true}))}/>
       </>
       : <Form caption="Ticket anlegen" fields={[
         {name:'title',label:'Betreff',required:true},{name:'customer',label:'Kunden-E-Mail',type:'email',required:true},

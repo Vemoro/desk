@@ -66,7 +66,7 @@ async function ticketFixture() {
     await db.unsafe('DELETE FROM api_tokens WHERE id IN ($1,$2)',[write.id,read.id]);
     await db.unsafe('DELETE FROM users WHERE id=$1',[staff.id]);
   }
-  return {close,call,create:(body=ticketInput)=>call('tickets',body),link:(id:number)=>call('link',{id}),
+  return {close,call,create:(body=ticketInput)=>call('tickets',body),link:(id:number,revision?:string)=>call('link',{id,creation_revision:revision}),
     status:async()=>await (await call('ticket-creation',undefined,read.token)).json(),
     writeToken:write.token,readToken:read.token,known,base,returned,requests,projectId:project.id,
     postCount:()=>posts,replyWith:(reply:StubPost)=>{replyToPost=reply;}};
@@ -84,13 +84,15 @@ test('Eine unlesbare Antwort nach externer Anlage löst keinen zweiten Ticket-PO
     expect((await projectTicketLink(f.projectId)).ticketId).toBeNull();
     expect((await f.create()).status).toBe(409);
     expect(f.postCount()).toBe(1);
-    expect(await f.status()).toEqual({state:'pending'});
+    expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
     expect((await f.call('link',{id:f.base+1},f.readToken)).status).toBe(403);
+    const {revision}=await f.status();
     const stored=f.known.get(f.base+1)!;
     expect(stored.note).toMatch(/^Termin noch abstimmen\.\n\nDesk-Ticketanlage [0-9a-f-]{36}$/);
     f.known.set(f.base+2,{id:f.base+2,note:ticketInput.note});
-    expect((await f.link(f.base+2)).status).toBe(409);
-    const link=await f.link(stored.id);
+    expect((await f.link(f.base+2,revision)).status).toBe(409);
+    expect(stored.note).not.toContain(revision);
+    const link=await f.link(stored.id,revision);
     expect(link.status).toBe(201);
     expect(await link.json()).toMatchObject({id:stored.id});
     expect(await f.status()).toEqual({state:'idle'});
@@ -118,7 +120,7 @@ test('Ein anders begründetes 422 und eine fremde Instanz lassen den offenen Vor
   await checkTicketCreation(async f=>{
     f.replyWith(()=>Response.json({error:"Invalid email 'andere@example.test' of customer"},{status:422}));
     expect((await f.create()).status).toBe(502);
-    expect(await f.status()).toEqual({state:'pending'});
+    expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
     const original=process.env.ZAMMAD_URL;
     const foreign=Bun.serve({port:0,hostname:'127.0.0.1',fetch(request){
       f.requests.push('foreign: '+request.method);
@@ -131,7 +133,7 @@ test('Ein anders begründetes 422 und eine fremde Instanz lassen den offenen Vor
       expect((await f.link(f.base+1)).status).toBe(409);
       expect(f.requests).toEqual(['POST /api/v1/tickets']);
     } finally { foreign.stop(true); process.env.ZAMMAD_URL=original; }
-    expect(await f.status()).toEqual({state:'pending'});
+    expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
     expect(f.postCount()).toBe(1);
   });
 });
@@ -149,13 +151,13 @@ test('Eine zur Laufzeit konkurrierende Anlage sendet keinen zweiten POST und ein
     const request=f.create();
     try {
       await entered.promise;
-      expect(await f.status()).toEqual({state:'pending'});
+      expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
       expect((await f.create()).status).toBe(409);
       expect(f.postCount()).toBe(1);
     } finally { release.resolve(); await request; }
     expect((await request).status).toBe(502);
-    expect(await f.status()).toEqual({state:'pending'});
-    expect((await f.link(f.base+1)).status).toBe(201);
+    expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
+    expect((await f.link(f.base+1,(await f.status()).revision)).status).toBe(201);
   });
 });
 
@@ -172,7 +174,7 @@ test('Ein abgebrochener Zammad-Request lässt die Anlage offen',async()=>{
       expect((await f.create()).status).toBe(502);
     } finally { globalThis.fetch=fetch; }
     expect((await f.create()).status).toBe(409);
-    expect(await f.status()).toEqual({state:'pending'});
+    expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
     expect(f.postCount()).toBe(0);
   });
 });
@@ -187,10 +189,10 @@ test('Eine verspätete Zammad-Antwort überschreibt keine zwischenzeitlich entst
     });
     expect((await f.create()).status).toBe(409);
     await db.unsafe('UPDATE projects SET zammad_ticket_id=NULL,zammad_ticket_origin=NULL,zammad_ticket_revision=NULL WHERE id=$1',[f.projectId]);
-    expect(await f.status()).toEqual({state:'pending'});
+    expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
     expect((await f.create()).status).toBe(409);
     expect(f.postCount()).toBe(1);
-    expect((await f.link(f.base+1)).status).toBe(201);
+    expect((await f.link(f.base+1,(await f.status()).revision)).status).toBe(201);
   });
 });
 
@@ -204,15 +206,46 @@ test('Ein lokaler Zuordnungskonflikt nach externer Anlage lässt den Vorgang off
       const first=await f.create();
       expect(first.status).toBe(502);
       expect(await first.json()).toMatchObject({code:'zammad_ticket_create_pending'});
-      expect(await f.status()).toEqual({state:'pending'});
+      expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
       expect((await f.create()).status).toBe(409);
       expect(f.postCount()).toBe(1);
       expect((await projectTicketLink(other.id)).ticketId).toBe(f.base+1);
       await db.unsafe('DELETE FROM projects WHERE id=$1',[other.id]);
-      expect((await f.link(f.base+1)).status).toBe(201);
+      expect((await f.link(f.base+1,(await f.status()).revision)).status).toBe(201);
     } finally {
       await db.unsafe('DELETE FROM projects WHERE id=$1',[other.id]);
       await db.unsafe('DELETE FROM contacts WHERE id=$1',[contact.id]);
     }
+  });
+});
+
+test('Ein nach Wiederherstellung veralteter Anlagenstand darf kein anderes Ticket verknüpfen',async()=>{
+  await checkTicketCreation(async f=>{
+    f.replyWith(ticket=>{
+      f.known.set(ticket.id,ticket);
+      return new Response(null,{status:502});
+    });
+    expect((await f.create()).status).toBe(502);
+    const {revision}=await f.status();
+    expect((await f.link(f.base+1)).status).toBe(409);
+    expect(f.requests).toEqual(['POST /api/v1/tickets']);
+    const recovered=await f.link(f.base+1,revision);
+    expect(recovered.status).toBe(201);
+    f.known.set(f.base+8,{id:f.base+8,note:ticketInput.note});
+    const count=f.requests.length;
+    expect((await f.link(f.base+8,revision)).status).toBe(409);
+    expect(f.requests).toHaveLength(count);
+    expect((await projectTicketLink(f.projectId)).ticketId).toBe(f.base+1);
+
+    const linked=await recovered.json();
+    expect((await f.call('unlink',{id:linked.id,revision:linked.revision})).status).toBe(201);
+    expect((await f.create()).status).toBe(502);
+    const current=(await f.status()).revision;
+    expect(current).not.toBe(revision);
+    const requestCount=f.requests.length;
+    expect((await f.link(f.base+2,revision)).status).toBe(409);
+    expect(f.requests).toHaveLength(requestCount);
+    expect((await f.link(f.base+2,current)).status).toBe(201);
+    expect(f.postCount()).toBe(2);
   });
 });

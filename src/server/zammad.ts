@@ -102,7 +102,7 @@ export async function checkZammadConnection(id: number) {
   }
 }
 
-export async function linkTicket(projectId: string, link: number) {
+export async function linkTicket(projectId: string, link: number, creationRevision?:string) {
   const remote = integration('ZAMMAD');
   return db.begin(async (transaction) => {
     const current=await projectTicketLink(projectId,transaction);
@@ -111,7 +111,7 @@ export async function linkTicket(projectId: string, link: number) {
       if (current.ticketId!==link) await requireUnusedTicket(transaction,projectId,current.ticketId);
     }
     const creation=await readTicketCreation(projectId,transaction);
-    if(creation) await verifyTicketCreation(creation,remote,link);
+    await verifyTicketCreation(creation,creationRevision,remote,link);
     const ticket = ticketSchema.parse(await remote.request(`/tickets/${link}`));
     if (ticket.id !== link) {
       throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
