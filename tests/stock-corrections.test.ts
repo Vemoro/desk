@@ -26,7 +26,7 @@ test('Lagermigrationen erhalten vorhandene Buchungen und ihre Artikel-, Projekt-
       (item_id,location_id,project_id,actor_id,action,quantity) VALUES ($1,$2,$3,$4,'receive',8) RETURNING *`,
       [article.id,site.id,project.id,actor.id]));
     await transaction.unsafe(await Bun.file(new URL('../migrations/006_stock_corrections.sql',import.meta.url)).text()).simple();
-    expect(await first(transaction,'SELECT * FROM movements WHERE id=$1',[original.id])).toEqual({
+    expect(await first(transaction,'SELECT before_delivery.* FROM movements AS before_delivery WHERE before_delivery.id=$1',[original.id])).toEqual({
       ...original,corrects_movement_id:null,correction_reason:null,
     });
     await transaction.unsafe(await Bun.file(new URL('../migrations/011_delivery_reference.sql',import.meta.url)).text()).simple();
