@@ -88,3 +88,72 @@ test('Wochenplanung führt bei abgelaufener Sitzung zur Anmeldung',async({page})
   await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('Bitte erneut anmelden, um die Wochenplanung zu öffnen.');
 });
+
+test('Wochenplanung filtert Buchungen vor der Gruppierung und behält die Suche beim Wochenwechsel',async({page})=>{
+  const office='Büroinstallation Westflügel';
+  const venue='Veranstaltungsbetreuung im Kulturhaus';
+  const base={resource_kind:'item',resource_id:'material',resource_name:'Montageband',inventory_number:null,
+    location_id:'warehouse',location_name:'Hauptlager',quantity:1,status:'firm',
+    starts_at:'2028-05-17T21:00:00Z',ends_at:'2028-05-18T00:00:00Z'};
+  const caseItem={resource_name:'Montagekoffer',resource_id:'box-a',inventory_number:'MUSTER-031',
+    location_id:'workshop',location_name:'Werkstatt'};
+  const bookings=[
+    {...base,id:'a',project_id:'office',project_name:office},
+    {...base,id:'b',project_id:'venue',project_name:venue,location_id:'workshop',location_name:'Werkstatt',status:'tentative'},
+    {...base,...caseItem,id:'c',project_id:'office',project_name:office},
+    {...base,...caseItem,id:'d',project_id:'venue',project_name:venue,resource_id:'box-b',inventory_number:'MUSTER-032'},
+  ];
+  let reads=0;
+  let mode:'data'|'empty'|'error'='data';
+  await page.route('**/api/v1/planning/reservations?*',route=>{
+    reads++;
+    if(mode==='error') return route.fulfill({status:503,json:{error:'Wochenplanung vorübergehend nicht verfügbar.'}});
+    return route.fulfill({json:mode==='data' ? bookings : []});
+  });
+  await signIn(page);
+  await page.getByRole('button',{name:'Wochenplanung',exact:true}).click();
+  await page.getByLabel('Datum der Woche').fill('2028-05-17');
+  const search=page.getByRole('searchbox',{name:'Buchungen suchen'});
+  const offices=page.getByRole('button',{name:office,exact:true});
+  const venues=page.getByRole('button',{name:venue,exact:true});
+  const reset=page.getByRole('button',{name:'Suche zurücksetzen',exact:true});
+
+  await expect(offices).toHaveCount(4);
+  await expect(venues).toHaveCount(4);
+  const loaded=reads;
+  await search.fill('  BÜROINSTALLATION ');
+  await expect(offices).toHaveCount(4);
+  await expect(venues).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Montagekoffer (MUSTER-032)',exact:true})).toHaveCount(0);
+  await expect(page.getByText('23:00–24:00',{exact:true})).toHaveCount(2);
+  await search.fill('montageband');
+  await expect(offices).toHaveCount(2);
+  await expect(venues).toHaveCount(2);
+  await expect(page.getByText('Vorgemerkt · Menge 1',{exact:true})).toHaveCount(2);
+  await search.fill('hauptlager');
+  await expect(offices).toHaveCount(2);
+  await expect(venues).toHaveCount(0);
+  await search.fill('muster-032');
+  await expect(offices).toHaveCount(0);
+  await expect(venues).toHaveCount(2);
+  await expect(page.getByRole('heading',{name:'Montagekoffer (MUSTER-031)',exact:true})).toHaveCount(0);
+
+  await search.fill('ohne Treffer');
+  await expect(page.getByRole('status')).toHaveText('Keine Reservierungen für diese Suche.');
+  await search.press('Tab');
+  await expect(reset).toBeFocused();
+  await reset.press('Enter');
+  await expect(search).toBeFocused();
+  await expect(offices).toHaveCount(4);
+  expect(reads).toBe(loaded);
+
+  await search.fill('Büroinstallation');
+  mode='empty';
+  await page.getByRole('button',{name:'Nächste Woche',exact:true}).click();
+  await expect(search).toHaveValue('Büroinstallation');
+  await expect(page.getByRole('status')).toHaveText('Keine Reservierungen in dieser Woche.');
+  mode='error';
+  await page.getByRole('button',{name:'Nächste Woche',exact:true}).click();
+  await expect(page.getByRole('alert')).toHaveText('Wochenplanung vorübergehend nicht verfügbar.');
+  await expect(search).toHaveValue('Büroinstallation');
+});

@@ -1,5 +1,5 @@
 import { Field } from './field';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { PlanningBooking } from '../server/contracts';
 import { microsecondsWithinMillisecond } from '../time';
 import { all, ApiError, date, reservationStages } from './client';
@@ -61,10 +61,30 @@ function assignDays(bookings:PlanningBooking[], days:Day[]) {
     || names.compare(a.label,b.label) || names.compare(a.location ?? '',b.location ?? ''));
 }
 
+function filterBookings(bookings:PlanningBooking[],search:string) {
+  const term=search.trim().toLowerCase();
+  if(!term) return bookings;
+  return bookings.filter(booking=>[booking.project_name,booking.resource_name,booking.inventory_number,booking.location_name]
+    .some(value=>value?.toLowerCase().includes(term)));
+}
+
+function WeekSearch({search,setSearch}:{search:string;setSearch:(value:string)=>void}) {
+  const input=useRef<HTMLInputElement>(null);
+  return <>
+    <div className="week-controls">
+      <Field label="Buchungen suchen" describedBy="week-search-hint">{props=><input {...props}
+        type="search" ref={input} value={search} onChange={event=>setSearch(event.currentTarget.value)}/>}</Field>
+      <button type="button" disabled={!search} onClick={()=>{setSearch('');input.current?.focus();}}>Suche zurücksetzen</button>
+    </div>
+    <small id="week-search-hint" className="subtle">Projekt, Ressource, Inventarnummer oder Lagerort.</small>
+  </>;
+}
+
 export function WeeklyPlanning({selectedWeek,onWeek,openProject,onSessionExpired}:{
   selectedWeek:string | undefined; onWeek:(week:string)=>void; openProject:(id:string)=>void; onSessionExpired:()=>void;
 }) {
   const [attempt,setAttempt]=useState(0);
+  const [search,setSearch]=useState('');
   const [result,setResult]=useState<{from:string; bookings:PlanningBooking[]; error:string}>();
   const today=selectedWeek?new Date(`${selectedWeek}T12:00:00`):new Date();
   const monday=startOfWeek(today);
@@ -103,7 +123,7 @@ export function WeeklyPlanning({selectedWeek,onWeek,openProject,onSessionExpired
     onWeek(selected);
   }
 
-  const resources=current ? assignDays(current.bookings,days) : [];
+  const resources=current ? assignDays(filterBookings(current.bookings,search),days) : [];
   return <>
     <Panel title={`${date(from)} bis ${date(days[6].starts.toISOString())}`}
       action={<span className="subtle">{Intl.DateTimeFormat().resolvedOptions().timeZone}</span>}>
@@ -116,12 +136,15 @@ export function WeeklyPlanning({selectedWeek,onWeek,openProject,onSessionExpired
           </div>
           <Field label="Datum der Woche">{props=><input {...props} type="date" value={days[0].key} onChange={event=>choose(new Date(`${event.target.value}T12:00:00`))}/>}</Field>
         </div>
+        <WeekSearch search={search} setSearch={setSearch}/>
         {!current && <p className="subtle" role="status">Reservierungen werden geladen …</p>}
         {current?.error && <div className="actions">
           <p className="inline-error" role="alert">{current.error}</p>
           <button type="button" onClick={()=>{setResult(undefined);setAttempt(value=>value+1);}}>Erneut laden</button>
         </div>}
-        {current && !current.error && !resources.length && <p className="subtle">Keine Reservierungen in dieser Woche.</p>}
+        {current && !current.error && !resources.length && <p className="subtle" role="status">
+          {current.bookings.length ? 'Keine Reservierungen für diese Suche.' : 'Keine Reservierungen in dieser Woche.'}
+        </p>}
       </div>
     </Panel>
     {resources.map(([key,resource])=><Panel key={key} title={resource.label}
