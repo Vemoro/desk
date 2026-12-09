@@ -71,7 +71,7 @@ export function Desk() {
         navigate('projects',id);
         if(!data.projects.some(plan=>plan.id===id)) void run(async()=>{},undefined,{kind:'read'});
       }}/>}
-      {section==='contacts' && <Contacts data={data} run={run} haben={flags.haben} selected={detailId}
+      {section==='contacts' && <Contacts data={data} dataVersion={dataVersion} run={run} haben={flags.haben} selected={detailId}
         selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
       {section==='warehouse' && <Warehouse data={data} run={run} accountId={person.id}
         filters={movementFilters} onFilter={setMovementFilters}/>}
