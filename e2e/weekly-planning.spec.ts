@@ -1,13 +1,27 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { signIn } from './session';
+
+async function projectByName(page:Page,name:string) {
+  const limit=50;
+  for(let offset=0;;offset+=limit) {
+    const response=await page.request.get('/api/v1/projects',{params:{limit,offset}});
+    expect(response.ok()).toBeTruthy();
+    const projects=await response.json() as {id:string;name:string}[];
+    const project=projects.find(row=>row.name===name);
+    if(project) return project;
+    if(projects.length<limit) throw new Error(`Das Musterprojekt „${name}“ fehlt.`);
+  }
+}
 
 test('Wochenplanung zeigt überlappende Tage, Status, Lagerort und verlinkte Projekte',async({page})=>{
   await signIn(page);
   const headers={Origin:new URL(page.url()).origin};
   const rows=async(path:string)=>(await page.request.get('/api/v1/'+path)).json();
-  const [projects,users,items,locations]=await Promise.all(['projects','users','items','locations'].map(rows));
-  const venue=projects.find((row:{name:string})=>row.name==='Veranstaltungsbetreuung im Kulturhaus');
-  const office=projects.find((row:{name:string})=>row.name==='Büroinstallation Westflügel');
+  const [venue,office,users,items,locations]=await Promise.all([
+    projectByName(page,'Veranstaltungsbetreuung im Kulturhaus'),
+    projectByName(page,'Büroinstallation Westflügel'),
+    rows('users'),rows('items'),rows('locations'),
+  ]);
   const person=users.find((row:{name:string})=>row.name==='Noah Beispiel');
   const material=items.find((row:{code:string})=>row.code==='MAT-11');
   const warehouse=locations.find((row:{name:string})=>row.name==='Hauptlager');
@@ -66,8 +80,7 @@ test('Wochenplanung zeigt überlappende Tage, Status, Lagerort und verlinkte Pro
 test('Wochenplanung unterscheidet die wiederholte Stunde bei der Herbstumstellung',async({page})=>{
   await signIn(page);
   const person=await (await page.request.get('/api/v1/me')).json();
-  const projects=await (await page.request.get('/api/v1/projects')).json();
-  const venue=projects.find((row:{name:string})=>row.name==='Veranstaltungsbetreuung im Kulturhaus');
+  const venue=await projectByName(page,'Veranstaltungsbetreuung im Kulturhaus');
   const origin=new URL(page.url()).origin;
   const booking=await page.request.post('/api/v1/reservations',{headers:{Origin:origin},data:{
     project_id:venue.id,user_id:person.id,quantity:1,
