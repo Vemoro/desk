@@ -15,13 +15,14 @@ export function projectFieldWriter(projectId:string,run:Run,pending:Map<string,P
     const {fields,feedback}=groups[group];
     const key=`${projectId}:${group}`;
     const previous=pending.get(key);
-    const {promise,resolve}=Promise.withResolvers<void>();
+    let release!:()=>void;
+    const promise=new Promise<void>(resolve=>{release=resolve;});
     pending.set(key,promise);
     let confirmed:Row;
 
     function finish() {
       if(pending.get(key)===promise) pending.delete(key);
-      resolve();
+      release();
     }
 
     return run(async(isCurrent)=>{
