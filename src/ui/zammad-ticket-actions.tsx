@@ -5,7 +5,7 @@ import { api,ApiError } from './client';
 import type { RequestZammad } from './communication-delivery';
 import { Form,FormDialog,noWrite,type Run } from './widgets';
 
-type DialogState={kind:'link'|'create';trigger:HTMLButtonElement};
+type DialogState={kind:'link';trigger:HTMLButtonElement;creationRevision?:string}|{kind:'create';trigger:HTMLButtonElement};
 type CreationStatus=z.infer<typeof zammadTicketCreationStatus>;
 type View=CreationStatus|{state:'loading'|'unavailable'};
 
@@ -82,7 +82,7 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
       {messages[state] && <p role="status">{messages[state]}</p>}
       {(canLink || state==='unavailable') && <div className="actions">
         {canLink && <button type="button" className="primary" ref={linkButton}
-          onClick={event=>setDialog({kind:'link',trigger:event.currentTarget})}>Ticket verknüpfen</button>}
+          onClick={event=>setDialog({kind:'link',trigger:event.currentTarget,creationRevision:view.state==='pending'?view.revision:undefined})}>Ticket verknüpfen</button>}
         {state==='idle' && <button type="button" onClick={event=>setDialog({kind:'create',trigger:event.currentTarget})}>Ticket anlegen</button>}
         {state==='unavailable' && <button type="button" onClick={()=>void refresh()}>Stand erneut laden</button>}
       </div>}
@@ -93,7 +93,7 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
         <Form caption="Ticket verknüpfen" fields={[
           {name:'id',label:'Ticket-ID',type:'number',min:1,required:true,describedBy:hint},
         ]} submit={v=>save(()=>run(()=>request('link',{
-          id:Number(v.id),...(view.state==='pending' && {creation_revision:view.revision}),
+          id:Number(v.id),...(dialog.creationRevision ? {creation_revision:dialog.creationRevision} : {expected_unlinked:true}),
         }),'Ticket verknüpft.',{reportInlineError:true}))}/>
       </>
       : <Form caption="Ticket anlegen" fields={[

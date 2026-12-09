@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ticketId, zammadRecordId, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
+import { ticketId, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
 import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
 import { integration, type RejectionHandler } from './remote';
@@ -13,7 +13,8 @@ const pendingCreation=(status:number)=>new DeskError(status,
   'Die Ticketanlage ist ungeklärt. Prüfe das Ticket in Zammad und verknüpfe es über seine Ticket-ID.',
   'zammad_ticket_create_pending');
 const changedCreation=()=>new DeskError(409,'Die Ticketanlage hat sich geändert. Lade die Ansicht erneut.','zammad_ticket_create_changed');
-const firstNote=z.object({ticket_id:ticketId,internal:z.literal(true),type:z.literal('note'),sender:z.literal('Agent'),body:z.string()});
+const ticketCreationPreference=z.object({preferences:z.object({desk_ticket_creation_id:z.uuid()})});
+const internalNote=z.object({ticket_id:ticketId,internal:z.literal(true),type:z.literal('note'),sender:z.literal('Agent'),body:z.string()});
 
 export function readTicketCreation(projectId:string,query:Query) {
   return first<Creation>(query,'SELECT id,revision,origin FROM zammad_ticket_creations WHERE project_id=$1',[projectId]);
@@ -69,6 +70,7 @@ function rejectInvalidCustomer(customer:string):RejectionHandler {
 async function postTicket(remote:Remote,input:z.infer<typeof zammadCreateInput>,id:string) {
   const result=await remote.requestJson('/tickets','POST',{
     title:input.title,group:process.env.ZAMMAD_GROUP || 'Users',customer_id:'guess:'+input.customer,
+    preferences:{desk_ticket_creation_id:id},
     article:{subject:input.title,body:input.note+'\n\n'+creationMarker(id),type:'note',internal:true,sender:'Agent',content_type:'text/plain'},
   },rejectInvalidCustomer(input.customer));
   if(result.status!==201) throw pendingCreation(502);
@@ -109,14 +111,22 @@ function finishTicketCreation(projectId:string,id:string,remote:Remote,ticket:z.
   });
 }
 
-export async function verifyTicketCreation(creation:Creation|undefined,revision:string|undefined,remote:Remote,id:number) {
+export function assertTicketCreationRevision(creation:Creation|undefined,revision:string|undefined,remote:Remote) {
   if(!creation && !revision) return;
   if(!creation || creation.revision!==revision) throw changedCreation();
   requireCreationOrigin(creation,remote);
-  const articles=z.array(z.looseObject({ id:zammadRecordId })).safeParse(await remote.request('/ticket_articles/by_ticket/'+id));
-  const firstArticle=articles.success ? articles.data.sort((a,b)=>a.id-b.id)[0] : undefined;
-  const note=firstNote.safeParse(firstArticle);
-  if(!note.success || note.data.ticket_id!==id || note.data.body.trimEnd().split(/\r?\n/).at(-1)!==creationMarker(creation.id)) {
-    throw new DeskError(409,'Das Ticket lässt sich der offenen Anlage nicht zuordnen. Prüfe die Ticket-ID in Zammad.');
-  }
+}
+
+const unrelatedTicket=()=>new DeskError(409,'Das Ticket lässt sich der offenen Anlage nicht zuordnen. Prüfe die Ticket-ID in Zammad.');
+
+export async function verifyTicketCreation(creation:Creation,remote:Remote,id:number,ticket:unknown) {
+  // Zammad moves articles during merges, while the ticket preferences stay on their original ticket.
+  const preferences=ticketCreationPreference.safeParse(ticket);
+  if(!preferences.success || preferences.data.preferences.desk_ticket_creation_id!==creation.id) throw unrelatedTicket();
+  const articles=z.array(z.unknown()).safeParse(await remote.request('/ticket_articles/by_ticket/'+id));
+  const matched=articles.success && articles.data.some(article=>{
+    const note=internalNote.safeParse(article);
+    return note.success && note.data.ticket_id===id && note.data.body.trimEnd().split(/\r?\n/).at(-1)===creationMarker(creation.id);
+  });
+  if(!matched) throw unrelatedTicket();
 }

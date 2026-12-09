@@ -156,7 +156,9 @@ get('/projects/{id}/zammad/attachment','Anhang am verknüpften Zammad-Ticket her
   const {ticket,article,attachment,revision}=attachmentQuery.parse(Object.fromEntries(searchParams));
   return downloadAttachment(path[1],ticket,article,attachment,revision,signal);
 },{queryParameters:attachmentQuery.shape,fileResponse:true});
-action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadTicketLinkInput,({path},input)=>linkTicket(path[1],input.id,input.creation_revision),{response:zammadTicketResponse});
+action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadTicketLinkInput,({path},input)=>linkTicket(path[1],input.id,{
+  creationRevision:input.creation_revision,expectedUnlinked:input.expected_unlinked,
+}),{response:zammadTicketResponse});
 action('POST','/projects/{id}/zammad/unlink','Zammad-Ticketverknüpfung lösen',zammadUnlinkInput,({path},input)=>unlinkTicket(path[1],input.id,input.revision));
 action('POST','/projects/{id}/zammad/tickets','Zammad-Ticket anlegen',zammadCreateInput,({path},input)=>createTicket(path[1],input),{response:zammadTicketResponse});
 get('/projects/{id}/zammad/ticket-creation','Stand einer Zammad-Ticketanlage lesen',({path})=>ticketCreationStatus(path[1]),

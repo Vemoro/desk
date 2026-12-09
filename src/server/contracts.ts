@@ -152,7 +152,9 @@ export const zammadRecordId = z.number().int().positive();
 export const ticketId = zammadRecordId.max(2_147_483_647);
 export const zammadRevision = z.uuid();
 export const zammadLinkInput = z.strictObject({ id:ticketId });
-export const zammadTicketLinkInput = zammadLinkInput.extend({creation_revision:zammadRevision.optional()});
+export const zammadTicketLinkInput = zammadLinkInput.extend({
+  creation_revision:zammadRevision.optional(),expected_unlinked:z.literal(true).optional(),
+});
 export const zammadTicketResponse = z.strictObject({
   id:ticketId,number:z.string(),title:z.string(),revision:zammadRevision,url:z.url(),
 });

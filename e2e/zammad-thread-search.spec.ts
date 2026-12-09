@@ -22,7 +22,7 @@ async function openTarget(page:Page,withAttempts=false,ticketTitle='Anfrage vom 
   });
   await page.route('**'+apiPath+'/ticket-creation',route=>route.fulfill({json:{state:'idle'}}));
   await page.route('**'+apiPath+'/link',route=>{
-    expect(route.request().postDataJSON()).toEqual({id:43});
+    expect(route.request().postDataJSON()).toEqual({id:43,expected_unlinked:true});
     data.zammad_ticket_id=43;
     return route.fulfill({status:201,json:{id:43}});
   });

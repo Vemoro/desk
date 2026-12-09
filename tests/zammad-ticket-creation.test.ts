@@ -9,7 +9,8 @@ const database=process.env.DATABASE_URL;
 if (!database || !new URL(database).pathname.endsWith('_test')) throw new Error('Tests benötigen eine isolierte DATABASE_URL mit Endung _test.');
 
 const ticketInput={title:'Büroinstallation',customer:'kunde@example.test',note:'Termin noch abstimmen.'};
-type Ticket = {id:number;note:string};
+type Ticket = {id:number;note:string;preferences?:Record<string,string>};
+type StubArticle={id:number;body:string};
 type StubPost = (ticket:Ticket)=>Response|Promise<Response>;
 
 async function checkTicketCreation(check:(fixture:Awaited<ReturnType<typeof ticketFixture>>)=>Promise<void>) {
@@ -29,6 +30,7 @@ async function ticketFixture() {
   const requests:string[]=[];
   const base=600000000+Math.trunc(Math.random()*100000000);
   const known=new Map<number,Ticket>();
+  const articles=new Map<number,StubArticle[]>();
   const returned=(id:number)=>Response.json({id,number:String(id),title:ticketInput.title},{status:201});
   let posts=0;
   let replyToPost:StubPost=ticket=>{
@@ -39,15 +41,16 @@ async function ticketFixture() {
     const path=new URL(request.url).pathname;
     requests.push(request.method+' '+path);
     if(request.method==='POST' && path==='/api/v1/tickets') {
-      const body=await request.json() as {article:{body:string;internal:boolean;type:string}};
+      const body=await request.json() as {article:{body:string;internal:boolean;type:string};preferences:Record<string,string>};
       if (!body.article.internal || body.article.type!=='note') throw new Error('Die Erstnotiz ist intern.');
-      return replyToPost({id:base+ ++posts,note:body.article.body});
+      return replyToPost({id:base+ ++posts,note:body.article.body,preferences:body.preferences});
     }
     const match=path.match(/^\/api\/v1\/(tickets|ticket_articles\/by_ticket)\/(\d+)$/);
     const ticket=match && known.get(Number(match[2]));
     if(!ticket) return new Response(null,{status:404});
-    if(match[1]==='tickets') return Response.json({id:ticket.id,number:String(ticket.id),title:ticketInput.title});
-    return Response.json([{id:1,ticket_id:ticket.id,type:'note',sender:'Agent',internal:true,body:ticket.note}]);
+    if(match[1]==='tickets') return Response.json({id:ticket.id,number:String(ticket.id),title:ticketInput.title,preferences:ticket.preferences});
+    const notes=articles.get(ticket.id) ?? [{id:50,body:ticket.note}];
+    return Response.json(notes.map(note=>({...note,ticket_id:ticket.id,type:'note',sender:'Agent',internal:true})));
   }});
   process.env.ZAMMAD_URL=server.url.origin;
   process.env.ZAMMAD_TOKEN='muster-zammad-token';
@@ -68,7 +71,7 @@ async function ticketFixture() {
   }
   return {close,call,create:(body=ticketInput)=>call('tickets',body),link:(id:number,revision?:string)=>call('link',{id,creation_revision:revision}),
     status:async()=>await (await call('ticket-creation',undefined,read.token)).json(),
-    writeToken:write.token,readToken:read.token,known,base,returned,requests,projectId:project.id,
+    writeToken:write.token,readToken:read.token,known,articles,base,returned,requests,projectId:project.id,
     postCount:()=>posts,replyWith:(reply:StubPost)=>{replyToPost=reply;}};
 }
 
@@ -247,5 +250,57 @@ test('Ein nach Wiederherstellung veralteter Anlagenstand darf kein anderes Ticke
     expect(f.requests).toHaveLength(requestCount);
     expect((await f.link(f.base+2,current)).status).toBe(201);
     expect(f.postCount()).toBe(2);
+  });
+});
+
+test('Ein beim Zusammenführen verschobener Erstvermerk belegt kein anderes Zammad-Ticket',async()=>{
+  await checkTicketCreation(async f=>{
+    f.replyWith(ticket=>{
+      f.known.set(ticket.id,ticket);
+      return new Response('synthetic malformed JSON',{status:201});
+    });
+    expect((await f.create()).status).toBe(502);
+    const {revision}=await f.status();
+    const original=f.known.get(f.base+1)!;
+    expect(original.preferences?.desk_ticket_creation_id).toBe(original.note.split('\n').at(-1)?.split(' ').at(-1));
+    expect(original.preferences?.desk_ticket_creation_id).not.toBe(revision);
+    const other=f.base+2;
+    f.known.set(other,{id:other,note:'Anderer Vorgang',preferences:{desk_ticket_creation_id:crypto.randomUUID()}});
+    f.articles.set(other,[{id:50,body:original.note},{id:60,body:'Notiz des Zieltickets'}]);
+    expect((await f.link(other,revision)).status).toBe(409);
+    expect((await projectTicketLink(f.projectId)).ticketId).toBeNull();
+
+    // The original ticket can also be the destination of an older, unrelated ticket.
+    f.articles.set(original.id,[{id:20,body:'Verschobene ältere Notiz'},{id:50,body:original.note}]);
+    const match=await f.link(original.id,revision);
+    expect(match.status).toBe(201);
+    expect(await match.json()).not.toHaveProperty('preferences');
+    expect((await projectTicketLink(f.projectId)).ticketId).toBe(original.id);
+    expect(f.postCount()).toBe(1);
+  });
+});
+
+test('Ein altes leeres Browserformular ersetzt weder eine offene Anlage noch ein wiederhergestelltes Ticket',async()=>{
+  await checkTicketCreation(async f=>{
+    const original=f.base+1;
+    const other=f.base+2;
+    f.known.set(other,{id:other,note:'Unabhängiger Vorgang'});
+    const stale=()=>f.call('link',{id:other,expected_unlinked:true});
+    f.replyWith(ticket=>{
+      f.known.set(ticket.id,ticket);
+      return new Response('synthetic malformed JSON',{status:201});
+    });
+    expect((await f.create()).status).toBe(502);
+    const beforeRecovery=f.requests.length;
+    expect((await stale()).status).toBe(409);
+    expect(f.requests).toHaveLength(beforeRecovery);
+    expect((await f.link(original,(await f.status()).revision)).status).toBe(201);
+    const afterRecovery=f.requests.length;
+    expect((await stale()).status).toBe(409);
+    expect(f.requests).toHaveLength(afterRecovery);
+    expect((await projectTicketLink(f.projectId)).ticketId).toBe(original);
+
+    expect((await f.link(other)).status).toBe(201);
+    expect((await projectTicketLink(f.projectId)).ticketId).toBe(other);
   });
 });
