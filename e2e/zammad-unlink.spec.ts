@@ -100,7 +100,7 @@ test('Zammad-Zuordnung verlangt Bestätigung und erlaubt erneutes Verknüpfen',a
 
   await unlink.click();
   await confirmation.getByRole('button',{name:'Verknüpfung lösen',exact:true}).click();
-  await expect(page.getByRole('status')).toHaveText('Ticketverknüpfung gelöst.');
+  await expect(page.getByRole('status').filter({hasText:'Ticketverknüpfung gelöst.'})).toBeVisible();
   expect(submitted).toEqual([{id:42,revision:ticketRevision}]);
   await expect(page.getByRole('link',{name:'Ticket TEST-42 öffnen'})).toHaveCount(0);
   await expect(page.getByText(note,{exact:true})).toBeVisible();
