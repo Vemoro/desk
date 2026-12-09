@@ -1,5 +1,5 @@
 import { Field } from './field';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
@@ -144,12 +144,76 @@ function fields(record?:Row) {
     {name:'phone',label:'Telefon',value:record?.phone,type:'tel'},{name:'notes',label:'Notiz',value:record?.notes,type:'textarea'}];
 }
 
+function ContactEditForm({contact,run}:{contact:Row;run:Run}) {
+  const [saved,setSaved]=useState({contact,revision:0});
+  const [saving,setSaving]=useState(false);
+  const button=useRef<HTMLButtonElement>(null);
+  const initialValues=useRef<FormData>(null);
+  const observedContact=useRef(contact);
+  const restoreFocus=useRef<string|undefined>(undefined);
+
+  useLayoutEffect(()=>{
+    const form=button.current?.form;
+    // The browser may normalize legacy values when it initializes the fields.
+    if(form) initialValues.current=new FormData(form);
+  },[saved]);
+
+  useLayoutEffect(()=>{
+    if(saving || restoreFocus.current===undefined) return;
+    const field=restoreFocus.current;
+    restoreFocus.current=undefined;
+    if(document.activeElement!==document.body) return;
+    const target=field?button.current?.form?.elements.namedItem(field):button.current;
+    if(target instanceof HTMLElement) target.focus({preventScroll:true});
+  },[saved,saving]);
+
+  useLayoutEffect(()=>{
+    if(observedContact.current===contact) return;
+    observedContact.current=contact;
+    const form=button.current?.form;
+    if(saving || !form || fields(contact).every(({name,value})=>value===saved.contact[name])) return;
+    if([...new FormData(form)].some(([key,value])=>initialValues.current?.get(key)!==value)) return;
+    rememberFocus();
+    setSaved({contact,revision:saved.revision+1});
+  },[contact,saved,saving]);
+
+  function rememberFocus() {
+    const active=document.activeElement;
+    if(active===button.current) restoreFocus.current='';
+    else if((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.form===button.current?.form) {
+      restoreFocus.current=active.name;
+    }
+  }
+
+  async function save(values:Record<string,string>) {
+    const initial=initialValues.current;
+    if(!initial) return;
+    const changes=Object.fromEntries(Object.entries(values).filter(([key,value])=>initial.get(key)!==value));
+    if(!Object.keys(changes).length) return;
+
+    rememberFocus();
+    setSaving(true);
+    try {
+      let updated:Row|undefined;
+      const confirmed=await run(async()=>{
+        updated=await api<Row>(`contacts/${contact.id}`,'PATCH',changes);
+      },'Kontakt gespeichert.',{reportInlineError:true});
+      if(confirmed && updated) setSaved({contact:updated,revision:saved.revision+1});
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <Form key={saved.revision} caption="Änderungen speichern" fields={fields(saved.contact)} submit={save}
+    disabled={saving} submitButtonRef={button}/>;
+}
+
 function ContactDetail({contact,projects,run,haben,comparison,sync,detailRef,openProject}:{
   contact:Row; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
   sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>; openProject:(id:string)=>void;
 }) {
   return <Panel title={contact.name} focusRef={detailRef}><div className="panel-body">
-      <Form key={contact.id} caption="Änderungen speichern" fields={fields(contact)} submit={(input)=>run(()=>api(`contacts/${contact.id}`,'PATCH',input),'Kontakt gespeichert.')}/>
+      <ContactEditForm key={contact.id} contact={contact} run={run}/>
       {haben&&<Expand title="Haben-Kontakt">
         <Form key={contact.id} caption="Abgleichen" fields={[{name:'link_id',label:'Vorhandene Haben-Kontakt-ID',value:contact.haben_id ?? ''}]}
           submit={({link_id})=>sync(link_id?{link_id}:{})}/>
