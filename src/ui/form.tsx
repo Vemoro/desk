@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { ApiError } from './client';
 import { Field, fieldError, invalidFormFields } from './field';
 import { ObjectChoice, type ObjectOption } from './object-choice';
@@ -132,9 +132,10 @@ function validateFormControl(control:FormControl,definition:FormFieldDefinition|
   return definition.validate?.(value);
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false}:{
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean;
+  submitButtonRef?:Ref<HTMLButtonElement>;
 }) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -223,6 +224,6 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
         </button>
       </div>
     </div>}
-    <div className="form-action"><button className="primary" disabled={busy || fieldsLocked} aria-describedby={error?errorId:undefined}>{busy?busyCaption:caption}</button></div>
+    <div className="form-action"><button ref={submitButtonRef} className="primary" disabled={busy || fieldsLocked} aria-describedby={error?errorId:undefined}>{busy?busyCaption:caption}</button></div>
   </form>;
 }

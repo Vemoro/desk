@@ -17,10 +17,11 @@ async function openControlling(page:Page){
     {id:'buy',project_id:projectRow.id,kind:'buy',name:'Muster-Einkauf',quantity:2,unit_cents:1250},
     {id:'sell',project_id:projectRow.id,kind:'sell',name:'Muster-Verkauf',quantity:3,unit_cents:2200},
   ]}));
-  await page.route(`**/api/v1/projects/${projectRow.id}/costs`,route=>{
-    expect(route.request().method()).toBe('POST');
+  await page.route('**/api/v1/costs/manual/checked',route=>{
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON().project_id).toBe(projectRow.id);
     costs=costs.filter(entry=>entry.source!=='haben-export');
-    return route.fulfill({json:{inserted:1}});
+    return route.fulfill({json:{status:'saved'}});
   });
   await signIn(page);
   await project(page,projectName);

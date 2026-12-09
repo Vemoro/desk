@@ -124,6 +124,14 @@ export const costInput = z.strictObject({
 });
 export const projectCostInput = costInput.pick({ reference: true, name: true, cents: true });
 export const manualCostInput = projectCostInput.extend({ project_id: id.nullable() });
+const manualCostRevision = z.string().regex(/^[a-f0-9]{64}$/);
+export const checkedManualCostInput = manualCostInput.extend({ revision: manualCostRevision.optional() });
+export const checkedManualCostResponse = z.discriminatedUnion('status',[
+  z.strictObject({ status: z.literal('saved') }),
+  z.strictObject({ status: z.literal('confirm'), current: z.strictObject({name:z.string(),cents:z.number().int(),revision:manualCostRevision}) }),
+]);
+export type CheckedManualCost = z.infer<typeof checkedManualCostInput>;
+export type CheckedManualCostResult = z.infer<typeof checkedManualCostResponse>;
 export type CostEntry = z.infer<typeof costInput>;
 export const costBatchLimit = 500;
 export const costBatch = z.strictObject({ entries: z.array(costInput).min(1).max(costBatchLimit) });

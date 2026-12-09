@@ -104,3 +104,41 @@ test('Projektgebundene Belege erlauben Korrektur und schützen parallele, fremde
   expect((await capture(first.id,sameRef)).status()).toBe(201);
   expect((await costs(page.request,sameRef.reference)).map(row=>row.source).sort()).toEqual(['haben-export','manual']);
 });
+
+test('Projektformular stoppt eine offene Korrektur nach Umbuchung und erhält den Entwurf',async({page,baseURL})=>{
+  const {first,second,headers,capture,importCosts}=await setup(page,baseURL);
+  const reference='PRUEFBELEG-PROJEKT-289';
+  const original={reference,name:'Montagematerial',cents:1230};
+  expect((await importCosts([{...original,source:'haben-export',project_id:second.id}])).status()).toBe(201);
+  expect((await capture(first.id,original)).status()).toBe(201);
+  const manual=(await costs(page.request,reference)).find((row:{source:string})=>row.source==='manual');
+  const panel=await open(page,installation);
+  await panel.getByLabel('Belegreferenz',{exact:true}).fill(reference);
+  await panel.getByLabel('Bezeichnung',{exact:true}).fill('Montagematerial und Kabelkanal');
+  const amount=panel.getByLabel('Netto in Euro',{exact:true});
+  await amount.fill('45,60');
+  const save=panel.getByRole('button',{name:'Kosten speichern',exact:true});
+  await save.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Beleg korrigieren',exact:true});
+  await expect(dialog).toContainText('12,30');
+  await expect(dialog).toContainText('45,60');
+  expect((await page.request.patch('/api/v1/costs/'+manual.id,{headers,data:{project_id:second.id}})).status()).toBe(200);
+  const totals=()=>Promise.all([first,second].map(async({id})=>
+    (await page.request.get('/api/v1/projects/'+id+'/controlling')).json()));
+  const movedTotals=await totals();
+  const confirm=dialog.getByRole('button',{name:'Beleg korrigieren',exact:true});
+  await confirm.click();
+  await expect(dialog.getByRole('alert')).toHaveText(conflict);
+  await expect(confirm).toBeDisabled();
+  expect(await totals()).toEqual(movedTotals);
+  expect((await costs(page.request,reference)).find((row:{source:string})=>row.source==='manual'))
+    .toEqual({...manual,project_id:second.id});
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
+  await expect(save).toBeFocused();
+  await expect(amount).toHaveValue('45,60');
+
+  await panel.getByLabel('Belegreferenz',{exact:true}).fill(reference+'-NEU');
+  await save.press('Enter');
+  await expect(page.getByText('Ist-Kosten gespeichert.',{exact:true})).toBeVisible();
+  expect((await totals())[0].actual).toBe(movedTotals[0].actual+4560);
+});

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, downloadBlob, euros, money, type Row } from './client';
+import { downloadBlob, euros, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import { Field } from './field';
 import { ListEmpty } from './list-page';
 import type { Data } from './projects';
-import { Expand, Form, Panel, Table, type Run } from './widgets';
+import { ManualCostForm } from './manual-cost-form';
+import { Expand, Panel, Table, type Run } from './widgets';
 
 function downloadCosts(costs:Row[]) {
   const lines=costs.map(row=>[
@@ -55,11 +56,7 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
           onClick={()=>{setSource('');clearSearch();}}>
           Filter zurücksetzen
         </button>
-        <Expand title="Ist-Kosten erfassen"><Form caption="Kosten speichern" fields={[
-        {name:'reference',label:'Belegreferenz',required:true},{name:'name',label:'Bezeichnung',required:true},{name:'amount',label:'Netto in Euro',required:true},
-      ]} submit={(fields)=>run(()=>api(`projects/${project.id}/costs`,'POST',{
-        reference:fields.reference,name:fields.name,cents:money(fields.amount),
-      }),'Ist-Kosten gespeichert.',{reportInlineError:true})}/></Expand></div>
+        <Expand title="Ist-Kosten erfassen"><ManualCostForm projectId={project.id} run={run}/></Expand></div>
       {term && costs.length>0 && !visibleCosts.length
         ? <ListEmpty action={<button type="button" onClick={clearSearch}>Suche leeren</button>}>
           Keine Belege für diese Filter.

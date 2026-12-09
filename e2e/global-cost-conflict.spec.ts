@@ -59,8 +59,71 @@ test('Globale Einzelerfassung erhält Beleg, Projektkosten und Eingaben bei eine
   await expect(choice).toBeFocused();
   await chooseObject(page,choice,installation);
   await save.press('Enter');
+  const confirmation=page.getByRole('dialog',{name:'Beleg korrigieren',exact:true});
+  await expect(confirmation).toContainText('12,30');
+  await expect(confirmation).toContainText('45,60');
+  const cancel=confirmation.getByRole('button',{name:'Abbrechen',exact:true});
+  await expect(cancel).toBeFocused();
+  await cancel.press('Escape');
+  await expect(save).toBeFocused();
+  await expect(amount).toHaveValue('45,60');
+  expect(await costs(request,reference)).toEqual(before);
+  expect(await totals()).toEqual(original);
+
+  await save.press('Enter');
+  const change=await request.post('/api/v1/costs',{headers,data:{entries:[
+    {project_id:first.id,source:'manual',reference,name:'Musterbeleg A geändert',cost_center:'KST-Prüfung',cents:1700},
+  ]}});
+  expect(change.status()).toBe(201);
+  const updatedTotals=await totals();
+  const confirm=confirmation.getByRole('button',{name:'Beleg korrigieren',exact:true});
+  await cancel.press('Tab');
+  await expect(confirm).toBeFocused();
+  await confirm.press('Enter');
+  await expect(confirmation).toContainText('Der Beleg wurde inzwischen geändert.');
+  await expect(confirmation).toContainText('17,00');
+  await expect(cancel).toBeFocused();
+  expect(await totals()).toEqual(updatedTotals);
+  await confirm.click();
+  await expect(confirmation).toBeHidden();
   await expect(page.getByText('Beleg gespeichert.',{exact:true})).toBeVisible();
   expect(await costs(request,reference)).toEqual([{...before[0],name:'Musterbeleg B',cents:4560}]);
+  expect((await totals())[0].actual).toBe(original[0].actual+3330);
+});
+
+test('Geprüfte Einzelerfassung erhält unzugeordnete Belege bei konkurrierenden und veralteten Eingaben',async({page})=>{
+  await signIn(page);
+  const request=page.request;
+  const {first,second,headers}=await setup(request,new URL(page.url()).origin);
+  const save=(data:unknown)=>request.patch('/api/v1/costs/manual/checked',{headers,data});
+  const input={reference:'PRUEFBELEG-KONTROLLIERT-289',name:'Montagematerial',cents:1230,project_id:null};
+  const correction={...input,name:'Montagematerial korrigiert',cents:4560};
+  const responses=await Promise.all([save(input),save(correction)]);
+  expect(responses.map(response=>response.status())).toEqual([200,200]);
+  const outcomes=await Promise.all(responses.map(response=>response.json()));
+  expect(outcomes.map(outcome=>outcome.status).sort()).toEqual(['confirm','saved']);
+  const [stored]=await costs(request,input.reference);
+  const [winner,other]=outcomes[0].status==='saved'?[input,correction]:[correction,input];
+  const pending=outcomes.find(outcome=>outcome.status==='confirm');
+  expect(stored).toMatchObject(winner);
+  expect(pending.current).toMatchObject({name:winner.name,cents:winner.cents});
+  expect(await (await save(winner)).json()).toEqual({status:'saved'});
+
+  const changedProposal={...other,cents:7700,revision:pending.current.revision};
+  expect(await (await save(changedProposal)).json()).toMatchObject({status:'confirm'});
+  const assign=(project_id:string|null)=>request.patch('/api/v1/costs/'+stored.id,{headers,data:{project_id}});
+  expect((await assign(first.id)).status()).toBe(200);
+  const moved=await save({...other,revision:pending.current.revision});
+  expect(moved.status()).toBe(409);
+  expect(await costs(request,input.reference)).toEqual([{...stored,project_id:first.id}]);
+  expect((await assign(second.id)).status()).toBe(200);
+  expect((await assign(null)).status()).toBe(200);
+  const returned=(await (await save({...other,revision:pending.current.revision})).json()).current;
+  expect(returned.revision).not.toBe(pending.current.revision);
+  expect(await costs(request,input.reference)).toEqual([stored]);
+  const confirmed=await save({...other,revision:returned.revision});
+  expect(await confirmed.json()).toEqual({status:'saved'});
+  expect(await costs(request,input.reference)).toEqual([{...stored,name:other.name,cents:other.cents}]);
 });
 
 test('Globale Belege schützen Zuordnungen auch bei paralleler Erfassung und Wiederholimport',async({page})=>{
