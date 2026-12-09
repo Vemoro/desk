@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { all, api, ApiError, type Row } from './client';
 import type { Data } from './projects';
 import type { Person } from './navigation';
+import { projectFieldWriter } from './project-field-write';
 import { noWrite, type Run } from './widgets';
 
 const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','movements','costs','stock'] as const;
@@ -89,9 +90,15 @@ export function useDeskData(resetUi:()=>void) {
 
   const run=deskAction({sessionVersion,savedVersion,displayedSavedVersion,load,refreshSavedData,endSession,setNotice});
 
+  // Apply the write response without marking the Desk collections as refreshed.
+  const writeFieldsForProject=(projectId:string)=>projectFieldWriter(projectId,run,(id,values)=>{
+    setSnapshot(previous=>({...previous,data:{...previous.data,
+      projects:previous.data.projects.map(project=>project.id===id?{...project,...values}:project),
+    }}));
+  });
   const {signIn,logout}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
   return {person,data:snapshot.data,dataVersion:snapshot.version,flags,notice,setNotice,refreshRequired,refreshing,
-    confirmationRequests,signIn,logout,endSession,retryRefresh,run};
+    confirmationRequests,signIn,logout,endSession,retryRefresh,run,writeFieldsForProject};
 }
 
 type LoadDeskData = (session:number)=>Promise<boolean>;

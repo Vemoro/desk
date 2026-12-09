@@ -21,6 +21,8 @@ import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
 import { WorkStatus } from './work-status';
 import { contactChoices } from './object-choice';
 import { ProjectCreation } from './project-creation';
+import { ProjectEditForm } from './project-edit-form';
+import type { ProjectFieldWriter } from './project-field-write';
 
 export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'costs'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
@@ -151,8 +153,8 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
   return {filtered,contacts,selectedContact,projects,contactOptionLabel};
 }
 
-export function Project({project,data,dataVersion,run,flags,accountId,back,tab}:{
-  project:Row;data:Data;dataVersion:number;run:Run;flags:Flags;accountId:string;back:()=>void;tab:ProjectView;
+export function Project({project,data,dataVersion,run,writeFields,flags,accountId,back,tab}:{
+  project:Row;data:Data;dataVersion:number;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;tab:ProjectView;
 }) {
   const title=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{title.current?.focus();},[]);
@@ -162,17 +164,17 @@ export function Project({project,data,dataVersion,run,flags,accountId,back,tab}:
     <nav className="tabs" aria-label="Projektansichten">{(Object.keys(projectViews) as ProjectView[]).map((key)=>
       <a key={key} href={projectHash(project.id,key)} aria-current={tab===key?'page':undefined}>{projectViews[key]}</a>
     )}</nav>
-    {tab==='overview' && <Overview project={project} data={data} run={run} haben={flags.haben}/>}
+    {tab==='overview' && <Overview project={project} data={data} run={run} writeFields={writeFields} haben={flags.haben}/>}
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} dataVersion={dataVersion}
       users={data.users} run={run}/>}
     {tab==='planning' && <Planning project={project} data={data} run={run} accountId={accountId}/>}
     {tab==='finance' && <Controlling project={project} data={data} run={run}/>}
-    {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run}/>}
+    {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
     {tab==='history' && <ProjectHistory projectId={project.id}/>}
   </>;
 }
 
-function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:boolean}) {
+function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;run:Run;writeFields:ProjectFieldWriter;haben:boolean}) {
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const hintId=useId();
   const stages=(transitions[project.stage]??[]).map(stage=>({
@@ -185,13 +187,13 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
       <p className="subtle">{contact
         ? <>Zugeordneter Kontakt <a href={'#contacts/'+contact.id}>{contact.name}</a></>
         : 'Kontakt nicht verfügbar'}</p>
-      <Form key={JSON.stringify([project.name,project.contact_id,project.due,project.notes,project.cost_center])} caption="Projektdaten speichern" fields={[
+      <ProjectEditForm group="details" caption="Projektdaten speichern" write={writeFields} fields={[
         { name:'name',label:'Projektname',value:project.name,required:true },
         { name:'contact_id',label:'Kontakt',searchChoices:contactChoices(data.contacts),value:contact?.id,required:true },
         { name:'due',label:'Termin',type:'date',value:project.due?.slice(0,10) },
         { name:'cost_center',label:'Kostenstelle',value:project.cost_center },
         { name:'notes',label:'Projektnotiz',type:'textarea',value:project.notes },
-      ]} submit={(fields)=>run(()=>api(`projects/${project.id}`,'PATCH',{...fields,due:fields.due||null}),'Projekt gespeichert.')}/>
+      ]}/>
     </div></Panel>
     <Panel title="Auftrag und Abrechnung"><div className="panel-body">
       <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
