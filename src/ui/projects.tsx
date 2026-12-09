@@ -20,6 +20,7 @@ import { ReservationExport } from './reservation-export';
 import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
 import { WorkStatus } from './work-status';
 import { contactChoices } from './object-choice';
+import { ProjectCreation } from './project-creation';
 
 export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'costs'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
@@ -38,7 +39,7 @@ function reservationTimes(values:Record<string,string>) {
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };
 export const defaultProjectFilters:ProjectFilters = {query:'',stage:'all',due:'all',contactId:'',sort:'standard'};
 
-export function Projects({data,run,select,filters,onFilter,openContacts}:{data:Data;run:Run;select:(id:string)=>void;openContacts:()=>void;
+export function Projects({accountId,data,run,select,filters,onFilter,openContacts}:{accountId:string;data:Data;run:Run;select:(id:string)=>void;openContacts:()=>void;
   filters:ProjectFilters;onFilter:(filters:ProjectFilters)=>void;
 }) {
   const search=useRef<HTMLInputElement>(null);
@@ -88,17 +89,7 @@ export function Projects({data,run,select,filters,onFilter,openContacts}:{data:D
             search.current?.focus();
           }}>Filter zurücksetzen</button>
         </div>
-        {canCreate && <Expand title="Projekt anlegen" detailsRef={creation}>
-          <Form caption="Projekt speichern" fields={[
-            { name:'name',label:'Projektname',required:true },
-            { name:'contact_id',label:'Interessent',searchChoices:contactChoices(data.contacts),required:true },
-            { name:'due',label:'Termin',type:'date' },
-            { name:'notes',label:'Notiz',type:'textarea' },
-          ]} submit={(fields)=>run(async(isCurrent)=>{
-            const project=await api('projects','POST',{...fields,due:fields.due||null});
-            if(isCurrent()) select(project.id);
-          },'Projekt angelegt.')}/>
-        </Expand>}
+        {canCreate && <ProjectCreation accountId={accountId} contacts={data.contacts} details={creation} run={run} select={select}/>}
       </div>
       {!projects.length ? filtered ? <ListEmpty>Keine Projekte entsprechen den Filtern.</ListEmpty>
         : <ListEmpty action={<button type="button" onClick={openCreation}>{actionLabel}</button>}>

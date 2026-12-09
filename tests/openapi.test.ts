@@ -54,6 +54,18 @@ test('Der ausgelieferte API-Vertrag entspricht dem Schema seiner OpenAPI-Version
   expect(await specificationErrors(await servedSpecification())).toEqual([]);
 });
 
+test('OpenAPI beschreibt den optionalen Vorgangsschlüssel und die vollständige Antwort der Projektanlage',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const action='/paths/~1projects/post';
+  expect(byPath.get(action+'/parameters')).toEqual([expect.objectContaining({
+    name:'Idempotency-Key',in:'header',required:false,
+    description:expect.stringMatching(/pro Konto und Endpunkt.*ursprüngliche Antwort.*HTTP 409/),
+  })]);
+  expect(byPath.get(action+'/responses/201/content/application~1json/schema'))
+    .toEqual(byPath.get('/paths/~1projects~1{id}/get/responses/200/content/application~1json/schema'));
+  expect(byPath.has(action+'/responses/409')).toBe(true);
+});
+
 test('OpenAPI verlangt die angezeigte Haben-Adresse bei einer Konfliktentscheidung',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const action='/paths/~1contacts~1{id}~1haben/post';

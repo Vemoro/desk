@@ -58,7 +58,7 @@ export function Desk() {
       {section==='projects' && projectId && !project && <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>}
       {section==='projects' && (project?<Project key={project.id} tab={view} project={project} data={data} dataVersion={dataVersion}
         run={run} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
-        :<Projects data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
+        :<Projects accountId={person.id} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
           select={(id)=>navigate('projects',id)} openContacts={()=>{
             navigate('contacts');
             document.getElementById('desk-main')?.focus({preventScroll:true});
