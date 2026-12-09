@@ -23,7 +23,10 @@ export function TicketActivity({loading,problem,articles,hasTicket,search,setSea
 }) {
   const term=search.trim().toLowerCase();
   const visibleArticles=term ? articles.filter(article=>
-    article.subject.toLowerCase().includes(term) || article.body.toLowerCase().includes(term)) : articles;
+    article.subject.toLowerCase().includes(term) ||
+    article.body.toLowerCase().includes(term) ||
+    article.from?.toLowerCase().includes(term) ||
+    article.attachments?.some(attachment=>attachment.filename.toLowerCase().includes(term))) : articles;
   return <div className="communication-scroll" role="region" aria-label="Ticketaktivität" tabIndex={0}>
     {loading && <p role="status" className="subtle">Ticketverlauf wird geladen …</p>}
     <section className="communication-history" aria-label="Ticketverlauf" aria-busy={loading}>
