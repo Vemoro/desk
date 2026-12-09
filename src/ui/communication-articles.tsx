@@ -23,7 +23,48 @@ export function plainText(html:string) {
   const template=document.createElement('template');
   template.innerHTML=html;
   for (const element of template.content.querySelectorAll('script,style,template')) element.remove();
-  return template.content.textContent;
+  let text='';
+  let blockBreak=0;
+  let lineBreaks=0;
+  let pendingSpace=false;
+
+  function append(value:string,preformatted=false) {
+    const normalized=preformatted ? value : value.replace(/[\t\n\f\r ]+/g,' ');
+    const content=preformatted ? normalized : normalized.replace(/^ +| +$/g,'');
+    if (!content) {
+      pendingSpace ||= normalized.length>0;
+      return;
+    }
+    if (text) {
+      const breaks=Math.max(blockBreak,lineBreaks);
+      if (breaks) text+='\n'.repeat(breaks);
+      else if (pendingSpace || (!preformatted && normalized.startsWith(' '))) text+=' ';
+    }
+    text+=content;
+    blockBreak=0;
+    lineBreaks=0;
+    pendingSpace=!preformatted && normalized.endsWith(' ');
+  }
+
+  function visit(node:Node) {
+    if (node.nodeType===Node.TEXT_NODE) {
+      append(node.textContent ?? '');
+      return;
+    }
+    if (node.nodeName==='BR') {
+      lineBreaks++;
+      return;
+    }
+    const boundary=node.nodeName==='P' ? 2 : node.nodeName==='DIV' || node.nodeName==='PRE' ? 1 : 0;
+    // Nested block boundaries share one separator. Consecutive BR elements count individually.
+    blockBreak=Math.max(blockBreak,boundary);
+    if (node.nodeName==='PRE') append(node.textContent ?? '',true);
+    else for (const child of node.childNodes) visit(child);
+    blockBreak=Math.max(blockBreak,boundary);
+  }
+
+  visit(template.content);
+  return text;
 }
 
 type DownloadStatus = {loading:boolean;problem?:string};
