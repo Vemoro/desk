@@ -1,6 +1,58 @@
 import { expect, test } from '@playwright/test';
 import { project, signIn, ticketRevision } from './session';
 
+test('Zammad-HTML behält Absatzgrenzen in Verlauf, Zitat und Weiterleitung',async({page})=>{
+  const expected='Material: Montage & Koffer\n\nLieferung Montag\nAufbau Dienstag\n\nAbnahme\n\nRückgabe\n\nAbschluss\n\nArchivieren';
+  const body=`<div><div><p><strong>Material</strong>: Montage &amp; Koffer</p></div>
+    <p>Lieferung <b>Montag</b><br>Aufbau Dienstag<br><br><a href="https://inaktiv.example.test/link">Abnahme</a></p>
+    <div>Rückgabe<img src="https://inaktiv.example.test/bild"></div>
+    <div><div><br></div></div><div>Abschluss</div>
+    <div><br>Archivieren</div>
+    <script>Unsichtbar</script><style>Unsichtbar</style><template>Unsichtbar</template></div>`;
+  const unexpectedRequests:string[]=[];
+  await page.route('https://inaktiv.example.test/**',route=>{
+    unexpectedRequests.push(route.request().url());
+    return route.abort();
+  });
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'absaetze',name:'Büroinstallation',stage:'planning',zammad_ticket_id:42,zammad_ticket_revision:ticketRevision}]}));
+  await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
+  await page.route('**/api/v1/projects/absaetze/zammad',route=>route.fulfill({json:{
+    ticket:{revision:ticketRevision,number:'42',title:'Büroinstallation',url:'https://zammad.example.test/'},outgoing:[],
+    articles:[
+      {id:1,kind:'incoming-email',subject:'Ablauf',content_type:'text/html',body},
+      {id:2,kind:'internal-note',subject:'Klartext',content_type:'text/plain',body:'Erste Zeile\n\nZweite Zeile'},
+    ],
+  }}));
+  await signIn(page);
+  await project(page,'Büroinstallation');
+  await page.getByRole('link',{name:'Kommunikation',exact:true}).click();
+  const history=page.getByRole('region',{name:'Ticketverlauf'});
+  const article=history.getByRole('listitem').filter({hasText:'Ablauf'});
+  const visibleBody=article.locator('.communication-bubble p');
+  await expect(visibleBody).toBeVisible();
+  expect(await visibleBody.textContent()).toBe(expected);
+  expect(await history.getByRole('listitem').filter({hasText:'Klartext'}).locator('.communication-bubble p').textContent()).toBe('Erste Zeile\n\nZweite Zeile');
+  await expect(article.locator('a, img')).toHaveCount(0);
+
+  const search=page.getByRole('searchbox');
+  await search.fill('Abnahme');
+  await expect(article).toBeVisible();
+  await search.fill('Unsichtbar');
+  await expect(article).toBeHidden();
+  await search.clear();
+
+  await article.getByRole('button',{name:'Text weiterleiten'}).click();
+  const message=page.getByRole('region',{name:'E-Mail-Weiterleitung'}).getByRole('textbox',{name:'Nachricht'});
+  await expect(message).toHaveValue('\n\n'+expected);
+  await expect(message).toBeEditable();
+  await page.getByRole('button',{name:'Weiterleitung schließen'}).click();
+  await article.getByRole('button',{name:'In Notiz zitieren'}).click();
+  const note=page.getByRole('textbox',{name:'Interne Notiz'});
+  await expect(note).toHaveValue('> Ablauf\n'+expected.split('\n').map(line=>'> '+line).join('\n'));
+  await expect(note).toBeEditable();
+  expect(unexpectedRequests).toEqual([]);
+});
+
 test('Interne Notiz bleibt geöffnet und kann einen Beitrag zitieren',async({page})=>{
   const path='**/api/v1/projects/notiz/zammad';
   const articles=[{id:1,kind:'incoming-email',subject:'Anfrage',body:'Termin am Freitag.'}];
