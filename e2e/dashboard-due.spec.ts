@@ -20,7 +20,7 @@ test('Fällige Aufgaben aktiver Projekte sind vor dem Zehnerlimit nach Termin so
   })));
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:projects}));
   const task=(number:number,name:string,project_id:string,day:string|null,status='todo')=>({
-    id:fixtureId(number),name,project_id,status,due:day&&`2028-05-${day}T00:00:00.000Z`,assignee_id:null,kanban_position:number,
+    id:fixtureId(number),name,project_id,status,due:day&&`2028-05-${day}T00:00:00.000Z`,assignee_id:null,description:'',kanban_position:number,
   });
   let tasks=kanbanTaskResponse.array().parse([
     ...Array.from({length:10},(_,index)=>task(20+index,`Abgerechnet ${index}`,closed,'15')),
