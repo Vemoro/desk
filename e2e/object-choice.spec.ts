@@ -94,6 +94,26 @@ test('Interessent ist Pflicht und die Objektauswahl speichert das Formular noch 
   await expect.poll(()=>writes).toBe(1);
 });
 
+test('Projektneuanlage findet gespeicherte und angezeigte Schreibweise einer Telefonnummer',async({page})=>{
+  await page.route('**/api/v1/contacts?*',route=>route.fulfill({json:[
+    {id:'kontor',name:'Kontor Muster',phone:'+49 30  555 0178'},
+  ]}));
+  await signIn(page);
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projekte',exact:true}).click();
+  await page.getByRole('button',{name:'Neues Projekt',exact:true}).click();
+  const choice=page.getByLabel('Interessent',{exact:true});
+  await choice.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Interessent wählen',exact:true});
+  const search=dialog.getByRole('searchbox',{name:'Einträge suchen'});
+  const result=dialog.getByRole('button',{name:'Kontor Muster +49 30 555 0178',exact:true});
+  await search.fill('+49 30  555 0178');
+  await expect(result).toBeVisible();
+  await search.fill('+49 30 555 0178');
+  await expect(result).toBeVisible();
+  await result.click();
+  await expect(choice).toHaveValue('Kontor Muster');
+});
+
 test('Ein Wareneingang verwendet nach verlorener Antwort dieselbe Artikelwahl',async({page})=>{
   await signIn(page);
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();

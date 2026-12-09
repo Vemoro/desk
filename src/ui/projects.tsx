@@ -11,6 +11,7 @@ import { OfferExport } from './offer-export';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type ProjectView } from './project-views';
+import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
 import { localDayRange, useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
@@ -195,13 +196,14 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
         : 'Kontakt nicht verfügbar'}</p>
       <Form key={JSON.stringify([project.name,project.contact_id,project.due,project.notes,project.cost_center])} caption="Projektdaten speichern" fields={[
         { name:'name',label:'Projektname',value:project.name,required:true },
-        { name:'contact_id',label:'Kontakt',choices:options(data.contacts),value:project.contact_id,required:true },
+        { name:'contact_id',label:'Kontakt',searchChoices:contactChoices(data.contacts),value:contact?.id,required:true },
         { name:'due',label:'Termin',type:'date',value:project.due?.slice(0,10) },
         { name:'cost_center',label:'Kostenstelle',value:project.cost_center },
         { name:'notes',label:'Projektnotiz',type:'textarea',value:project.notes },
       ]} submit={(fields)=>run(()=>api(`projects/${project.id}`,'PATCH',{...fields,due:fields.due||null}),'Projekt gespeichert.')}/>
     </div></Panel>
     <Panel title="Auftrag und Abrechnung"><div className="panel-body">
+      <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
       <ProjectReferenceForm project={project} run={run}/>
       {stages.map(({stage,reference})=>reference && <p key={stage} id={`${hintId}-${stage}`} className="subtle">
         Für „{projectStages[stage]}“ zuerst das Feld „{reference}“ speichern.

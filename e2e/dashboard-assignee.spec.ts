@@ -18,7 +18,7 @@ test('Die Übersicht filtert nach Konto-ID vor der Zehn-Zeilen-Grenze',async({pa
   ].map(project=>({...project,contact_id:id(5),notes:'',due:null,offer_ref:'',invoice_ref:'',
     external_link:'',communication_note:'',haben_offer_id:null,haben_offer:null,cost_center:'',zammad_ticket_id:null,zammad_ticket_origin:null,zammad_ticket_revision:null})));
   const task=(number:number,name:string,projectId:string,day:string|null,assignee_id:string|null,status='todo')=>({
-    id:id(number),name,project_id:projectId,status,due:day && `2028-05-${day}T00:00:00.000Z`,assignee_id,kanban_position:number,
+    id:id(number),name,project_id:projectId,status,due:day && `2028-05-${day}T00:00:00.000Z`,assignee_id,description:'',kanban_position:number,
   });
   let tasks=kanbanTaskResponse.array().parse([
     ...Array.from({length:10},(_,index)=>task(20+index,`Fremde Vorbereitung ${index}`,active,'10',colleague.id)),
