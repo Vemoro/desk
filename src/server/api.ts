@@ -237,6 +237,7 @@ export async function handle(request: Request) {
 function openApi() {
   const paths: Record<string,Record<string,unknown>> = {
     '/ready':{get:{summary:'Bereitschaft des Dienstes',security:[],
+      description:'Prüft PostgreSQL und den exakten Migrationsstand des Builds.',
       responses:{200:{description:'Bereit'},503:{description:'Nicht bereit'}}}},
   };
   const sessions=[{secureSession:[]},{session:[]}];
