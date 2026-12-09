@@ -4,6 +4,7 @@ import { project,signIn } from './session';
 const cases=[
   {
     label:'ausgelassene Ortszeit',
+    timeZone:'Europe/Berlin',
     start:'2027-03-28T02:30',end:'2027-03-28T04:30',
     field:'Von',correction:'2027-03-28T03:30',
     problem:'Diese Ortszeit gibt es in der Browser-Zeitzone nicht. Wähle eine andere Uhrzeit.',
@@ -11,12 +12,23 @@ const cases=[
   },
   {
     label:'doppelte Ortszeit',
+    timeZone:'Europe/Berlin',
     start:'2027-10-31T01:30',end:'2027-10-31T02:30',
     field:'Bis',correction:'2027-10-31T03:30',
     problem:'Diese Ortszeit kommt am Tag der Zeitumstellung zweimal vor. Wähle eine eindeutige Uhrzeit.',
     times:{starts_at:'2027-10-30T23:30:00.000Z',ends_at:'2027-10-31T02:30:00.000Z'},
   },
+  {
+    label:'historische Sekundenlücke in Colombo',
+    timeZone:'Asia/Colombo',
+    start:'1880-01-01T00:00',end:'1880-01-01T01:00',
+    field:'Von',correction:'1880-01-01T00:01',
+    problem:'Diese Ortszeit gibt es in der Browser-Zeitzone nicht. Wähle eine andere Uhrzeit.',
+    times:{starts_at:'1879-12-31T18:41:28.000Z',ends_at:'1879-12-31T19:40:28.000Z'},
+  },
 ];
+
+const colomboTest=test.extend({timezoneId:'Asia/Colombo'});
 
 function reservationPost(request:Request) {
   return request.method()==='POST' && new URL(request.url()).pathname==='/api/v1/reservations';
@@ -31,7 +43,8 @@ async function projectReservations(page:Page,projectId:string) {
 
 for(const type of ['Personal','Inventar']) {
   for(const entry of cases) {
-    test(`${type} vormerken prüft ${entry.label} vor dem Speichern`,async({page})=>{
+    const testInTimeZone=entry.timeZone==='Asia/Colombo'?colomboTest:test;
+    testInTimeZone(`${type} vormerken prüft ${entry.label} vor dem Speichern`,async({page})=>{
       const posts:Request[]=[];
       page.on('request',request=>{if(reservationPost(request)) posts.push(request);});
       await signIn(page);
@@ -57,7 +70,7 @@ for(const type of ['Personal','Inventar']) {
       await expect(form.getByText(entry.problem,{exact:true})).toBeVisible();
       await expect(invalid).toBeFocused();
       await expect(invalid).toHaveAttribute('aria-invalid','true');
-      await expect(invalid).toHaveAccessibleDescription('Die Zeitzone für neue Eingaben ist Europe/Berlin. '+entry.problem);
+      await expect(invalid).toHaveAccessibleDescription(`Die Zeitzone für neue Eingaben ist ${entry.timeZone}. ${entry.problem}`);
       await expect(start).toHaveValue(entry.start);
       await expect(end).toHaveValue(entry.end);
       expect(await projectReservations(page,projectId)).toEqual(previous);
