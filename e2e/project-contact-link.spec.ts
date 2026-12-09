@@ -5,12 +5,13 @@ const contactName='Kontor Muster';
 const firstEmail='eins@example.test';
 const secondEmail='zwei@example.test';
 const phone='+49 30 555 0102';
+const storedPhone='+49 30  555 0102';
 const assignedName='Musterinstallation';
 const missingName='Musterwartung';
 async function openTarget(page:Page,{saveError,sameDetails=false}:{saveError?:string;sameDetails?:boolean}={}){
   const contacts=[
     {id:'first',name:contactName,email:sameDetails?secondEmail:firstEmail,phone:sameDetails?phone:''},
-    {id:'second',name:sameDetails?'Kontor  Muster':contactName,email:secondEmail,phone:sameDetails?'+49 30  555 0102':phone},
+    {id:'second',name:sameDetails?'Kontor  Muster':contactName,email:secondEmail,phone:sameDetails?storedPhone:phone},
   ];
   const projects=[
     {id:'assigned',name:assignedName,stage:'planning',contact_id:'first'},
@@ -123,9 +124,12 @@ test.describe('Kontaktauswahl per Touch',()=>{
     await expect(choice).toHaveValue(`${contactName} · ${secondEmail} · ${phone} · first`);
     await choice.tap();
     const search=dialog.getByRole('searchbox',{name:'Einträge suchen'});
+    const second=dialog.getByRole('button',{name:`${contactName} ${secondEmail} · ${phone} · second`,exact:true});
+    await search.fill(storedPhone);
+    await expect(second).toBeVisible();
     await search.fill(phone);
     await expect(dialog.getByRole('button',{name:`${contactName} ${secondEmail} · ${phone} · first`,exact:true})).toBeVisible();
-    await dialog.getByRole('button',{name:`${contactName} ${secondEmail} · ${phone} · second`,exact:true}).tap();
+    await second.tap();
     await expect(dialog).toBeHidden();
     await expect(choice).toHaveValue(`${contactName} · ${secondEmail} · ${phone} · second`);
     await expect(action).toHaveAttribute('href','#contacts/first');
