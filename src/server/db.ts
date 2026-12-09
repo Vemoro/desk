@@ -34,7 +34,7 @@ async function probeDatabase() {
       pending = probe.unsafe<{name:string}[]>('SELECT name FROM desk_migrations');
       const entries = await pending;
       const applied = new Set(entries.map(row=>row.name));
-      return expected.every(name=>applied.has(name));
+      return applied.size===expected.length && expected.every(name=>applied.has(name));
     }).catch(()=>false);
     return await Promise.race([query,timeout]);
   } finally {
