@@ -6,6 +6,7 @@ import { api, calendarDate, euros, inventoryLabel, inventoryName, isOpenProject,
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
 import { ConfirmDialog, Expand, Form, options, Panel, Pill, RowActions, Table, type Confirmation, type Run } from './widgets';
 import { ProjectHistory } from './project-history';
+import { ProjectReferenceForm } from './project-reference-form';
 import { OfferExport } from './offer-export';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
@@ -182,10 +183,6 @@ export function Project({project,data,dataVersion,run,flags,accountId,back,tab}:
 function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:boolean}) {
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const hintId=useId();
-  const offerReference=project.offer_ref ?? '';
-  const invoiceReference=project.invoice_ref ?? '';
-  const completed=project.stage==='complete';
-  const requireInvoice=completed && Boolean(invoiceReference.trim());
   const stages=(transitions[project.stage]??[]).map(stage=>({
     stage,reference:missingStageReference(stage,{
       offer_ref:project.offer_ref,invoice_ref:project.invoice_ref,haben_offer_id:project.haben_offer_id,
@@ -205,17 +202,7 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
       ]} submit={(fields)=>run(()=>api(`projects/${project.id}`,'PATCH',{...fields,due:fields.due||null}),'Projekt gespeichert.')}/>
     </div></Panel>
     <Panel title="Auftrag und Abrechnung"><div className="panel-body">
-      <Form key={JSON.stringify([project.id,offerReference,invoiceReference])} caption="Referenzen speichern" fields={[
-        {name:'offer_ref',label:'Angebotsreferenz',value:offerReference},
-        {name:'invoice_ref',label:'Rechnungsreferenz',value:invoiceReference,required:requireInvoice,
-          hint:completed?'Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.':undefined,
-          validate:value=>requireInvoice && !value.trim()?'Gib eine Rechnungsreferenz ein.':undefined},
-      ]} submit={async(fields)=>{
-        const changes:Record<string,string>={};
-        if(fields.offer_ref.trim()!==offerReference.trim()) changes.offer_ref=fields.offer_ref.trim();
-        if(fields.invoice_ref.trim()!==invoiceReference.trim()) changes.invoice_ref=fields.invoice_ref.trim();
-        if(Object.keys(changes).length) await run(()=>api(`projects/${project.id}`,'PATCH',changes),'Referenzen gespeichert.');
-      }}/>
+      <ProjectReferenceForm project={project} run={run}/>
       {stages.map(({stage,reference})=>reference && <p key={stage} id={`${hintId}-${stage}`} className="subtle">
         Für „{projectStages[stage]}“ zuerst das Feld „{reference}“ speichern.
       </p>)}
