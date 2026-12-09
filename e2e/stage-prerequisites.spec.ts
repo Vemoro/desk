@@ -114,6 +114,10 @@ test('Abgerechnete Projekte behalten die Rechnungsreferenz bei veraltetem Formul
     await save.press('Enter');
     await expect(page.getByText('Referenzen gespeichert.',{exact:true})).toBeVisible();
 
+    const storedReference='RE-295-Extern\nNord';
+    expect((await page.request.patch(path,{headers,data:{invoice_ref:storedReference}})).ok()).toBeTruthy();
+    await page.reload();
+    await expect(invoice).toHaveValue('RE-295-ExternNord');
     expect((await colleague.request.patch(path,{headers,data:{invoice_ref:'RE-295-Neuer'}})).ok()).toBeTruthy();
     const write=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
     await page.getByLabel('Angebotsreferenz').fill('ANG-295-Korrektur');
