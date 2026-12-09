@@ -26,6 +26,7 @@ export function plainText(html:string) {
   let text='';
   let blockBreak=0;
   let lineBreaks=0;
+  let emptyBlockBreaks=0;
   let pendingSpace=false;
 
   function append(value:string,preformatted=false) {
@@ -36,13 +37,14 @@ export function plainText(html:string) {
       return;
     }
     if (text) {
-      const breaks=Math.max(blockBreak,lineBreaks);
+      const breaks=Math.max(blockBreak+emptyBlockBreaks,lineBreaks);
       if (breaks) text+='\n'.repeat(breaks);
       else if (pendingSpace || (!preformatted && normalized.startsWith(' '))) text+=' ';
     }
     text+=content;
     blockBreak=0;
     lineBreaks=0;
+    emptyBlockBreaks=0;
     pendingSpace=!preformatted && normalized.endsWith(' ');
   }
 
@@ -56,10 +58,17 @@ export function plainText(html:string) {
       return;
     }
     const boundary=node.nodeName==='P' ? 2 : node.nodeName==='DIV' || node.nodeName==='PRE' ? 1 : 0;
+    const textLength=text.length;
+    const previousBreaks=lineBreaks;
+    const previousEmptyBreaks=emptyBlockBreaks;
     // Nested block boundaries share one separator. Consecutive BR elements count individually.
     blockBreak=Math.max(blockBreak,boundary);
     if (node.nodeName==='PRE') append(node.textContent ?? '',true);
     else for (const child of node.childNodes) visit(child);
+    // A block containing only BR elements represents an empty line of its own.
+    if (boundary && textLength===text.length && emptyBlockBreaks===previousEmptyBreaks) {
+      emptyBlockBreaks+=lineBreaks-previousBreaks;
+    }
     blockBreak=Math.max(blockBreak,boundary);
   }
 
