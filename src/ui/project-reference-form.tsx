@@ -23,6 +23,8 @@ export function ProjectReferenceForm({project,run}:{project:Row;run:Run}) {
     const changes:Record<string,string>={};
     if(offer_ref!==referenceInputValue(offerReference)) changes.offer_ref=offer_ref;
     if(invoice_ref!==referenceInputValue(invoiceReference)) changes.invoice_ref=invoice_ref;
-    if(Object.keys(changes).length) await run(()=>api(`projects/${project.id}`,'PATCH',changes),'Referenzen gespeichert.');
+    if(Object.keys(changes).length) {
+      await run(()=>api(`projects/${project.id}`,'PATCH',changes),'Referenzen gespeichert.',{reportWriteRejection:true});
+    }
   }}/>;
 }

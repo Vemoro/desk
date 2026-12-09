@@ -75,7 +75,8 @@ test('Eine gespeicherte Haben-Angebots-ID genügt bei deaktivierter Anbindung',a
 });
 
 
-test('Abgerechnete Projekte behalten die Rechnungsreferenz bei veraltetem Formularstand',async({page,browser})=>{
+test('Veraltetes Referenzformular meldet den Abrechnungskonflikt am Smartphone beim Speichern',async({page,browser})=>{
+  await page.setViewportSize({width:375,height:812});
   await signIn(page);
   const headers={Origin:new URL(page.url()).origin};
   const contact=(await (await page.request.get('/api/v1/contacts')).json())[0];
@@ -89,23 +90,33 @@ test('Abgerechnete Projekte behalten die Rechnungsreferenz bei veraltetem Formul
     expect((await page.request.patch(path+'/stage',{headers,data:{stage}})).ok()).toBeTruthy();
   }
   await page.reload();
+  await page.getByRole('button',{name:'Menü',exact:true}).click();
   await project(page,name);
-  const invoice=page.getByLabel('Rechnungsreferenz');
-  const save=page.getByRole('button',{name:'Referenzen speichern',exact:true});
+  const form=page.locator('form').filter({has:page.getByRole('button',{name:'Referenzen speichern',exact:true})});
+  const invoice=form.getByLabel('Rechnungsreferenz');
+  const save=form.getByRole('button',{name:'Referenzen speichern',exact:true});
+  const message='Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.';
   await invoice.fill('');
+  await save.scrollIntoViewIfNeeded();
 
   const colleague=await browser.newPage({baseURL:new URL(page.url()).origin});
   try {
     await signIn(colleague);
     expect((await colleague.request.patch(path+'/stage',{headers,data:{stage:'complete'}})).ok()).toBeTruthy();
     const conflict=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
-    await save.press('Enter');
+    await save.click();
     expect((await conflict).status()).toBe(409);
-    await expect(page.getByRole('alert')).toContainText('Rechnungsreferenz');
+    const alert=page.getByRole('alert');
+    await expect(alert).toHaveText(message);
+    await expect(save).toBeInViewport();
+    await expect(alert).toBeInViewport({ratio:1});
+    await expect(form.getByRole('alert')).toHaveText(message);
+    await expect(save).toHaveAccessibleDescription(message);
+    await expect(invoice).toHaveValue('');
     expect(await (await colleague.request.get(path)).json()).toMatchObject({stage:'complete',invoice_ref:'RE-295'});
 
     await page.reload();
-    await expect(page.getByText('Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.',{exact:true})).toBeVisible();
+    await expect(page.getByText(message,{exact:true})).toBeVisible();
     await invoice.fill('   ');
     await save.press('Enter');
     await expect(invoice).toBeFocused();
