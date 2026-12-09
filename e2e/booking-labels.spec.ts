@@ -10,7 +10,7 @@ test('Buchungsoptionen unterscheiden Lagerort und Zeitraum und behalten ihre Zuo
     {id:'44444444-4444-4444-8444-444444444444',location_id:'ost',starts_at:'2028-04-16T06:00:00Z',ends_at:'2028-04-16T08:00:00Z',status:'released',checked_out:0},
   ];
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'projekt',name:'Musterauftrag'}]}));
-  await page.route('**/api/v1/items?*',route=>route.fulfill({json:[{id:'koffer',name:'Musterkoffer'}]}));
+  await page.route('**/api/v1/items?*',route=>route.fulfill({json:[{id:'koffer',name:'Musterkoffer',kind:'equipment'}]}));
   await page.route('**/api/v1/locations?*',route=>route.fulfill({json:[
     {id:'ost',name:'Lager Ost'}, {id:'west',name:'Lager West'},
   ]}));
@@ -28,6 +28,7 @@ test('Buchungsoptionen unterscheiden Lagerort und Zeitraum und behalten ihre Zuo
     'Musterauftrag · Musterkoffer · Lager Ost · 15.04.2028, 12:00 bis 15.04.2028, 14:00',
   ]);
   await page.locator('select[name="action"]').selectOption('return');
+  await expect(choice.locator('option')).toHaveCount(2);
   await choice.selectOption({label:'Musterauftrag · Musterkoffer · Lager West · 15.04.2028, 08:00 bis 15.04.2028, 10:00'});
   await expect(choice).toHaveAccessibleDescription(/Lager West · 15\.04\.2028, 08:00 bis 15\.04\.2028, 10:00/);
   await expect(page.locator('#warehouse-booking-details')).toBeVisible();
@@ -35,6 +36,68 @@ test('Buchungsoptionen unterscheiden Lagerort und Zeitraum und behalten ihre Zuo
   await page.getByRole('button',{name:'Bewegung buchen',exact:true}).click();
   expect((await request).postDataJSON()).toMatchObject({reservation_id:reservations[1].id,action:'return'});
   await expect(page.getByRole('status').getByText('Lagerbewegung gebucht.')).toBeVisible();
+});
+
+test('Das Lagerformular filtert Buchungen nach Aktion und aktualisiert offene Zeitgrenzen',async({page})=>{
+  await page.clock.install({time:new Date('2028-04-15T07:58:00Z')});
+  await page.clock.pauseAt(new Date('2028-04-15T07:59:59Z'));
+  const booking={project_id:'projekt',location_id:'west',item_id:'geraet',status:'firm',checked_out:0,
+    starts_at:'2028-04-15T08:00:00Z',ends_at:'2028-04-15T08:00:02Z',quantity:2};
+  const reservations=[
+    {...booking,id:'wartezeit'},
+    {...booking,id:'teilausgabe',starts_at:'2028-04-15T07:00:00Z',ends_at:'2028-04-15T08:00:02Z',checked_out:1},
+    {...booking,id:'freigegeben',status:'released',checked_out:1},
+    {...booking,id:'verbrauch',item_id:'material',starts_at:'2028-04-16T08:00:00Z',ends_at:'2028-04-16T09:00:00Z'},
+  ];
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'projekt',name:'Büroinstallation Westflügel'}]}));
+  await page.route('**/api/v1/items?*',route=>route.fulfill({json:[
+    {id:'geraet',name:'Montagekoffer',kind:'equipment'},{id:'material',name:'Montageband',kind:'consumable'},
+  ]}));
+  await page.route('**/api/v1/locations?*',route=>route.fulfill({json:[{id:'west',name:'Lager West'}]}));
+  await page.route('**/api/v1/reservations?*',route=>route.fulfill({json:reservations}));
+  let submissions=0;
+  await page.route('**/api/v1/movements',route=>{
+    submissions++;
+    return route.fulfill({status:201,json:{id:'bewegung'}});
+  });
+  await signIn(page);
+  await page.getByRole('button',{name:'Projektlager',exact:true}).click();
+  await page.getByText('Ausgabe, Rückgabe oder Verbrauch',{exact:true}).click();
+  const action=page.getByLabel('Bewegungsart',{exact:true});
+  const choice=page.getByLabel('Projektreservierung',{exact:true});
+  const option=(id:string)=>choice.locator(`option[value="${id}"]`);
+  const details=page.locator('#warehouse-booking-details');
+  expect(submissions).toBe(0);
+
+  await action.selectOption('issue');
+  await expect(option('wartezeit')).toHaveCount(0);
+  await expect(option('teilausgabe')).toHaveCount(1);
+  await expect(option('freigegeben')).toHaveCount(0);
+  await expect(option('verbrauch')).toHaveCount(0);
+  await choice.selectOption('teilausgabe');
+  await action.selectOption('return');
+  await expect(choice).toHaveValue('teilausgabe');
+  await expect(option('freigegeben')).toHaveCount(1);
+  await expect(option('wartezeit')).toHaveCount(0);
+  await action.selectOption('consume');
+  await expect(choice).toHaveValue('');
+  await expect(details).toHaveCount(0);
+  await expect(option('verbrauch')).toHaveCount(1);
+  await choice.selectOption('verbrauch');
+
+  await action.selectOption('issue');
+  await expect(choice).toHaveValue('');
+  await page.clock.runFor(1_000);
+  await expect(option('wartezeit')).toHaveCount(1);
+  await choice.selectOption('wartezeit');
+  await expect(details).toBeVisible();
+  await page.clock.runFor(2_000);
+  await expect(option('wartezeit')).toHaveCount(0);
+  await expect(choice).toHaveValue('');
+  await expect(details).toHaveCount(0);
+  await expect(page.getByText('Keine feste Gerätereservierung im aktuellen Ausgabezeitfenster.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Bewegung buchen',exact:true}).click();
+  expect(submissions).toBe(0);
 });
 
 test('Gleichnamige Einzelgeräte bleiben anhand der Inventarnummer in Planung und Projektlager unterscheidbar',async({page})=>{

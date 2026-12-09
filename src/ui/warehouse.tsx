@@ -8,6 +8,7 @@ import { Expand, Form, hasPendingWrite, options, Panel, RowActions, Table, type 
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { projectHash } from './project-views';
 import { articleChoices } from './object-choice';
+import { WarehouseBooking } from './warehouse-booking';
 
 type WarehouseProps={data:Data;run:Run;accountId:string};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
@@ -28,7 +29,6 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
   const addItem=useRef<HTMLDetailsElement>(null);
   const receive=useRef<HTMLDetailsElement>(null);
   const stockSearch=useRef<HTMLInputElement>(null);
-  const [bookingId,setBookingId]=useState('');
   const [stockQuery,setStockQuery]=useState('');
   const [stockLocation,setStockLocation]=useState('');
   const [onlyAvailable,setOnlyAvailable]=useState(false);
@@ -42,11 +42,6 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
       && (!stockTerm || [item?.name,item?.code,item?.inventory_number]
         .some((value)=>value?.toLowerCase().includes(stockTerm)));
   });
-  const bookingChoices=bookings.map((row)=>({
-    value:row.id,
-    label:`${name(data.projects,row.project_id)} · ${inventoryName(data.items,row.item_id)} · ${name(data.locations,row.location_id)} · ${moment(row.starts_at)} bis ${moment(row.ends_at)}`,
-  }));
-  const selectedBooking=bookingChoices.find((choice)=>choice.value===bookingId);
   const next=data.items.length===0
     ? {form:addItem,label:'Neuer Artikel',hint:'Lege einen Artikel an, um Wareneingänge zu buchen.'}
     : data.locations.length===0
@@ -70,13 +65,7 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
       ]} submit={(input,key)=>run(()=>api('movements','POST',{action:'receive',item_id:input.item_id,location_id:input.location_id,
         quantity:Number(input.quantity),project_id:input.project_id||undefined,
         delivery_reference:input.delivery_reference||undefined},key),'Wareneingang erfasst.',{reportWriteRejection:true})}/></Expand>
-      <Expand title="Ausgabe, Rückgabe oder Verbrauch"><Form caption="Bewegung buchen" retryScope={`movements:${accountId}:booking`} fields={[
-        {name:'action',label:'Bewegungsart',choices:[{value:'issue',label:'Ausgabe'},{value:'return',label:'Rückgabe'},{value:'consume',label:'Verbrauch'}],required:true},
-        {name:'reservation_id',label:'Projektreservierung',choices:bookingChoices,required:true,value:selectedBooking?.value,onChange:setBookingId,describedBy:selectedBooking?'warehouse-booking-details':undefined},
-        {name:'quantity',label:'Menge',type:'number',min:1,value:1,required:true},
-      ]} submit={(input,key)=>run(()=>api('movements','POST',{...input,quantity:Number(input.quantity)},key),'Lagerbewegung gebucht.',{reportWriteRejection:true})}>
-        {selectedBooking&&<p id="warehouse-booking-details" className="wide booking-details">{selectedBooking.label}</p>}
-      </Form></Expand>
+      <WarehouseBooking data={data} bookings={bookings} run={run} accountId={accountId}/>
     </div>
     <div className="panel-body form-grid">
       <Field label="Bestand suchen">{props=><input {...props} ref={stockSearch} type="search" value={stockQuery} onChange={(event)=>setStockQuery(event.target.value)}/>}</Field>
