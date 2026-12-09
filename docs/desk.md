@@ -29,7 +29,7 @@ Unter **Ist-Kosten erfassen** kannst du einen manuellen Beleg im Projekt anlegen
 
 Unter **Controlling** lädt **Sichtbare Ist-Kosten als CSV herunterladen** die angezeigten Belege des geöffneten Projekts in Tabellenreihenfolge herunter. Die Datei enthält Belegreferenz, Bezeichnung, Quelle und Nettobetrag in Euro. Suche und Quellenwahl gelten auch für den Download. Bei leerer Auswahl ist die Aktion deaktiviert.
 
-Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung.
+Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung. Bei einem abgerechneten Projekt kannst du die Rechnungsreferenz korrigieren. Sie muss ausgefüllt bleiben. Fehlt sie bei einem früher abgerechneten Projekt, kannst du sie hier nachtragen.
 
 Unter **Kontakte → Kontakt anlegen** prüft Desk beim Speichern, ob der Name oder die ausgefüllte E-Mail-Adresse mit einem vorhandenen Kontakt übereinstimmt. Äußere Leerzeichen und Groß- oder Kleinschreibung spielen beim Vergleich keine Rolle. Öffne einen Treffer aus der Liste oder wähle **Trotzdem anlegen** und bestätige den zusätzlichen Kontakt. **Abbrechen** erhält die Eingabe und die Trefferliste.
 

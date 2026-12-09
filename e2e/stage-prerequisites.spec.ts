@@ -73,3 +73,56 @@ test('Eine gespeicherte Haben-Angebots-ID genügt bei deaktivierter Anbindung',a
   await expect(page.getByText(/zuerst das Feld/)).toHaveCount(0);
   await expect(page.getByText('Haben-Angebot',{exact:true})).toHaveCount(0);
 });
+
+
+test('Abgerechnete Projekte behalten die Rechnungsreferenz bei veraltetem Formularstand',async({page,browser})=>{
+  await signIn(page);
+  const headers={Origin:new URL(page.url()).origin};
+  const contact=(await (await page.request.get('/api/v1/contacts')).json())[0];
+  const name='Muster Abschluss '+crypto.randomUUID().slice(0,8);
+  const created=await page.request.post('/api/v1/projects',{
+    headers,data:{name,contact_id:contact.id,offer_ref:'ANG-295',invoice_ref:'RE-295'},
+  });
+  expect(created.status()).toBe(201);
+  const path='/api/v1/projects/'+(await created.json()).id;
+  for(const stage of ['planning','offered','confirmed','running']) {
+    expect((await page.request.patch(path+'/stage',{headers,data:{stage}})).ok()).toBeTruthy();
+  }
+  await page.reload();
+  await project(page,name);
+  const invoice=page.getByLabel('Rechnungsreferenz');
+  const save=page.getByRole('button',{name:'Referenzen speichern',exact:true});
+  await invoice.fill('');
+
+  const colleague=await browser.newPage({baseURL:new URL(page.url()).origin});
+  try {
+    await signIn(colleague);
+    expect((await colleague.request.patch(path+'/stage',{headers,data:{stage:'complete'}})).ok()).toBeTruthy();
+    const conflict=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
+    await save.press('Enter');
+    expect((await conflict).status()).toBe(409);
+    await expect(page.getByRole('alert')).toContainText('Rechnungsreferenz');
+    expect(await (await colleague.request.get(path)).json()).toMatchObject({stage:'complete',invoice_ref:'RE-295'});
+
+    await page.reload();
+    await expect(page.getByText('Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.',{exact:true})).toBeVisible();
+    await invoice.fill('   ');
+    await save.press('Enter');
+    await expect(invoice).toBeFocused();
+    await expect(invoice).toHaveAttribute('aria-invalid','true');
+    await invoice.fill('RE-295-Korrektur');
+    await save.press('Enter');
+    await expect(page.getByText('Referenzen gespeichert.',{exact:true})).toBeVisible();
+
+    expect((await colleague.request.patch(path,{headers,data:{invoice_ref:'RE-295-Neuer'}})).ok()).toBeTruthy();
+    const write=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
+    await page.getByLabel('Angebotsreferenz').fill('ANG-295-Korrektur');
+    await save.press('Enter');
+    expect((await write).request().postDataJSON()).toEqual({offer_ref:'ANG-295-Korrektur'});
+    expect(await (await colleague.request.get(path)).json()).toMatchObject({
+      stage:'complete',invoice_ref:'RE-295-Neuer',offer_ref:'ANG-295-Korrektur',
+    });
+  } finally {
+    await colleague.close();
+  }
+});

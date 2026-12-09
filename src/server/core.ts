@@ -52,6 +52,14 @@ export async function saveCore(table: Collection, data: Record<string, unknown>,
     return required(await first<{id:string} & Record<string,unknown>>(query,`${statement} RETURNING ${selected[table]}`,
       id ? [...values,id] : values));
   };
+  if (table === 'projects' && id && typeof data.invoice_ref === 'string' && !data.invoice_ref.trim()) {
+    return db.begin(async transaction=>{
+      await lockPlanning(transaction);
+      const project=await getProject(id,transaction);
+      if (project.stage === 'complete') throw new DeskError(409,'Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.');
+      return save(transaction,data);
+    });
+  }
   if (table !== 'tasks') return save(db,data);
   return db.begin(async transaction=>{
     // The project never changes after task creation. Lock it before reading or writing card state.
