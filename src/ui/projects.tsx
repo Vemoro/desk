@@ -18,6 +18,7 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { emptyReservationFilters, matchesReservationQuery, ReservationFilters } from './reservation-filters';
 import { ReservationExport } from './reservation-export';
 import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
+import { localTimeProblem, parseLocalMinute } from './reservation-period-time';
 import { WorkStatus } from './work-status';
 import { contactChoices } from './object-choice';
 import { ProjectCreation } from './project-creation';
@@ -30,8 +31,8 @@ const transitions:Record<string,string[]> = {
   confirmed:['running','cancelled'], running:['complete','cancelled'], complete:[],cancelled:[],
 };
 function reservationTimes(values:Record<string,string>) {
-  const start=new Date(values.starts_at);
-  const end=new Date(values.ends_at);
+  const start=parseLocalMinute(values.starts_at);
+  const end=parseLocalMinute(values.ends_at);
   if(!(end>start)) throw new Error('Das Ende muss nach dem Beginn liegen.');
   return {...values,starts_at:start.toISOString(),ends_at:end.toISOString()};
 }
@@ -273,13 +274,13 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
   const timeZoneHint=`Die Zeitzone für neue Eingaben ist ${timeZone}.`;
   const retryNote='Die Wiederholung verwendet die ursprünglich bestätigten Zeitpunkte.';
   const timeFields=(describedBy:string)=>[
-    {name:'starts_at',label:'Von',type:'datetime-local',required:true,describedBy},
-    {name:'ends_at',label:'Bis',type:'datetime-local',required:true,describedBy},
+    {name:'starts_at',label:'Von',type:'datetime-local',required:true,describedBy,validate:localTimeProblem},
+    {name:'ends_at',label:'Bis',type:'datetime-local',required:true,describedBy,validate:localTimeProblem},
   ];
   return <Panel title="Ressourcenplanung" action={<ReservationExport rows={visibleReservations} data={data}/>}>
       <ReservationFilters filters={filters} onChange={setFilters} resourceSelector={resourceSelector}
         locations={data.locations} count={visibleReservations.length} timeZone={timeZone}/>
-      <div className="panel-body compact-actions">
+      <div className="panel-body compact-actions reservation-forms">
       <Expand title="Personal vormerken"><Form caption="Person vormerken" retryScope={`reservations:${accountId}:${project.id}:person`} prepare={reservationTimes} retryNote={retryNote} fields={[
         {name:'user_id',label:'Person',choices:activePeople,required:true},...timeFields(personTimeZoneId),
       ]} submit={(v,key)=>run(()=>api('reservations','POST',{...v,project_id:project.id,quantity:1},key),'Person vorgemerkt.',{reportWriteRejection:true})}>

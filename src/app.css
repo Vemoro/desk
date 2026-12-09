@@ -154,6 +154,7 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 }
 .stock-correction-form { margin-top:12px; }
 .form-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); align-items:end; }
+.reservation-forms .form-grid { align-items:start; }
 .project-reference-form > label { align-self:start; }
 .project-reference-form .form-action { scroll-margin-block:4px; }
 .movement-filters { grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr)); align-items:start; }
