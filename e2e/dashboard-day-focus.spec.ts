@@ -11,7 +11,7 @@ async function openDashboard(page:Page, nextTask:boolean) {
   if(!project) throw new Error('Das aktive Musterprojekt K-103 fehlt.');
   const task=(number:number,name:string,day:string)=>({
     id:`65000000-0000-4000-8000-${String(number).padStart(12,'0')}`,name,status:'todo',
-    project_id:project.id,due:`2028-05-${day}T00:00:00.000Z`,assignee_id:null,kanban_position:number,
+    project_id:project.id,due:`2028-05-${day}T00:00:00.000Z`,assignee_id:null,description:'',kanban_position:number,
   });
   const tasks=kanbanTaskResponse.array().parse([
     task(1,'Lieferzeit bestätigen','17'),

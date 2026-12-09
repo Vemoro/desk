@@ -8,9 +8,9 @@ test('Fällige gleichnamige Aufgaben öffnen das Kanban des richtigen Projekts',
   ];
   const taskName='Werkzeug bereitlegen';
   const tasks=[
-    {id:'task-a',project_id:'office-a',name:taskName,status:'todo',due:'2028-05-17',kanban_position:0},
-    {id:'task-b',project_id:'office-b',name:taskName,status:'doing',due:'2028-05-18',kanban_position:0,assignee_id:'mira'},
-    {id:'task-missing',project_id:'missing',name:'Aufgabe ohne Projekt',status:'todo',due:'2028-05-16',kanban_position:0},
+    {id:'task-a',project_id:'office-a',name:taskName,status:'todo',due:'2028-05-17',description:'',kanban_position:0},
+    {id:'task-b',project_id:'office-b',name:taskName,status:'doing',due:'2028-05-18',description:'',kanban_position:0,assignee_id:'mira'},
+    {id:'task-missing',project_id:'missing',name:'Aufgabe ohne Projekt',status:'todo',due:'2028-05-16',description:'',kanban_position:0},
   ];
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:projects}));
   await page.route('**/api/v1/tasks/kanban',route=>route.fulfill({json:tasks}));

@@ -59,6 +59,14 @@ WHERE i.code='UPGRADE-01'
 ORDER BY m.id;
 """
 ROLLBACK_MARKER = "absichtlicher_desk_upgrade_fehler"
+KANBAN_ORDER_MIGRATION = "migrations/010_kanban_order.sql"
+KANBAN_TASKS = """
+SELECT t.id,t.project_id,t.name,t.status,t.assignee_id,t.due,{position} AS position,
+       to_jsonb(t)->'description' AS description
+FROM tasks t JOIN projects p ON p.id=t.project_id {positions_join}
+WHERE p.name='Musterinstallation'
+ORDER BY position NULLS LAST,t.name,t.id;
+"""
 ZAMMAD_ORIGIN_MIGRATION = "migrations/015_zammad_ticket_origin.sql"
 ZAMMAD_SNAPSHOT = """
 SELECT p.zammad_ticket_id, to_jsonb(p)->>'zammad_ticket_origin' AS origin,
@@ -160,6 +168,37 @@ def ledger(env):
     return sql("SELECT name, applied_at FROM desk_migrations ORDER BY name", env)
 
 
+def kanban_snapshot(env, has_positions):
+    position = "kp.position" if has_positions else "NULL::integer"
+    positions_join = "LEFT JOIN kanban_positions kp ON kp.task_id=t.id" if has_positions else ""
+    return sql(KANBAN_TASKS.format(position=position, positions_join=positions_join), env)
+
+
+def seed_kanban_tasks(env, has_positions):
+    sql("""
+INSERT INTO tasks (project_id,name,status,assignee_id,due)
+SELECT p.id,'Montageplatz vorbereiten','doing',u.id,DATE '2026-01-15'
+FROM projects p CROSS JOIN users u WHERE p.name='Musterinstallation' AND u.email='upgrade@example.test';
+INSERT INTO tasks (project_id,name,status,due)
+SELECT id,'Material bereitstellen','doing',DATE '2026-01-16' FROM projects WHERE name='Musterinstallation';
+""", env)
+    if has_positions:
+        sql("""
+INSERT INTO kanban_positions (task_id,position)
+SELECT t.id,CASE WHEN t.name='Montageplatz vorbereiten' THEN 1 ELSE 2 END
+FROM tasks t JOIN projects p ON p.id=t.project_id WHERE p.name='Musterinstallation';
+""", env)
+    expected = kanban_snapshot(env, has_positions)
+    if len(expected) != 2:
+        raise ValueError("Die beiden Kanban-Testkarten der Vergleichsbasis fehlen.")
+    for position, task in enumerate(expected, start=1):
+        task["description"] = ""
+        if not has_positions:
+            # The first ordering migration assigns positions in the previous name/ID order.
+            task["position"] = position
+    return expected
+
+
 def seed_zammad(env, already_versioned):
     revision = ",zammad_ticket_revision=gen_random_uuid()" if already_versioned else ""
     sql(f"""
@@ -195,7 +234,9 @@ def verify_upgrade(release, candidate, env, temp):
     finally:
         git("worktree", "remove", str(checkout))
     sql(SEED, env)
-    zammad_before = seed_zammad(env, ZAMMAD_ORIGIN_MIGRATION in migrations(release))
+    released = migrations(release)
+    expected_tasks = seed_kanban_tasks(env, KANBAN_ORDER_MIGRATION in released)
+    zammad_before = seed_zammad(env, ZAMMAD_ORIGIN_MIGRATION in released)
     before = sql(SNAPSHOT, env)
     if len(before) != 1 or before[0]["quantity"] != 7 or before[0]["physical"] != 7:
         raise ValueError("Der projektbezogene Lagerbestand der Vergleichsbasis fehlt.")
@@ -206,9 +247,12 @@ def verify_upgrade(release, candidate, env, temp):
     applied = ledger(env)
     if {row["name"] for row in applied} != expected or sql(SNAPSHOT, env) != before:
         raise ValueError("Migrationseinträge oder Beispieldaten stimmen nach dem Upgrade nicht.")
+    if kanban_snapshot(env, True) != expected_tasks:
+        raise ValueError("Die Kanban-Testkarten wurden beim Upgrade verändert oder haben keine leere Beschreibung.")
     check_ready(env, temp)
     migrate(ROOT, env)
-    if ledger(env) != applied or sql(SNAPSHOT, env) != before or sql(ZAMMAD_SNAPSHOT, env) != zammad_after:
+    if (ledger(env) != applied or sql(SNAPSHOT, env) != before or sql(ZAMMAD_SNAPSHOT, env) != zammad_after
+            or kanban_snapshot(env, True) != expected_tasks):
         raise ValueError("Ein zweiter Migrationslauf hat Daten oder Protokoll verändert.")
     verify_rollback(env, temp, applied, before)
 

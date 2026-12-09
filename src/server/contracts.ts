@@ -1,10 +1,14 @@
 import { deliveryReferenceInvalid, deliveryReferenceLimit, deliveryReferenceTooLong, isDeliveryReferenceText } from '../delivery-reference';
 import { z } from 'zod';
 import { microsecondsWithinMillisecond } from '../time';
+import { isNoteText, normalizeNotes, notesLimit } from '../text-notes';
 
 export const id = z.uuid();
 const title = z.string().trim().min(1).max(160);
-const memo = z.string().trim().max(5000);
+const memo = z.string().trim().max(notesLimit);
+const taskDescriptionInput = z.string().transform(normalizeNotes)
+  .pipe(memo.refine(isNoteText,'Die Beschreibung enthält ein ungültiges Zeichen.'))
+  .describe('Klartext mit höchstens 5.000 Zeichen nach Entfernen des äußeren Leerraums und Vereinheitlichen der Zeilenumbrüche.');
 const short = z.string().trim().max(250);
 export const quantity = z.number().int().min(1).max(1_000_000);
 const cents = z.number().int().min(-100_000_000).max(100_000_000);
@@ -16,8 +20,10 @@ export type TaskStatus = z.infer<typeof taskStatus>;
 export const kanbanMove = z.strictObject({status:taskStatus,before_task_id:id.nullable()});
 const kanbanPosition=z.number().int().positive();
 export const kanbanMoveResponse=z.strictObject({id,status:taskStatus,kanban_position:kanbanPosition});
-export const kanbanTaskResponse=kanbanMoveResponse.extend({
-  name:z.string(),project_id:id,assignee_id:id.nullable(),due:z.iso.datetime().nullable(),
+export const taskResponse=z.strictObject({
+  id,name:z.string(),project_id:id,status:taskStatus,assignee_id:id.nullable(),due:z.iso.datetime().nullable(),description:z.string(),
+});
+export const kanbanTaskResponse=taskResponse.extend({
   kanban_position:kanbanPosition.nullable(),
 });
 
@@ -29,7 +35,7 @@ export const schemas = {
   }),
   tasks: z.strictObject({
     project_id: id, name: title, status: taskStatus.optional(),
-    assignee_id: id.nullable().optional(), due: optionalDate.optional(),
+    assignee_id: id.nullable().optional(), due: optionalDate.optional(), description:taskDescriptionInput.optional(),
   }),
   lines: z.strictObject({ project_id: id, kind: z.enum(['buy','sell']), name: title, quantity, unit_cents: cents.nonnegative() }),
   locations: z.strictObject({ name: title }),
