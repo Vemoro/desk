@@ -83,6 +83,10 @@ Nach der Auswahl zeigt **Noch … buchbar** die Obergrenze für die gewählte Be
 
 Unter **Zeitraum** steht die verstrichene Dauer in Stunden und Minuten. Desk rundet auf volle Minuten ab. Mehr als 24 Stunden bleiben als Stunden sichtbar. Die Dauer ist unabhängig von der Browser-Zeitzone und berücksichtigt Zeitumstellungen. `GET /api/v1/reservations` liefert sie als ganze Minuten im Zahlenfeld `duration_minutes`.
 
+### Uhrzeiten für Vormerkungen eingeben
+
+Bei **Personal vormerken** und **Inventar vormerken** gelten **Von** und **Bis** in der angezeigten Browser-Zeitzone. Wird eine Ortszeit bei der Zeitumstellung übersprungen oder kommt sie zweimal vor, zeigt Desk einen Hinweis am betroffenen Feld. Wähle eine eindeutige Uhrzeit, um die Vormerkung zu speichern.
+
 ### Reservierungszeitraum ändern
 
 Wähle unter **Ressourcen & Kalkulation** bei einer künftigen Buchung **Zeitraum ändern**. Passe **Von** oder **Bis** an und speichere. Desk verwendet die angezeigte Browser-Zeitzone. Kommt eine neu eingegebene Uhrzeit bei der Zeitumstellung zweimal vor, wähle eine eindeutige Uhrzeit. Bereits gespeicherte Zeitpunkte bleiben für unveränderte Felder genau erhalten.
