@@ -225,8 +225,9 @@ for(const topic of ['Veranstaltungsbetreuung','Büroinstallation']) {
     await status(page,'Referenzen gespeichert.');
     await changeStage(page,'Abgerechnet');
     await page.reload();
-    await expect(page.getByRole('heading',{name:project.name,exact:true})).toBeVisible();
-    await expect(page.getByText('Abgerechnet',{exact:true})).toBeVisible();
+    const projectHeader=page.locator('.project-head');
+    await expect(projectHeader.getByRole('heading',{name:project.name,exact:true})).toBeVisible();
+    await expect(projectHeader.getByText('Abgerechnet',{exact:true})).toBeVisible();
     await expect(page.getByLabel('Rechnungsreferenz',{exact:true})).toHaveValue(`RE-${suffix}`);
     await controlling.click();
     await expect(page.getByRole('row').filter({hasText:`BEL-${suffix}`})).toContainText('Musterbeleg');
