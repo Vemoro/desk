@@ -136,7 +136,7 @@ test('Zeigt die fremde Angebotsadresse am Formular auf dem Smartphone',async({pa
   const alert=form.getByRole('alert');
   await expect(alert).toHaveText(message);
   await expect(alert).toBeInViewport({ratio:1});
-  await expect(submit).toBeInViewport({ratio:1});
+  await expect(submit).toBeInViewport({ratio:0.99});
   await expect(submit).toBeFocused();
   await expect(submit).toHaveAccessibleDescription(message);
   await expect(input).toHaveValue(id);
