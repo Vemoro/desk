@@ -5,10 +5,21 @@ import { Field } from './field';
 import { Icon } from './icons';
 import './object-choice.css';
 
-export type ObjectOption = {value:string;label:string;detail?:string};
+export type ObjectOption = {value:string;label:string;detail?:string;searchText?:string};
+
+function contactChoiceText(value:string) {
+  return value.replace(/[\t\n\f\r ]+/g,' ').replace(/^ | $/g,'');
+}
 
 export function contactChoices(contacts:Row[]):ObjectOption[] {
-  return contacts.map(contact=>({value:contact.id,label:contact.name,detail:[contact.email,contact.phone].filter(Boolean).join(' · ')}));
+  return contacts.map(contact=>{
+    const details:string[]=[contact.email,contact.phone].filter(Boolean);
+    return {
+      value:contact.id,label:contactChoiceText(contact.name),
+      detail:details.map(contactChoiceText).filter(Boolean).join(' · '),
+      searchText:`${contact.name} ${details.join(' · ')}`,
+    };
+  });
 }
 
 export function articleChoices(items:Row[]):ObjectOption[] {
@@ -75,7 +86,8 @@ function ObjectChoiceDialog({id,label,choices,value,emptyLabel,close}:{
   for(const item of options) counts.set(optionKey(item),(counts.get(optionKey(item))??0)+1);
   const term=query.trim().toLocaleLowerCase('de');
   const details=new Map(options.map(item=>[item.value,optionDetail(item,(counts.get(optionKey(item))??0)>1)]));
-  const found=options.filter(item=>`${item.label} ${details.get(item.value)}`.toLocaleLowerCase('de').includes(term));
+  const found=options.filter(item=>`${item.label} ${details.get(item.value)}`.toLocaleLowerCase('de').includes(term)
+    || item.searchText?.toLocaleLowerCase('de').includes(term));
   const visible=found.slice(0,limit);
   useEffect(()=>{
     const dialog=modal.current;

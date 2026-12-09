@@ -105,6 +105,14 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
   expect(paginated.size).toBe(0);
 });
 
+test('OpenAPI beschreibt die buchbare Menge und die offene Ausgabe je Reservierung',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const item='/paths/~1reservations/get/responses/200/content/application~1json/schema/items';
+  expect(byPath.get(item+'/required')).toEqual(expect.arrayContaining(['bookable_quantity','checked_out']));
+  expect(byPath.get(item+'/properties/bookable_quantity')).toMatchObject({type:'integer',minimum:0,description:expect.stringContaining('physischem Bestand')});
+  expect(byPath.get(item+'/properties/checked_out')).toMatchObject({type:'integer',description:expect.stringContaining('Rückgaben')});
+});
+
 test('OpenAPI beschreibt den Anhangsdownload mit Kennungen, Zuordnungsstand und Binärantwort',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const operation='/paths/~1projects~1{id}~1zammad~1attachment/get';

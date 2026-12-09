@@ -37,6 +37,14 @@ function FormField({field,disabled,error,recheck,choiceValue,setChoice}:{
   field:FormFieldDefinition; disabled:boolean; error?:string;
   recheck:(control:FormControl,selected?:string)=>void;choiceValue?:string;setChoice:(value:string)=>void;
 }) {
+  const inputRef=useRef<HTMLInputElement>(null);
+  const recheckBounds=useEffectEvent(()=>{
+    if(inputRef.current) recheck(inputRef.current);
+  });
+  useEffect(()=>{
+    if(field.type==='number') recheckBounds();
+  },[field.type,field.min,field.max]);
+
   if(field.searchChoices) return <ObjectChoice label={field.label} name={field.name} value={choiceValue??''}
     required={field.required} disabled={disabled} choices={field.searchChoices} error={error} hint={field.hint}
     emptyLabel={field.emptyChoiceLabel} describedBy={field.describedBy} onChoose={(value,input)=>{setChoice(value);recheck(input,value);}}/>;
@@ -53,7 +61,7 @@ function FormField({field,disabled,error,recheck,choiceValue,setChoice}:{
       </select>;
       if(field.type==='textarea') return <textarea {...common} defaultValue={field.value}
         minLength={field.minLength} maxLength={field.maxLength} placeholder={field.placeholder} onChange={event=>recheck(event.currentTarget)}/>;
-      return <input {...common} type={field.type ?? 'text'} defaultValue={field.value} placeholder={field.placeholder}
+      return <input {...common} ref={inputRef} type={field.type ?? 'text'} defaultValue={field.value} placeholder={field.placeholder}
         min={field.min} max={field.max} minLength={field.minLength} maxLength={field.maxLength}
         autoComplete={field.autoComplete} onChange={event=>recheck(event.currentTarget)}/>;
     }}
@@ -132,10 +140,32 @@ function validateFormControl(control:FormControl,definition:FormFieldDefinition|
   return definition.validate?.(value);
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef}:{
+function useFormErrorReveal(enabled:boolean,error:string,busy:boolean) {
+  const errorRef=useRef<HTMLParagraphElement>(null);
+  const actionRef=useRef<HTMLDivElement>(null);
+  const focusedSubmit=useRef<HTMLButtonElement|null>(null);
+  useEffect(()=>{
+    if(!enabled || !error || busy) return;
+    const alert=errorRef.current;
+    const focused=document.activeElement;
+    if(focused && focused!==document.body && !alert?.closest('form')?.contains(focused)) return;
+    actionRef.current?.scrollIntoView({block:'nearest'});
+    alert?.scrollIntoView({block:'nearest'});
+    if(focused===document.body) focusedSubmit.current?.focus({preventScroll:true});
+  },[busy,enabled,error]);
+
+  function rememberSubmitFocus() {
+    if(!enabled) return;
+    const focused=document.activeElement;
+    focusedSubmit.current=focused instanceof HTMLButtonElement && actionRef.current?.contains(focused) ? focused : null;
+  }
+  return {errorRef,actionRef,rememberSubmitFocus};
+}
+
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,revealError=false}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean;
-  submitButtonRef?:Ref<HTMLButtonElement>;
+  submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
 }) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -144,6 +174,8 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   const [choices,setChoices]=useState<Fields>({});
   const submitting=useRef(false);
   const storageKey=retryScope && `desk-pending-write:${retryScope}`;
+  const {errorRef,actionRef,rememberSubmitFocus}=useFormErrorReveal(revealError,error,busy);
+
   function saveChoice(name:string,value:string) {
     setChoices(current=>({...current,[name]:value}));
   }
@@ -173,6 +205,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
 
   async function send(values:Fields) {
     if(submitting.current) return;
+    rememberSubmitFocus();
     setError('');
     const retrying=Boolean(attempt.current);
     let key:string|undefined;
@@ -212,7 +245,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
     {fields.map(field=><FormField key={field.name} field={field} disabled={fieldsLocked} error={fieldErrors[field.name]}
       recheck={recheck} choiceValue={choices[field.name]??String(field.value??'')} setChoice={value=>saveChoice(field.name,value)}/>)}
     {children}
-    {error && <p id={errorId} role="alert" className="inline-error wide">{error}</p>}
+    {error && <p ref={errorRef} id={errorId} role="alert" className="inline-error wide">{error}</p>}
     {pending && <div className="wide">
       <p role="status">Der letzte Vorgang kann bereits gespeichert sein. Sende dieselben Angaben erneut, um ihn zu prüfen.{retryNote && <> {retryNote}</>}</p>
       <div className="actions">
@@ -224,6 +257,6 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
         </button>
       </div>
     </div>}
-    <div className="form-action"><button ref={submitButtonRef} className="primary" disabled={busy || fieldsLocked} aria-describedby={error?errorId:undefined}>{busy?busyCaption:caption}</button></div>
+    <div ref={actionRef} className="form-action"><button ref={submitButtonRef} className="primary" disabled={busy || fieldsLocked} aria-describedby={error?errorId:undefined}>{busy?busyCaption:caption}</button></div>
   </form>;
 }

@@ -4,7 +4,7 @@ const selected = process.env.DATABASE_URL;
 if (!selected || !new URL(selected).pathname.endsWith('_test')) throw new Error('Haben-Tests brauchen eine isolierte Testdatenbank.');
 const { db }=await import('../src/server/db');
 const { saveCore,changeStage }=await import('../src/server/core');
-const { syncContact }=await import('../src/server/haben');
+const { syncContact,syncOffer }=await import('../src/server/haben');
 const { createAccount,createToken }=await import('../src/server/auth');
 const { handle }=await import('../src/server/api');
 
@@ -53,6 +53,39 @@ test('Haben-Antwort bestätigt den Auftrag. Kontaktänderungen fließen in beide
       {kind:'stage',previous_status:'planning',status:'confirmed',source:'haben',actor_id:actor.id},
       {kind:'stage',previous_status:'inquiry',status:'planning',source:'desk',actor_id:null},
     ]);
+  } finally {
+    if(previousUrl===undefined) delete process.env.HABEN_URL; else process.env.HABEN_URL=previousUrl;
+    if(previousToken===undefined) delete process.env.HABEN_TOKEN; else process.env.HABEN_TOKEN=previousToken;
+    service.stop(true);
+  }
+});
+
+test('Haben erhält die Rechnungsreferenz bei fehlender oder leerer Nummer und übernimmt eine gültige Nummer',async()=>{
+  const offerId=crypto.randomUUID();
+  let invoiceNumber:string|null|undefined;
+  const service=Bun.serve({hostname:'127.0.0.1',port:0,fetch(request){
+    if(new URL(request.url).pathname===`/api/v1/angebote/${offerId}`) {
+      return Response.json({id:offerId,listStatus:'abgerechnet',number:'ANG-295',invoiceNumber});
+    }
+    return new Response(null,{status:404});
+  }});
+  const previousUrl=process.env.HABEN_URL;
+  const previousToken=process.env.HABEN_TOKEN;
+  try {
+    process.env.HABEN_URL=`http://127.0.0.1:${service.port}`;
+    process.env.HABEN_TOKEN='muster';
+    const contact=await saveCore('contacts',{name:'Muster Auftragsservice'});
+    const project=await saveCore('projects',{name:'Muster Haben-Rechnung',contact_id:contact.id,invoice_ref:'RE-DESK'});
+    await changeStage(project.id,'planning');
+    expect(await syncOffer(project.id,offerId)).toMatchObject({stage:'confirmed',invoice_ref:'RE-DESK'});
+    await changeStage(project.id,'running');
+    await changeStage(project.id,'complete');
+    for (const number of [undefined,null,'',' \t\n\u00a0']) {
+      invoiceNumber=number;
+      expect(await syncOffer(project.id)).toMatchObject({stage:'complete',invoice_ref:'RE-DESK'});
+    }
+    invoiceNumber='RE-HABEN';
+    expect(await syncOffer(project.id)).toMatchObject({stage:'complete',invoice_ref:'RE-HABEN'});
   } finally {
     if(previousUrl===undefined) delete process.env.HABEN_URL; else process.env.HABEN_URL=previousUrl;
     if(previousToken===undefined) delete process.env.HABEN_TOKEN; else process.env.HABEN_TOKEN=previousToken;

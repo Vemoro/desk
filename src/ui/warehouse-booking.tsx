@@ -49,12 +49,17 @@ export function WarehouseBooking({data,bookings,run,accountId}:{
   const [bookingId,setBookingId]=useState('');
   const {now,refresh}=useIssueClock(action,bookings);
   const itemsById=new Map(data.items.map(item=>[item.id,item]));
-  const choices=bookings.filter(booking=>canChoose(booking,action,itemsById.get(booking.item_id)?.kind,now)).map(row=>({
-    value:row.id,
-    label:`${name(data.projects,row.project_id)} · ${inventoryName(data.items,row.item_id)} · ${name(data.locations,row.location_id)} · ${moment(row.starts_at)} bis ${moment(row.ends_at)}`,
-  }));
+  const eligible=bookings.filter(booking=>canChoose(booking,action,itemsById.get(booking.item_id)?.kind,now));
+  const choices=eligible.flatMap(row=>{
+    const limit=action==='return' ? row.checked_out : row.bookable_quantity;
+    if(action && !(limit>0)) return [];
+    return [{value:row.id,limit,
+      label:`${name(data.projects,row.project_id)} · ${inventoryName(data.items,row.item_id)} · ${name(data.locations,row.location_id)} · ${moment(row.starts_at)} bis ${moment(row.ends_at)}`}];
+  });
   const selected=choices.find(choice=>choice.value===bookingId);
   const selectedId=selected?.value;
+  const maximum=action ? selected?.limit : undefined;
+  const noChoice=eligible.length ? 'Für die passenden Reservierungen ist derzeit keine Menge buchbar.' : emptyChoice[action];
   useEffect(()=>{
     if (bookingId && !selectedId) setBookingId('');
   },[bookingId,selectedId]);
@@ -63,11 +68,14 @@ export function WarehouseBooking({data,bookings,run,accountId}:{
     <Form caption="Bewegung buchen" retryScope={`movements:${accountId}:booking`} fields={[
       {name:'action',label:'Bewegungsart',choices:actions,required:true,value:action,onChange:value=>{setAction(value);refresh();}},
       {name:'reservation_id',label:'Projektreservierung',choices,required:true,value:selectedId,onChange:setBookingId,
-        hint:choices.length===0 ? emptyChoice[action] : undefined,describedBy:selected?'warehouse-booking-details':undefined},
-      {name:'quantity',label:'Menge',type:'number',min:1,value:1,required:true},
+        hint:choices.length===0 ? noChoice : undefined,describedBy:selected?'warehouse-booking-details':undefined},
+      {name:'quantity',label:'Menge',type:'number',min:1,max:maximum,value:1,required:true,
+        describedBy:maximum?'warehouse-booking-quantity':undefined},
     ]} submit={(input,key)=>run(()=>api('movements','POST',{...input,quantity:Number(input.quantity)},key),
       'Lagerbewegung gebucht.',{reportWriteRejection:true})}>
-      {selected&&<p id="warehouse-booking-details" className="wide booking-details">{selected.label}</p>}
+      {selected&&<p id="warehouse-booking-details" className="wide booking-details">{selected.label}
+        {maximum ? <> · <strong id="warehouse-booking-quantity">Noch {maximum} buchbar</strong></> : null}
+      </p>}
     </Form>
   </Expand>;
 }

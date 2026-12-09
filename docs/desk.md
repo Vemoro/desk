@@ -29,11 +29,15 @@ Unter **Ist-Kosten erfassen** kannst du einen manuellen Beleg im Projekt anlegen
 
 Unter **Controlling** lädt **Sichtbare Ist-Kosten als CSV herunterladen** die angezeigten Belege des geöffneten Projekts in Tabellenreihenfolge herunter. Die Datei enthält Belegreferenz, Bezeichnung, Quelle und Nettobetrag in Euro. Suche und Quellenwahl gelten auch für den Download. Bei leerer Auswahl ist die Aktion deaktiviert.
 
-Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung.
+Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung. Bei einem abgerechneten Projekt kannst du die Rechnungsreferenz korrigieren. Sie muss ausgefüllt bleiben. Fehlt sie bei einem früher abgerechneten Projekt, kannst du sie hier nachtragen.
+
+Solange Geräte ausstehen, zeigt **Auftrag und Abrechnung** auch, wie viele Geräte für das Projekt insgesamt zurückzugeben sind. Die Anzahl bleibt nach Abrechnung oder Absage sichtbar und sinkt mit jeder Rückgabe. Wähle **Ressourcen & Kalkulation öffnen** und aktiviere **Nur offene Geräteausgaben**, um die betroffenen Reservierungen zu sehen. Die Rückgabe buchst du im **Projektlager**.
 
 Unter **Kontakte → Kontakt anlegen** prüft Desk beim Speichern, ob der Name oder die ausgefüllte E-Mail-Adresse mit einem vorhandenen Kontakt übereinstimmt. Äußere Leerzeichen und Groß- oder Kleinschreibung spielen beim Vergleich keine Rolle. Öffne einen Treffer aus der Liste oder wähle **Trotzdem anlegen** und bestätige den zusätzlichen Kontakt. **Abbrechen** erhält die Eingabe und die Trefferliste.
 
 Unter **Kontakte suchen** findest du Namen, E-Mail-Adressen und Rufnummern. Für die Rufnummernsuche kannst du einen Teil der Nummer eingeben. Desk vergleicht die Ziffern unabhängig von Leerzeichen, Pluszeichen, Klammern und Bindestrichen. Leerzeichen vor und nach dem Suchbegriff kannst du beim Einfügen stehen lassen. Bei einer Suche ohne Treffer zeigt **Suche leeren** wieder alle Kontakte. **Neuer Kontakt** öffnet das Formular aus dem Seitenkopf oder aus der leeren Liste.
+
+Öffne einen Kontakt und wähle **Änderungen speichern**, um die bearbeiteten Felder zu speichern. Hat jemand inzwischen ein anderes Feld desselben Kontakts geändert, bleibt diese Änderung erhalten. Desk zeigt nach dem Speichern die bestätigten Werte im geöffneten Formular. Optionale Angaben kannst du durch Leeren des jeweiligen Feldes entfernen.
 
 Unter **Interessenten und Kontakte** lädt **Sichtbare Kontakte als CSV herunterladen** die angezeigten Treffer in Tabellenreihenfolge herunter. Die Datei enthält Name, E-Mail und Telefon. Fehlende Angaben bleiben leer. Gibt es keine sichtbaren Kontakte, ist der Download deaktiviert.
 
@@ -46,6 +50,8 @@ Mit **Projekte sortieren → Frühester Termin zuerst** ordnet Desk die sichtbar
 Wenn du aus einem Projekt etwa **Kanban**, **Controlling** oder **Verlauf** teilen möchtest, öffne die Ansicht und kopiere ihre Adresse. Desk öffnet nach der Anmeldung den verlinkten Bereich. Ältere Projektlinks ohne Ansichtsangabe öffnen weiterhin den **Überblick**. Ist ein Projekt für dich nicht verfügbar, zeigt Desk einen Hinweis in der Projektliste.
 
 Im **Kanban** erfasst du Aufgaben mit **Karte hinzufügen** direkt in der passenden Spalte. Nach dem Speichern kannst du dort gleich den nächsten Titel eingeben. Wähle eine Karte oder öffne sie mit Enter, um Titel, Zuständigkeit, Fälligkeit oder Status zu ändern. Ziehe eine Karte auf die gewünschte Position innerhalb einer Spalte oder in eine andere Spalte. Der Einfügehinweis zeigt, wo sie abgelegt wird. Für Tastatur und Touch öffnet **Verschieben** an der Karte die Auswahl von Zielspalte und Zielposition. Desk speichert die Reihenfolge je Spalte. Auf schmalen Bildschirmen lässt sich das Board horizontal scrollen.
+
+Im Kartendialog kannst du unter **Beschreibung** Arbeitsanweisungen als mehrzeiligen Klartext ergänzen, ändern oder löschen. Desk entfernt Leerraum am Anfang und Ende und erhält die Zeilenumbrüche innerhalb des Textes. Der bereinigte Text darf höchstens 5.000 Zeichen umfassen. **Karte speichern** übernimmt die Änderung. Escape oder **Schließen** verwirft den Entwurf. Die Schnellerfassung benötigt weiterhin nur einen Titel.
 
 Unter **Aufgaben suchen** gibst du einen Teil des Titels ein. Groß- und Kleinschreibung sowie Leerzeichen am Anfang und Ende spielen dabei keine Rolle. Unter **Aufgaben anzeigen** wählst du **Alle**, **Mir zugeordnet** oder **Ohne Zuständigkeit**. Karten müssen alle aktiven Filter erfüllen, damit sie in ihrer Spalte und im Zähler erscheinen. Beim nächsten Projekt beginnt die Suche leer und die Zuständigkeitsauswahl steht auf **Alle**.
 
@@ -62,6 +68,10 @@ Wähle unter **Kontakte** den Namen eines Kontakts. Unter **Zugehörige Projekte
 Wenn Desk meldet, dass eine Änderung gespeichert wurde und die Ansicht nicht aktualisiert werden konnte, wähle **Ansicht aktualisieren**. Desk ruft die Daten erneut ab. Der Schreibvorgang wird dabei nicht wiederholt. Ist deine Sitzung abgelaufen, meldet Desk die erfolgreiche Speicherung in der Anmeldemaske. Nach der Anmeldung lädt Desk die aktuelle Ansicht.
 
 In der Ressourcenplanung und im Projektlager steht die Inventarnummer eines Einzelgeräts neben seinem Namen. Wähle unter **Ausgabe, Rückgabe oder Verbrauch** zuerst die Bewegungsart. Bei einer Ausgabe siehst du feste Gerätereservierungen im aktuellen Ausgabezeitfenster, bei einer Rückgabe Geräte mit offener Ausgabemenge und beim Verbrauch feste Reservierungen für Verbrauchsmaterial. Nach der Wahl der **Projektreservierung** zeigt Desk die vollständige Beschreibung mit Inventarnummer im Formular. Bei Artikeln ohne Inventarnummer zeigt Desk den Artikelnamen.
+
+Nach der Auswahl zeigt **Noch … buchbar** die Obergrenze für die gewählte Bewegung. Bei Ausgabe und Verbrauch begrenzen der Rest der Reservierung und der physische Bestand am gewählten Lagerort die Menge. Bei Rückgabe zählt die offene Ausgabe. Ausgeschöpfte Reservierungen verschwinden für die jeweilige Bewegungsart aus der Auswahl. Eine Rückgabe erhöht den physischen Bestand. Für eine erneute Ausgabe aus derselben Reservierung zählt weiterhin jede bisherige Ausgabe gegen die reservierte Menge. Eine Verbrauchskorrektur kann die Menge für den Verbrauch wieder erhöhen. Desk prüft beim Buchen die aktuellen Mengen. Bei Bedarf lade die Ansicht neu.
+
+`GET /api/v1/reservations` liefert unter `bookable_quantity` die nichtnegative ganzzahlige Mengenobergrenze für Ausgabe oder Verbrauch zum Zeitpunkt des Abrufs. Für Personal, vorläufige und freigegebene Reservierungen liefert das Feld `0`. Das Gerätezeitfenster gilt separat. `checked_out` gibt weiterhin die offene Ausgabemenge für Rückgaben an, auch bei einer freigegebenen Reservierung.
 
 ### Reservierungen im Projekt filtern
 

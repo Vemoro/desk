@@ -2,6 +2,8 @@
 
 Halte im Prüfprotokoll den vollständigen Git-Commit, die verwendeten Bun- und PostgreSQL-Versionen, die isolierte Testumgebung und das Datum fest. Verknüpfe den CI-Lauf für denselben Stand und die Ergebnisse der praktischen Abnahme. Wenn ein Schritt offenbleibt, nenne den fehlenden Zugang, die Abhängigkeit oder den beobachteten Fehler. Zugangsdaten, echte Belege und personenbezogene Daten bleiben außerhalb des Protokolls.
 
+Die Anwendungs-CI führt mit dem Playwright-Projekt `core` beide Musteraufträge gegen den im selben Lauf gebauten Desk-Dienst aus. Die Fälle verwenden eine getrennte Demo-Datenbank mit synthetischen Daten und prüfen, dass Haben und Zammad deaktiviert sind. Für die Veranstaltungsbetreuung und die Büroinstallation prüfen sie Kontakt, Projekt, Kanban-Aufgabe und Statuswechsel, vorläufige und feste Reservierungen für Personal, Gerät und Verbrauchsmaterial, Wareneingang, Ausgabe, Rückgabe und Verbrauch im Projektlager, Einkaufs- und Verkaufspositionen sowie Angebotsvorschau und CSV-Download. Im Controlling prüfen sie den manuell erfassten Beleg und den Plan-Ist-Vergleich. Nach dem Wechsel zu „Abgerechnet“ und erneutem Laden prüfen sie Projektstatus, Rechnungsreferenz und Belegzuordnung.
+
 | Prüfung | Erwartetes Ergebnis |
 | --- | --- |
 | Build und Erstinstallation | Aus einem frischen Checkout bauen und eine leere PostgreSQL-Datenbank migrieren. Das erste Administrationskonto anlegen, den gebauten Dienst starten und die Anmeldung prüfen. Wenn ein Containerimage zur Veröffentlichung vorgesehen ist, dieselbe Prüfung mit diesem Image durchführen. |

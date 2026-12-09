@@ -1,10 +1,14 @@
 import { deliveryReferenceInvalid, deliveryReferenceLimit, deliveryReferenceTooLong, isDeliveryReferenceText } from '../delivery-reference';
 import { z } from 'zod';
 import { microsecondsWithinMillisecond } from '../time';
+import { isNoteText, normalizeNotes, notesLimit } from '../text-notes';
 
 export const id = z.uuid();
 const title = z.string().trim().min(1).max(160);
-const memo = z.string().trim().max(5000);
+const memo = z.string().trim().max(notesLimit);
+const taskDescriptionInput = z.string().transform(normalizeNotes)
+  .pipe(memo.refine(isNoteText,'Die Beschreibung enthält ein ungültiges Zeichen.'))
+  .describe('Klartext mit höchstens 5.000 Zeichen nach Entfernen des äußeren Leerraums und Vereinheitlichen der Zeilenumbrüche.');
 const short = z.string().trim().max(250);
 export const quantity = z.number().int().min(1).max(1_000_000);
 const cents = z.number().int().min(-100_000_000).max(100_000_000);
@@ -16,8 +20,10 @@ export type TaskStatus = z.infer<typeof taskStatus>;
 export const kanbanMove = z.strictObject({status:taskStatus,before_task_id:id.nullable()});
 const kanbanPosition=z.number().int().positive();
 export const kanbanMoveResponse=z.strictObject({id,status:taskStatus,kanban_position:kanbanPosition});
-export const kanbanTaskResponse=kanbanMoveResponse.extend({
-  name:z.string(),project_id:id,assignee_id:id.nullable(),due:z.iso.datetime().nullable(),
+export const taskResponse=z.strictObject({
+  id,name:z.string(),project_id:id,status:taskStatus,assignee_id:id.nullable(),due:z.iso.datetime().nullable(),description:z.string(),
+});
+export const kanbanTaskResponse=taskResponse.extend({
   kanban_position:kanbanPosition.nullable(),
 });
 
@@ -29,7 +35,7 @@ export const schemas = {
   }),
   tasks: z.strictObject({
     project_id: id, name: title, status: taskStatus.optional(),
-    assignee_id: id.nullable().optional(), due: optionalDate.optional(),
+    assignee_id: id.nullable().optional(), due: optionalDate.optional(), description:taskDescriptionInput.optional(),
   }),
   lines: z.strictObject({ project_id: id, kind: z.enum(['buy','sell']), name: title, quantity, unit_cents: cents.nonnegative() }),
   locations: z.strictObject({ name: title }),
@@ -62,6 +68,22 @@ export const reservationInput = z.strictObject({
   }
 });
 export const reservationStatus = z.strictObject({ status: z.enum(['firm','released']) });
+const reservationListTimestamp = z.union([
+  z.iso.datetime(),
+  z.string().regex(/^[+-]\d{6}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+]).describe('UTC-Zeitstempel in ISO 8601, bei Bedarf mit erweiterter Jahresangabe.');
+export const reservationListResponse = z.array(z.strictObject({
+  id, project_id:id, user_id:id.nullable(), item_id:id.nullable(), location_id:id.nullable(),
+  quantity:z.number().int().positive(), starts_at:reservationListTimestamp, ends_at:reservationListTimestamp,
+  status:z.enum(['tentative','firm','released']),
+  checked_out:z.number().int().describe('Offene Ausgabemenge nach Abzug der Rückgaben, auch nach Freigabe.'),
+  bookable_quantity:z.number().int().nonnegative().describe('Mengenobergrenze beim Abruf für weitere Ausgaben oder Verbrauch. '
+    + 'Sie ergibt sich aus dem kleineren Wert von Restbudget und physischem Bestand am reservierten Lagerort. '
+    + 'Kumulierte Ausgaben und Verbrauch nach Abzug von Korrekturen mindern das Restbudget. '
+    + 'Bei Personal und bei vorläufigen oder freigegebenen Reservierungen gilt 0. Das Ausgabezeitfenster gilt separat.'),
+  starts_at_submillisecond:z.number().int().min(0).max(999), ends_at_submillisecond:z.number().int().min(0).max(999),
+  duration_minutes:z.number().int().nonnegative(),
+}));
 const planningTimestamp = z.iso.datetime({offset:true})
   .regex(/^(?!0000-)(?!.*\.\d{7})/,'Ein Zeitstempel im Jahr 0001 bis 9999 mit bis zu sechs Nachkommastellen ist erforderlich.')
   .regex(/^(?!.*[+-](?:1[6-9]|2[0-3]):\d{2}$)/,'Der Zeitzonenoffset darf höchstens 15 Stunden und 59 Minuten betragen.')

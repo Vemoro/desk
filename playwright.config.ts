@@ -1,6 +1,9 @@
 import { defineConfig,devices } from '@playwright/test';
 
-const baseURL=process.env.DESK_E2E_URL ?? 'http://localhost:4173';
+const externalURL=process.env.DESK_E2E_URL;
+const runBuilt=process.env.DESK_E2E_BUILT === '1';
+const port='4173';
+const baseURL=externalURL ?? `http://localhost:${port}`;
 const screenshotSpec='**/screenshots.spec.ts';
 const runtimeImageSpec='**/runtime-image.spec.ts';
 
@@ -8,9 +11,11 @@ export default defineConfig({
   testDir:'./e2e',
   use:{baseURL,locale:'de-DE',timezoneId:'Europe/Berlin',trace:'retain-on-failure'},
   workers:1,
-  webServer: process.env.DESK_E2E_URL ? undefined : {
-    command:'bun run dev --port 4173 --strictPort',url:baseURL,
-    env:{DESK_ORIGIN:baseURL},reuseExistingServer:!process.env.CI,
+  webServer: externalURL ? undefined : {
+    command:runBuilt ? 'bun run start' : `bun run dev --port ${port} --strictPort`,
+    url:runBuilt ? `http://127.0.0.1:${port}/api/v1/ready` : baseURL,
+    env:{DESK_ORIGIN:baseURL,...(runBuilt ? {NITRO_HOST:'127.0.0.1',NITRO_PORT:port} : {})},
+    reuseExistingServer:!runBuilt && !process.env.CI,
   },
   projects:[
     {
