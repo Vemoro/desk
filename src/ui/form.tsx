@@ -138,9 +138,12 @@ function useFormErrorReveal(enabled:boolean,error:string,busy:boolean) {
   const focusedSubmit=useRef<HTMLButtonElement|null>(null);
   useEffect(()=>{
     if(!enabled || !error || busy) return;
+    const alert=errorRef.current;
+    const focused=document.activeElement;
+    if(focused && focused!==document.body && !alert?.closest('form')?.contains(focused)) return;
     actionRef.current?.scrollIntoView({block:'nearest'});
-    errorRef.current?.scrollIntoView({block:'nearest'});
-    if(document.activeElement===document.body) focusedSubmit.current?.focus({preventScroll:true});
+    alert?.scrollIntoView({block:'nearest'});
+    if(focused===document.body) focusedSubmit.current?.focus({preventScroll:true});
   },[busy,enabled,error]);
 
   function rememberSubmitFocus() {

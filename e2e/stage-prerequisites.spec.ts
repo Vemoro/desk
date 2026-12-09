@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { projectResponse } from '../src/server/contracts';
-import { project, signIn } from './session';
+import { holdRoute, project, signIn } from './session';
 
 test('Fehlende Referenzen sperren nur den betreffenden Projektübergang bis zum Speichern',async({page})=>{
   await page.setViewportSize({width:375,height:812});
@@ -75,6 +75,29 @@ test('Eine gespeicherte Haben-Angebots-ID genügt bei deaktivierter Anbindung',a
 });
 
 
+async function expectConflictAfterFocusChange(page:Page,path:string,save:Locator,alert:Locator,message:string) {
+  const held=holdRoute();
+  await page.route('**'+path,held.resolve,{times:1});
+  await save.press('Enter');
+  const route=await held.request;
+  expect(route.request().method()).toBe('PATCH');
+  const response=await route.fetch();
+  expect(response.status()).toBe(409);
+
+  const projectName=page.getByRole('textbox',{name:'Projektname',exact:true});
+  await projectName.click();
+  await expect(projectName).toBeFocused();
+  await expect(projectName).toBeInViewport({ratio:1});
+  const scrollY=await page.evaluate(()=>window.scrollY);
+
+  await route.fulfill({response});
+  await expect(alert).toHaveText(message);
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await expect(projectName).toBeFocused();
+  await expect(projectName).toBeInViewport({ratio:1});
+  expect(await page.evaluate(()=>window.scrollY)).toBe(scrollY);
+}
+
 test('Veraltetes Referenzformular meldet den Abrechnungskonflikt am Smartphone beim Speichern',async({page,browser})=>{
   await page.setViewportSize({width:375,height:812});
   await signIn(page);
@@ -121,6 +144,7 @@ test('Veraltetes Referenzformular meldet den Abrechnungskonflikt am Smartphone b
     await expect(save).toHaveAccessibleDescription(message);
     await expect(invoice).toHaveValue('');
     expect(await (await colleague.request.get(path)).json()).toMatchObject({stage:'complete',invoice_ref:'RE-295'});
+    await expectConflictAfterFocusChange(page,path,save,alert,message);
 
     await page.reload();
     await expect(page.getByText(message,{exact:true})).toBeVisible();
