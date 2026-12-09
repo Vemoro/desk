@@ -7,10 +7,11 @@ async function openTarget(page:Page,withAttempts=false,ticketTitle='Anfrage vom 
   const data={id:'muster',name:projectName,stage:'planning',zammad_ticket_id:42 as number|null,zammad_ticket_revision:ticketRevision};
   const common={from:'Mira Muster',created_at:'2028-05-17T09:00:00Z',content_type:'text/plain'};
   const articles=[
-    {...common,id:1,subject:'Montage bestätigt',body:'Der Termin steht.',
+    {...common,id:1,subject:'Montage bestätigt',body:'Der Termin steht.',from:'Lea Beispiel <lea@example.test>',
+      attachments:[{id:10,filename:'Montage bestätigt.pdf'},{filename:'Archivblatt.pdf'}],
       kind:'incoming-email',reply:{recipient:'muster@example.test',subject:'Montage bestätigt'}},
     {...common,id:2,subject:'Rückfrage zum Material',body:'<p title="Geheimattribut">Der Termin bleibt. <b>Montagekoffer</b> mitbringen.</p>',content_type:'text/html'},
-    {...common,id:3,subject:'Anfahrt',body:'Bitte am Haupteingang melden.'},
+    {...common,id:3,subject:'Anfahrt',body:'Bitte am Haupteingang melden.',from:null},
   ];
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[data]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
@@ -56,6 +57,19 @@ test('Zammad filtert lokal den sichtbaren Ticketverlauf und lässt den Entwurf s
   await expect(subjects).toHaveText(['Rückfrage zum Material']);
   await search.fill('termin');
   await expect(subjects).toHaveText(['Montage bestätigt','Rückfrage zum Material']);
+  await search.fill('  LEA@EXAMPLE.TEST ');
+  await expect(subjects).toHaveText(['Montage bestätigt']);
+  await search.fill('bestätigt.pdf');
+  await expect(subjects).toHaveText(['Montage bestätigt']);
+  await search.fill('Archivblatt');
+  await expect(subjects).toHaveText(['Montage bestätigt']);
+  await search.fill('Montage bestätigt');
+  await expect(panel.getByText('1 von 3 Nachrichten',{exact:true})).toBeVisible();
+  await search.fill('Haupteingang');
+  await expect(subjects).toHaveText(['Anfahrt']);
+  await search.fill('muster@example.test');
+  await expect(subjects).toHaveCount(0);
+  await expect(empty).toBeVisible();
   await search.fill('Geheimattribut');
   await expect(subjects).toHaveCount(0);
   await expect(empty).toBeVisible();

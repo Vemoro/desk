@@ -185,7 +185,7 @@ Nach der Einrichtung oder einem Tokenwechsel in den administrativen Einstellunge
 
 Unter **Kommunikation → Ticketdetails** kannst du die Ticketverknüpfung lösen, solange Desk für dieses Ticket noch keinen E-Mail- oder Notizversuch gespeichert hat. Wähle **Ticketverknüpfung lösen** und prüfe die im Dialog angezeigte Ticketnummer. Ticket und Verlauf bleiben in Zammad erhalten. Desk behält den Vorgangslink und die Kommunikationsnotiz des Projekts. Danach kannst du wieder ein Ticket verknüpfen. Sobald ein Versuch gespeichert ist, antwortet die REST-API beim Lösen oder Wechseln der Verknüpfung mit HTTP 409.
 
-Bei einem verknüpften Ticket filtert **Ticketverlauf durchsuchen** die bereits geladenen Nachrichten nach Betreff und Text. Bei Treffern zeigt Desk, wie viele der geladenen Nachrichten passen. Ein vorhandener Antwortentwurf bleibt beim Suchen erhalten.
+Bei einem verknüpften Ticket filtert **Ticketverlauf durchsuchen** die bereits geladenen Nachrichten nach Betreff, Nachrichtentext, sichtbarem Absender und sichtbaren Dateinamen von Anhängen. Bei Treffern zeigt Desk, wie viele der geladenen Nachrichten passen. Ein vorhandener Antwortentwurf bleibt beim Suchen erhalten.
 
 Desk bindet jedes Ticket an die Zammad-Basisadresse, unter der es verknüpft wurde. Ändert sich die Adresse, bleiben die numerische Ticket-ID, lokale Sendeversuche und der externe Vorgangsverweis sichtbar. Verlauf, Dateiaktionen und Versand sind bis zur Wiederherstellung der passenden Adresse gesperrt. Ein Tokenwechsel unter derselben Adresse lässt die Zuordnung bestehen. Hat sich die Verknüpfung seit dem Öffnen in einem anderen Tab geändert, lade die Projektseite neu.
 
