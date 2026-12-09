@@ -2,11 +2,12 @@ import { Field } from './field';
 import { CostImport } from './cost-import';
 import { ListEmpty } from './list-page';
 import { useEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
-import { api, euros, money, type Row } from './client';
+import { api, euros, type Row } from './client';
 import type { Data } from './projects';
 import { Expand, Form, ConfirmDialog, noWrite, Panel, Pill, Table, type Confirmation, type Run } from './widgets';
 import { SettingsLayout, type SettingsArea } from './settings-navigation';
 import { ObjectChoice, projectChoices, type ObjectOption } from './object-choice';
+import { ManualCostForm } from './manual-cost-form';
 
 const costSources=new Map([['manual','Manuell'],['haben-export','Haben-Export'],['demo','Demo']]);
 
@@ -50,12 +51,7 @@ export function Costs({data,run}:{data:Data;run:Run}) {
     {visibleCosts.length} von {data.costs.length} {data.costs.length===1?'Beleg':'Belegen'}
   </span>}><div className="panel-body compact-actions">
     <CostImport run={run}/>
-    <Expand title="Kosten einzeln erfassen"><Form caption="Beleg speichern" fields={[
-      {name:'reference',label:'Belegreferenz',required:true},{name:'name',label:'Bezeichnung',required:true},
-      {name:'amount',label:'Netto in Euro',required:true},{name:'project_id',label:'Projekt',searchChoices:choices,emptyChoiceLabel:'Ohne Zuordnung'},
-    ]} submit={(input)=>run(()=>api('costs/manual','POST',{
-      reference:input.reference,name:input.name,cents:money(input.amount),project_id:input.project_id||null,
-    }),'Beleg gespeichert.',{reportInlineError:true})}/></Expand>
+    <ManualCostForm projects={choices} run={run}/>
   </div><div className="panel-body form-grid">
     <Field label="Belege suchen">{props=><input {...props} type="search" ref={searchInput} value={query} onChange={event=>setQuery(event.target.value)}/>}</Field>
     <Field label="Quelle filtern">{props=><select {...props} value={source} onChange={event=>setSource(event.target.value)}>

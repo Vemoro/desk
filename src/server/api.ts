@@ -16,6 +16,8 @@ import { checkZammadConnection, conversations, downloadAttachment, linkTicket, r
 import { integrationStatus } from './remote';
 import { readJson } from './request-body';
 import { listProjectHistory } from './project-history';
+import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
+import { saveCheckedManualCost } from './manual-cost';
 
 type Context = { actor: Actor; sessionId?:string; path: string[]; limit: number; offset: number; requestKey?:string; query: Query; searchParams:URLSearchParams; signal:AbortSignal };
 type Operation = {
@@ -133,6 +135,8 @@ action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>impor
 action('POST','/costs/manual','Manuellen Ist-Kosten-Beleg speichern',manualCostInput,
   (_,input)=>saveManualCost(input.project_id,input,
     'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ändere die Projektzuordnung in der Zeile des vorhandenen Belegs.'));
+action('PATCH','/costs/manual/checked','Manuellen Beleg anlegen oder die geprüfte Korrektur anwenden',checkedManualCostInput,
+  (_,input)=>saveCheckedManualCost(input),{response:checkedManualCostResponse});
 action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,({path},input)=>assignCost(path[1],input.project_id));
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input),

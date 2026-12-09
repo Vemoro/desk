@@ -21,10 +21,11 @@ test('Kostenquelle filtert nur Belege des offenen Projekts und lässt Projektken
     {id:'buy',project_id:'first',kind:'buy',name:'Muster-Einkauf',quantity:2,unit_cents:1250},
     {id:'sale',project_id:'first',kind:'sell',name:'Muster-Verkauf',quantity:3,unit_cents:2200},
   ]}));
-  await page.route('**/api/v1/projects/first/costs',route=>{
-    expect(route.request().method()).toBe('POST');
+  await page.route('**/api/v1/costs/manual/checked',route=>{
+    expect(route.request().method()).toBe('PATCH');
+    expect(route.request().postDataJSON().project_id).toBe('first');
     costs=++refreshes===1 ? originalCosts.filter(entry=>entry.id!=='a') : originalCosts;
-    return route.fulfill({json:{inserted:1}});
+    return route.fulfill({json:{status:'saved'}});
   });
   await signIn(page);
   const open=async(name:string)=>{
