@@ -223,6 +223,42 @@ test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Pro
   await expect(page.getByRole('heading',{name:remoteName,exact:true})).toBeVisible();
 });
 
+test('Eine verspätete PATCH-Antwort setzt den neueren Projektnamen nicht zurück',async({page,browser})=>{
+  const {id,name,headers}=await createProject(page);
+  const other=await browser.newPage({baseURL:new URL(page.url()).origin});
+  try {
+    await signIn(other,'noah@example.test');
+    await project(page,name);
+    const form=projectForm(page);
+    const notes='Parallel gespeicherte Projektnotiz';
+    const path='/api/v1/projects/'+id;
+    const write=holdRoute();
+    await page.route('**'+path,write.resolve,{times:1});
+    await form.notes.fill(notes);
+    await form.save.click();
+    const held=await write.request;
+    const previous=await held.fetch();
+    const newerName=name+' aktualisiert';
+    try {
+      expect(held.request().postDataJSON()).toEqual({notes});
+      expect(previous.ok()).toBeTruthy();
+      expect(await previous.json()).toMatchObject({name,notes});
+      const changed=await other.request.patch(path,{headers,data:{name:newerName}});
+      expect(changed.ok()).toBeTruthy();
+      await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+      await expect(page.getByRole('heading',{name:newerName,exact:true})).toBeVisible();
+      await page.route('**/api/v1/projects?*',route=>
+        route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
+    } finally {await held.fulfill({response:previous});}
+    await expect(page.getByRole('button',{name:'Ansicht aktualisieren',exact:true})).toBeVisible();
+    const persisted=await other.request.get(path);
+    expect(await persisted.json()).toMatchObject({name:newerName,notes});
+    await expect(page.getByRole('heading',{name:newerName,exact:true})).toBeVisible();
+    await expect(form.name).toHaveValue(newerName);
+    await expect(form.notes).toHaveValue(notes);
+  } finally {await other.close();}
+});
+
 test('Ein nachgeladener Vorgangslink bleibt bei einer offenen Kommunikationsnotiz erhalten',async({page})=>{
   const {id,name,headers}=await createProject(page);
   await project(page,name);
