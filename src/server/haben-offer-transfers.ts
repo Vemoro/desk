@@ -54,9 +54,26 @@ export function readOfferTransfer(query: Query, projectId: string) {
 }
 
 export async function requireKnownOfferOrigin(query:Query,projectId:string,offerId:string,origin:string) {
-  const transfer=await readOfferTransfer(query,projectId);
-  if (transfer?.offer_id===offerId && transfer.origin!==origin) {
-    throw new DeskError(409,'Die Haben-Adresse hat sich seit der Bestätigung geändert.');
+  const saved=await first<{transfer_origin:string|null;matches_offer:boolean|null;offer_url:string|null}>(query,`
+    SELECT t.origin AS transfer_origin,p.haben_offer_id=$2 AS matches_offer,p.haben_offer->>'url' AS offer_url
+    FROM projects p LEFT JOIN haben_offer_transfers t ON t.project_id=p.id AND t.offer_id=$2
+    WHERE p.id=$1
+  `,[projectId,offerId]);
+  if (saved && saved.transfer_origin!==null) {
+    if (saved.transfer_origin!==origin) {
+      throw new DeskError(409,'Die Haben-Adresse hat sich seit der Bestätigung geändert.');
+    }
+    return;
+  }
+  if (saved?.matches_offer) {
+    // Desk generates this URL when linking a manually selected offer.
+    const url=saved.offer_url ? URL.parse(saved.offer_url) : null;
+    if (!url || url.href!==url.origin+'/angebote/'+offerId) {
+      throw new DeskError(409,'Die ursprüngliche Haben-Adresse ist nicht eindeutig. Kläre zuerst die Angebotszuordnung.');
+    }
+    if (url.origin!==origin) {
+      throw new DeskError(409,'Dieses Angebot gehört zu einer anderen Haben-Adresse. Stelle die ursprüngliche Haben-Verbindung wieder her.');
+    }
   }
 }
 
