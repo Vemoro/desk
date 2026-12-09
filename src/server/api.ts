@@ -7,7 +7,7 @@ import { accountAccessInput, changeAccountAccess, withAccountAccess } from './ac
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse } from './contracts';
-import { assignCost, changeStage, controlling, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
+import { assignCost, changeStage, controlling, createProject, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
@@ -54,9 +54,11 @@ for (const name of Object.keys(schemas) as Collection[]) {
     {pageOrder:name==='lines' ? 'Art, Name, ID' : 'Name, ID',response:name==='projects' ? z.array(projectResponse) : undefined});
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),
     {response:name==='projects' ? projectResponse : undefined});
-  action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input));
+  if(name!=='projects') action('POST',path,'Eintrag anlegen',schema,(_context,input)=>saveCore(name,input));
   action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]));
 }
+action('POST','/projects','Projekt anlegen',schemas.projects,({actor,requestKey},input)=>
+  createProject(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,response:projectResponse});
 operations.push({ method:'DELETE', path:'/lines/{id}', summary:'Kalkulationsposition entfernen', async run({ path }) {
   return required(await first(db,'DELETE FROM lines WHERE id=$1 RETURNING id',[path[1]]));
 }});
