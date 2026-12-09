@@ -195,7 +195,7 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
         : 'Kontakt nicht verfügbar'}</p>
       <Form key={JSON.stringify([project.name,project.contact_id,project.due,project.notes,project.cost_center])} caption="Projektdaten speichern" fields={[
         { name:'name',label:'Projektname',value:project.name,required:true },
-        { name:'contact_id',label:'Kontakt',choices:options(data.contacts),value:project.contact_id,required:true },
+        { name:'contact_id',label:'Kontakt',searchChoices:contactChoices(data.contacts),value:contact?.id,required:true },
         { name:'due',label:'Termin',type:'date',value:project.due?.slice(0,10) },
         { name:'cost_center',label:'Kostenstelle',value:project.cost_center },
         { name:'notes',label:'Projektnotiz',type:'textarea',value:project.notes },
