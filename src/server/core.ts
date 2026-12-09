@@ -6,6 +6,7 @@ import { requireAvailableAssignee } from './accounts';
 import { schemas, type costInput, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
+import { writeProjectOnce,type ProjectWriteRequest } from './project-write';
 
 export type Collection = keyof typeof schemas;
 type Stage = typeof stages[number];
@@ -30,6 +31,22 @@ export async function getCore(table: Collection, id: string) {
   return required(await first<{id:string} & Record<string,unknown>>(db, `SELECT ${selected[table]} FROM ${table} WHERE id=$1`, [id]));
 }
 
+async function saveCoreRow(query:Query,table:Collection,fields:Record<string,unknown>,id?:string) {
+  const keys=Object.keys(fields);
+  const values=keys.map(key=>fields[key]);
+  const placeholders=keys.map((_,index)=>`$${index+1}`);
+  const statement=id
+    ? `UPDATE ${table} SET ${keys.map((key,index)=>`${key}=${placeholders[index]}`).join(',')} WHERE id=$${keys.length+1}`
+    : `INSERT INTO ${table}(${keys.join(',')}) VALUES (${placeholders.join(',')})`;
+  return required(await first<{id:string} & Record<string,unknown>>(query,`${statement} RETURNING ${selected[table]}`,
+    id ? [...values,id] : values));
+}
+
+export function createProject(data:z.infer<typeof schemas.projects>,request?:ProjectWriteRequest) {
+  const write=(query:Query)=>saveCoreRow(query,'projects',data);
+  return request ? writeProjectOnce(request,data,write) : write(db);
+}
+
 export async function saveCore(table: Collection, data: Record<string, unknown>, id?: string) {
   if (table === 'items' && data.kind === 'consumable' && data.inventory_number) {
     throw new DeskError(400, 'Eine Inventarnummer ist für einzeln verfolgte Geräte vorgesehen.');
@@ -42,17 +59,15 @@ export async function saveCore(table: Collection, data: Record<string, unknown>,
     throw new DeskError(400, 'Die Projektzuordnung ist nach der Anlage fest.');
   }
   if (!Object.keys(data).length && id) return getCore(table, id);
-  const save=async (query:Query,fields:Record<string,unknown>)=>{
-    const keys=Object.keys(fields);
-    const values=keys.map(key=>fields[key]);
-    const placeholders=keys.map((_,index)=>`$${index+1}`);
-    const statement=id
-      ? `UPDATE ${table} SET ${keys.map((key,index)=>`${key}=${placeholders[index]}`).join(',')} WHERE id=$${keys.length+1}`
-      : `INSERT INTO ${table}(${keys.join(',')}) VALUES (${placeholders.join(',')})`;
-    return required(await first<{id:string} & Record<string,unknown>>(query,`${statement} RETURNING ${selected[table]}`,
-      id ? [...values,id] : values));
-  };
-  if (table !== 'tasks') return save(db,data);
+  if (table === 'projects' && id && typeof data.invoice_ref === 'string' && !data.invoice_ref.trim()) {
+    return db.begin(async transaction=>{
+      await lockPlanning(transaction);
+      const project=await getProject(id,transaction);
+      if (project.stage === 'complete') throw new DeskError(409,'Für abgerechnete Projekte ist eine Rechnungsreferenz erforderlich.');
+      return saveCoreRow(transaction,table,data,id);
+    });
+  }
+  if (table !== 'tasks') return saveCoreRow(db,table,data,id);
   return db.begin(async transaction=>{
     // The project never changes after task creation. Lock it before reading or writing card state.
     const projectId=id ? required(await first<{project_id:string}>(transaction,
@@ -67,11 +82,11 @@ export async function saveCore(table: Collection, data: Record<string, unknown>,
     const status=(data.status ?? prior?.status ?? 'todo') as TaskStatus;
     if(!prior || status!==prior.status) {
       const position=await appendKanbanPosition(transaction,projectId,status);
-      const task=await save(transaction,data);
+      const task=await saveCoreRow(transaction,table,data,id);
       await setKanbanPosition(transaction,task.id,position);
       return task;
     }
-    return save(transaction,data);
+    return saveCoreRow(transaction,table,data,id);
   });
 }
 

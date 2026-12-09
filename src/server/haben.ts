@@ -37,6 +37,7 @@ export async function syncOffer(projectId: string, offerId?: string, actorId?: s
   if (!response.success || response.data.id !== id) throw new RemoteError('Haben hat kein gültiges Angebot geliefert.');
   const offer = response.data;
   const invoiceLink = offer.invoiceId ? `${haben.origin}/rechnungen/${offer.invoiceId}` : null;
+  const invoiceNumber = offer.invoiceNumber?.trim() ? offer.invoiceNumber : null;
   return db.begin(async transaction=>{
     await lockOfferTransferUpdate(transaction,projectId);
     await requireKnownOfferOrigin(transaction,projectId,id,haben.origin);
@@ -55,7 +56,7 @@ export async function syncOffer(projectId: string, offerId?: string, actorId?: s
         ELSE stage END WHERE id=$1 RETURNING *
     `,[projectId,id,JSON.stringify({
       status: offer.listStatus, url: `${haben.origin}/angebote/${id}`, invoiceLink, fetchedAt: new Date().toISOString(),
-    }),offer.number || id,offer.invoiceNumber || null,offer.listStatus]));
+    }),offer.number || id,invoiceNumber,offer.listStatus]));
     if (updated.stage !== current.stage) await recordStage(transaction,projectId,actorId,current.stage,updated.stage,'haben');
     return updated;
   });

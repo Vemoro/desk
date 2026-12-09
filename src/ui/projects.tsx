@@ -6,10 +6,12 @@ import { api, calendarDate, euros, inventoryLabel, inventoryName, isOpenProject,
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
 import { ConfirmDialog, Expand, Form, options, Panel, Pill, RowActions, Table, type Confirmation, type Run } from './widgets';
 import { ProjectHistory } from './project-history';
+import { ProjectReferenceForm } from './project-reference-form';
 import { OfferExport } from './offer-export';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type ProjectView } from './project-views';
+import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
 import { localDayRange, useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
@@ -18,6 +20,7 @@ import { ReservationExport } from './reservation-export';
 import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
 import { WorkStatus } from './work-status';
 import { contactChoices } from './object-choice';
+import { ProjectCreation } from './project-creation';
 
 export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'costs'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
@@ -36,7 +39,7 @@ function reservationTimes(values:Record<string,string>) {
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };
 export const defaultProjectFilters:ProjectFilters = {query:'',stage:'all',due:'all',contactId:'',sort:'standard'};
 
-export function Projects({data,run,select,filters,onFilter,openContacts}:{data:Data;run:Run;select:(id:string)=>void;openContacts:()=>void;
+export function Projects({accountId,data,run,select,filters,onFilter,openContacts}:{accountId:string;data:Data;run:Run;select:(id:string)=>void;openContacts:()=>void;
   filters:ProjectFilters;onFilter:(filters:ProjectFilters)=>void;
 }) {
   const search=useRef<HTMLInputElement>(null);
@@ -86,17 +89,7 @@ export function Projects({data,run,select,filters,onFilter,openContacts}:{data:D
             search.current?.focus();
           }}>Filter zurücksetzen</button>
         </div>
-        {canCreate && <Expand title="Projekt anlegen" detailsRef={creation}>
-          <Form caption="Projekt speichern" fields={[
-            { name:'name',label:'Projektname',required:true },
-            { name:'contact_id',label:'Interessent',searchChoices:contactChoices(data.contacts),required:true },
-            { name:'due',label:'Termin',type:'date' },
-            { name:'notes',label:'Notiz',type:'textarea' },
-          ]} submit={(fields)=>run(async(isCurrent)=>{
-            const project=await api('projects','POST',{...fields,due:fields.due||null});
-            if(isCurrent()) select(project.id);
-          },'Projekt angelegt.')}/>
-        </Expand>}
+        {canCreate && <ProjectCreation accountId={accountId} contacts={data.contacts} details={creation} run={run} select={select}/>}
       </div>
       {!projects.length ? filtered ? <ListEmpty>Keine Projekte entsprechen den Filtern.</ListEmpty>
         : <ListEmpty action={<button type="button" onClick={openCreation}>{actionLabel}</button>}>
@@ -194,17 +187,15 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
         : 'Kontakt nicht verfügbar'}</p>
       <Form key={JSON.stringify([project.name,project.contact_id,project.due,project.notes,project.cost_center])} caption="Projektdaten speichern" fields={[
         { name:'name',label:'Projektname',value:project.name,required:true },
-        { name:'contact_id',label:'Kontakt',choices:options(data.contacts),value:project.contact_id,required:true },
+        { name:'contact_id',label:'Kontakt',searchChoices:contactChoices(data.contacts),value:contact?.id,required:true },
         { name:'due',label:'Termin',type:'date',value:project.due?.slice(0,10) },
         { name:'cost_center',label:'Kostenstelle',value:project.cost_center },
         { name:'notes',label:'Projektnotiz',type:'textarea',value:project.notes },
       ]} submit={(fields)=>run(()=>api(`projects/${project.id}`,'PATCH',{...fields,due:fields.due||null}),'Projekt gespeichert.')}/>
     </div></Panel>
     <Panel title="Auftrag und Abrechnung"><div className="panel-body">
-      <Form key={`${project.offer_ref}-${project.invoice_ref}`} caption="Referenzen speichern" fields={[
-        {name:'offer_ref',label:'Angebotsreferenz',value:project.offer_ref},
-        {name:'invoice_ref',label:'Rechnungsreferenz',value:project.invoice_ref},
-      ]} submit={(fields)=>run(()=>api(`projects/${project.id}`,'PATCH',fields),'Referenzen gespeichert.')}/>
+      <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
+      <ProjectReferenceForm project={project} run={run}/>
       {stages.map(({stage,reference})=>reference && <p key={stage} id={`${hintId}-${stage}`} className="subtle">
         Für „{projectStages[stage]}“ zuerst das Feld „{reference}“ speichern.
       </p>)}

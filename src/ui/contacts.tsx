@@ -1,5 +1,5 @@
 import { Field } from './field';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
@@ -11,7 +11,7 @@ function focusContactDetail(panel:HTMLElement|null) {
   panel?.querySelector(':scope > header')?.scrollIntoView({block:'nearest'});
 }
 
-export function Contacts({data,run,haben,selected,selectContact,openProject}:{data:Data;run:Run;haben:boolean;selected:string;
+export function Contacts({data,dataVersion,run,haben,selected,selectContact,openProject}:{data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
   const [comparisons,setComparisons]=useState(()=>new Map<string,any>());
@@ -98,7 +98,7 @@ export function Contacts({data,run,haben,selected,selectContact,openProject}:{da
       <ContactResults visible={visible} search={search} openContact={openContact} openCreation={openCreation}
         resetSearch={()=>{setSearch('');contactSearch.current?.focus();}}/>
     </Panel>
-    {contact&&<div id="desk-contact-detail"><ContactDetail contact={contact} projects={projects} run={run} haben={haben}
+    {contact&&<div id="desk-contact-detail"><ContactDetail contact={contact} dataVersion={dataVersion} projects={projects} run={run} haben={haben}
       comparison={comparison} sync={sync} detailRef={contactDetail} openProject={openProject}/></div>}
     {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} dismiss={(confirmed)=>{
       setConfirmation(undefined);
@@ -144,12 +144,81 @@ function fields(record?:Row) {
     {name:'phone',label:'Telefon',value:record?.phone,type:'tel'},{name:'notes',label:'Notiz',value:record?.notes,type:'textarea'}];
 }
 
-function ContactDetail({contact,projects,run,haben,comparison,sync,detailRef,openProject}:{
-  contact:Row; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
+function ContactEditForm({contact,dataVersion,run}:{contact:Row;dataVersion:number;run:Run}) {
+  const [saved,setSaved]=useState({contact,version:dataVersion,revision:0});
+  const [saving,setSaving]=useState(false);
+  const button=useRef<HTMLButtonElement>(null);
+  const initialValues=useRef<FormData>(null);
+  const observedContact=useRef({contact,version:dataVersion});
+  const restoreFocus=useRef<string|undefined>(undefined);
+
+  useLayoutEffect(()=>{
+    const form=button.current?.form;
+    // The browser may normalize legacy values when it initializes the fields.
+    if(form) initialValues.current=new FormData(form);
+  },[saved]);
+
+  useLayoutEffect(()=>{
+    if(saving || restoreFocus.current===undefined) return;
+    const field=restoreFocus.current;
+    restoreFocus.current=undefined;
+    if(document.activeElement!==document.body) return;
+    const target=field?button.current?.form?.elements.namedItem(field):button.current;
+    if(target instanceof HTMLElement) target.focus({preventScroll:true});
+  },[saved,saving]);
+
+  useLayoutEffect(()=>{
+    if(observedContact.current.contact===contact && observedContact.current.version===dataVersion) return;
+    observedContact.current={contact,version:dataVersion};
+    const form=button.current?.form;
+    if(saving || dataVersion<saved.version || !form || fields(contact).every(({name,value})=>value===saved.contact[name])) return;
+    if([...new FormData(form)].some(([key,value])=>initialValues.current?.get(key)!==value)) return;
+    rememberFocus();
+    setSaved({contact,version:dataVersion,revision:saved.revision+1});
+  },[contact,dataVersion,saved,saving]);
+
+  function rememberFocus() {
+    const active=document.activeElement;
+    if(active===button.current) restoreFocus.current='';
+    else if((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.form===button.current?.form) {
+      restoreFocus.current=active.name;
+    }
+  }
+
+  async function save(values:Record<string,string>) {
+    const initial=initialValues.current;
+    if(!initial) return;
+    const changes=Object.fromEntries(Object.entries(values).filter(([key,value])=>initial.get(key)!==value));
+    if(!Object.keys(changes).length) return;
+
+    rememberFocus();
+    setSaving(true);
+    try {
+      const write:{contact?:Row;version?:number}={};
+      const confirmed=await run(async()=>{
+        write.contact=await api<Row>(`contacts/${contact.id}`,'PATCH',changes);
+      },'Kontakt gespeichert.',{reportInlineError:true,onSaved:version=>{write.version=version;}});
+      if(confirmed && write.contact && write.version!==undefined) {
+        const latest=observedContact.current;
+        // A list reload started after the write may already contain later contact changes.
+        const next=latest.version>=write.version?latest:{contact:write.contact,version:write.version};
+        setSaved({...next,revision:saved.revision+1});
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <Form key={saved.revision} caption="Änderungen speichern" fields={fields(saved.contact)} submit={save}
+    disabled={saving} submitButtonRef={button}/>;
+}
+
+function ContactDetail({contact,dataVersion,projects,run,haben,comparison,sync,detailRef,openProject}:{
+  contact:Row; dataVersion:number; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
   sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>; openProject:(id:string)=>void;
 }) {
   return <Panel title={contact.name} focusRef={detailRef}><div className="panel-body">
-      <Form key={contact.id} caption="Änderungen speichern" fields={fields(contact)} submit={(input)=>run(()=>api(`contacts/${contact.id}`,'PATCH',input),'Kontakt gespeichert.')}/>
+      <ContactEditForm key={contact.id} contact={contact} dataVersion={dataVersion} run={run}/>
       {haben&&<Expand title="Haben-Kontakt">
         <Form key={contact.id} caption="Abgleichen" fields={[{name:'link_id',label:'Vorhandene Haben-Kontakt-ID',value:contact.haben_id ?? ''}]}
           submit={({link_id})=>sync(link_id?{link_id}:{})}/>

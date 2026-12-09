@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import { Form, FormDialog, options, type Run } from './widgets';
 import { Field } from './field';
 import { useLocalDayWithFocus } from './local-day';
+import { isNoteText, normalizeNotes, notesLimit } from '../text-notes';
 
 const statusChoices=Object.entries(taskStages).map(([value,label])=>({value,label}));
 const columnEnd='end';
@@ -13,12 +14,19 @@ type AssigneeFilter=keyof typeof assigneeFilters;
 const dueFilters={all:'Alle Termine',overdue:'Überfällig',today:'Heute',undated:'Ohne Termin'};
 type DueFilter=keyof typeof dueFilters;
 type Filters={assignee:AssigneeFilter;term:string;due:DueFilter;today:string};
-type TaskFields={name:string;assignee_id?:string|null;due?:string|null;status:string};
+type TaskFields={name:string;assignee_id?:string|null;due?:string|null;status:string;description:string};
 const sortChoices={standard:'Standard',due:'Frühester Termin zuerst'};
 type KanbanSort=keyof typeof sortChoices;
 
 function taskFields(task:Row|Record<string,string>):TaskFields {
-  return {name:task.name,assignee_id:task.assignee_id||null,due:task.due?.slice(0,10)||null,status:task.status};
+  return {name:task.name,assignee_id:task.assignee_id||null,due:task.due?.slice(0,10)||null,status:task.status,
+    description:normalizeNotes(task.description??'')};
+}
+
+function taskDescriptionError(value:string) {
+  const text=normalizeNotes(value);
+  if(!isNoteText(text)) return 'Die Beschreibung enthält ein ungültiges Zeichen.';
+  if([...text].length>notesLimit) return 'Die Beschreibung darf höchstens 5.000 Zeichen umfassen.';
 }
 
 function matchesAssignee(assignee:string|null|undefined,accountId:string,filter:AssigneeFilter) {
@@ -324,6 +332,7 @@ function EditCardForm({task,users,submit}:{
     {name:'assignee_id',label:'Verantwortlich',value:task.assignee_id,choices:assigneeChoices(users,task.assignee_id)},
     {name:'due',label:'Fällig am',type:'date',value:task.due?.slice(0,10)},
     {name:'status',label:'Status',value:task.status,choices:statusChoices,required:true},
+    {name:'description',label:'Beschreibung',type:'textarea',value:task.description??'',validate:taskDescriptionError},
   ]} submit={fields=>{
     const next=taskFields(fields);
     const previous=taskFields(task);

@@ -23,7 +23,7 @@ async function warehouseBooking(page:Page,kind:'consumable'|'equipment'){
   return {item,booking,request};
 }
 
-async function openMovement(page:Page,action:'consume'|'return',bookingId:string){
+async function openMovement(page:Page,action:'issue'|'consume'|'return',bookingId:string){
   await page.reload();
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager'}).click();
   await page.getByText('Ausgabe, Rückgabe oder Verbrauch',{exact:true}).click();
@@ -32,12 +32,12 @@ async function openMovement(page:Page,action:'consume'|'return',bookingId:string
 }
 
 async function loseFirstResponse(page:Page,beforeAbort?:Promise<void>){
-  const calls:{key:string|undefined;id:string}[]=[];
+  const calls:{key:string|undefined;id:string;body:unknown}[]=[];
   await page.route('**/api/v1/movements',async route=>{
     const response=await route.fetch();
     expect(response.status()).toBe(201);
     const result=await response.json() as {id:string};
-    calls.push({key:route.request().headers()['idempotency-key'],id:result.id});
+    calls.push({key:route.request().headers()['idempotency-key'],id:result.id,body:route.request().postDataJSON()});
     if(calls.length===1){
       await beforeAbort;
       await route.abort('failed');
@@ -61,9 +61,15 @@ test('Ein Verbrauch lässt sich nach Neuladen und verlorener Antwort ohne Doppel
   const quantity=page.locator('details').filter({has:page.getByText('Ausgabe, Rückgabe oder Verbrauch',{exact:true})}).getByLabel('Menge');
   const book=page.getByRole('button',{name:'Bewegung buchen'});
   const retry=page.getByRole('button',{name:'Letzten Vorgang erneut senden'});
+  let invalidWrites=0;
+  page.on('request',request=>{
+    if(request.method()==='POST' && new URL(request.url()).pathname==='/api/v1/movements') invalidWrites++;
+  });
   await quantity.fill('5');
-  await book.click();
-  await expect(page.getByRole('alert')).toContainText('Die Bewegung übersteigt die reservierte Menge.');
+  await book.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Gib höchstens 4 ein.');
+  await expect(quantity).toBeFocused();
+  expect(invalidWrites).toBe(0);
   await expect(retry).toHaveCount(0);
   await quantity.fill('1');
 
@@ -101,6 +107,78 @@ test('Ein Verbrauch lässt sich nach Neuladen und verlorener Antwort ohne Doppel
   expect(calls[2].key).not.toBe(calls[0].key);
   expect(calls[2].id).not.toBe(calls[0].id);
   expect(await stock(page,item.id)).toMatchObject({physical:8,reserved:2});
+});
+
+for(const action of ['issue','consume'] as const) {
+  test(`Die letzte Buchung bleibt nach Ausschöpfen der Menge wiederholbar (${action})`,async({page})=>{
+    const {item,booking,request}=await warehouseBooking(page,action==='issue'?'equipment':'consumable');
+    await request('movements',{action,reservation_id:booking.id,quantity:3});
+    await openMovement(page,action,booking.id);
+    const bookingField=page.getByLabel('Projektreservierung');
+    const bookingOption=bookingField.locator(`option[value="${booking.id}"]`);
+    const quantity=page.getByRole('spinbutton',{name:'Menge',exact:true});
+    await expect(quantity).toHaveAttribute('max','1');
+    await expect(quantity).toHaveAccessibleDescription('Noch 1 buchbar');
+
+    const calls=await loseFirstResponse(page);
+    await page.getByRole('button',{name:'Bewegung buchen'}).press('Enter');
+    await expect(page.getByText('Der letzte Vorgang kann bereits gespeichert sein.',{exact:false})).toBeVisible();
+    expect(await stock(page,item.id)).toMatchObject({physical:6,reserved:0});
+
+    await page.reload();
+    await page.getByText('Ausgabe, Rückgabe oder Verbrauch',{exact:true}).click();
+    await expect(page.getByRole('combobox',{name:'Bewegungsart',exact:true})).toHaveValue(action);
+    await expect(bookingOption).toHaveCount(0);
+    await expect(bookingField).toHaveValue('');
+    await page.getByRole('button',{name:'Letzten Vorgang erneut senden'}).click();
+    await expect(page.getByRole('status').getByText('Lagerbewegung gebucht.')).toBeVisible();
+    expect(calls[0].key).toBeTruthy();
+    expect(calls[1]).toEqual(calls[0]);
+    expect(await stock(page,item.id)).toMatchObject({physical:6,reserved:0});
+    await expect(bookingOption).toHaveCount(0);
+  });
+}
+
+test('Ausgabe und Rückgabe zeigen ihre Restmengen und der Server stoppt eine veraltete Buchung',async({page})=>{
+  const {item,booking,request}=await warehouseBooking(page,'equipment');
+  await request('movements',{action:'issue',reservation_id:booking.id,quantity:2});
+  await openMovement(page,'issue',booking.id);
+  const action=page.getByRole('combobox',{name:'Bewegungsart',exact:true});
+  const bookingField=page.getByLabel('Projektreservierung');
+  const bookingOption=bookingField.locator(`option[value="${booking.id}"]`);
+  const quantity=page.getByRole('spinbutton',{name:'Menge',exact:true});
+  const submit=page.getByRole('button',{name:'Bewegung buchen'});
+  await expect(quantity).toHaveAccessibleDescription('Noch 2 buchbar');
+
+  await action.selectOption('return');
+  await expect(bookingField).toHaveValue(booking.id);
+  await submit.press('Enter');
+  await expect(page.getByRole('status').getByText('Lagerbewegung gebucht.')).toBeVisible();
+  await expect(quantity).toHaveAttribute('max','1');
+  await quantity.fill('2');
+  await submit.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Gib höchstens 1 ein.');
+  await action.selectOption('issue');
+  await expect(bookingField).toHaveValue(booking.id);
+  await expect(quantity).toHaveAttribute('max','2');
+  await expect(quantity).not.toHaveAttribute('aria-invalid','true');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await quantity.fill('1');
+
+  await request('movements',{action:'issue',reservation_id:booking.id,quantity:2});
+  const conflict=page.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname==='/api/v1/movements');
+  await submit.press('Enter');
+  expect((await conflict).status()).toBe(409);
+  await expect(page.getByRole('alert')).toContainText('Die Bewegung übersteigt die reservierte Menge.');
+  expect(await stock(page,item.id)).toMatchObject({physical:7,reserved:0});
+
+  await page.reload();
+  await page.getByText('Ausgabe, Rückgabe oder Verbrauch',{exact:true}).click();
+  await action.selectOption('issue');
+  await expect(bookingOption).toHaveCount(0);
+  await action.selectOption('return');
+  await bookingField.selectOption(booking.id);
+  await expect(quantity).toHaveAttribute('max','3');
 });
 
 test('Die letzte Rückgabe bleibt prüfbar, wenn ihre Reservierung keine offene Ausgabe mehr hat',async({page})=>{
