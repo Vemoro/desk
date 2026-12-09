@@ -155,9 +155,15 @@ test('Ausgabe und Rückgabe zeigen ihre Restmengen und der Server stoppt eine ve
   await submit.press('Enter');
   await expect(page.getByRole('status').getByText('Lagerbewegung gebucht.')).toBeVisible();
   await expect(quantity).toHaveAttribute('max','1');
+  await quantity.fill('2');
+  await submit.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Gib höchstens 1 ein.');
   await action.selectOption('issue');
   await expect(bookingField).toHaveValue(booking.id);
   await expect(quantity).toHaveAttribute('max','2');
+  await expect(quantity).not.toHaveAttribute('aria-invalid','true');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await quantity.fill('1');
 
   await request('movements',{action:'issue',reservation_id:booking.id,quantity:2});
   const conflict=page.waitForResponse(response=>response.request().method()==='POST' && new URL(response.url()).pathname==='/api/v1/movements');

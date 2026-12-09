@@ -62,9 +62,13 @@ export const reservationInput = z.strictObject({
   }
 });
 export const reservationStatus = z.strictObject({ status: z.enum(['firm','released']) });
+const reservationListTimestamp = z.union([
+  z.iso.datetime(),
+  z.string().regex(/^[+-]\d{6}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+]).describe('UTC-Zeitstempel in ISO 8601, bei Bedarf mit erweiterter Jahresangabe.');
 export const reservationListResponse = z.array(z.strictObject({
   id, project_id:id, user_id:id.nullable(), item_id:id.nullable(), location_id:id.nullable(),
-  quantity:z.number().int().positive(), starts_at:z.iso.datetime(), ends_at:z.iso.datetime(),
+  quantity:z.number().int().positive(), starts_at:reservationListTimestamp, ends_at:reservationListTimestamp,
   status:z.enum(['tentative','firm','released']),
   checked_out:z.number().int().describe('Offene Ausgabemenge nach Abzug der Rückgaben, auch nach Freigabe.'),
   bookable_quantity:z.number().int().nonnegative().describe('Mengenobergrenze beim Abruf für weitere Ausgaben oder Verbrauch. '

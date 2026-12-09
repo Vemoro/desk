@@ -37,6 +37,14 @@ function FormField({field,disabled,error,recheck,choiceValue,setChoice}:{
   field:FormFieldDefinition; disabled:boolean; error?:string;
   recheck:(control:FormControl,selected?:string)=>void;choiceValue?:string;setChoice:(value:string)=>void;
 }) {
+  const inputRef=useRef<HTMLInputElement>(null);
+  const recheckBounds=useEffectEvent(()=>{
+    if(inputRef.current) recheck(inputRef.current);
+  });
+  useEffect(()=>{
+    if(field.type==='number') recheckBounds();
+  },[field.type,field.min,field.max]);
+
   if(field.searchChoices) return <ObjectChoice label={field.label} name={field.name} value={choiceValue??''}
     required={field.required} disabled={disabled} choices={field.searchChoices} error={error} hint={field.hint}
     emptyLabel={field.emptyChoiceLabel} describedBy={field.describedBy} onChoose={(value,input)=>{setChoice(value);recheck(input,value);}}/>;
@@ -53,7 +61,7 @@ function FormField({field,disabled,error,recheck,choiceValue,setChoice}:{
       </select>;
       if(field.type==='textarea') return <textarea {...common} defaultValue={field.value}
         minLength={field.minLength} maxLength={field.maxLength} placeholder={field.placeholder} onChange={event=>recheck(event.currentTarget)}/>;
-      return <input {...common} type={field.type ?? 'text'} defaultValue={field.value} placeholder={field.placeholder}
+      return <input {...common} ref={inputRef} type={field.type ?? 'text'} defaultValue={field.value} placeholder={field.placeholder}
         min={field.min} max={field.max} minLength={field.minLength} maxLength={field.maxLength}
         autoComplete={field.autoComplete} onChange={event=>recheck(event.currentTarget)}/>;
     }}

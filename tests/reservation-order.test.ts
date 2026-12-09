@@ -12,6 +12,7 @@ const { handle } = await import('../src/server/api');
 const { saveCore } = await import('../src/server/core');
 const { db, first } = await import('../src/server/db');
 const { createMovement, createReservation } = await import('../src/server/stock');
+const { reservationListResponse } = await import('../src/server/contracts');
 
 test('Reservierungsseiten behalten die Zeitfolge bei Offset-Gleichstand und Mikrosekunden', async () => {
   const actor = await createAccount({
@@ -57,4 +58,16 @@ test('Reservierungsseiten behalten die Zeitfolge bei Offset-Gleichstand und Mikr
   expect(firstPage[0]).toMatchObject({status:'tentative',bookable_quantity:0,checked_out:0});
   expect(firstPage[1]).toMatchObject({status:'firm',bookable_quantity:0,checked_out:0});
   expect((await page(offset+3,2)).map(row=>row.id)).toEqual([higherId,last]);
+
+  const expanded=await reserve({...base,...item,
+    starts_at:'9999-12-31T23:59:00-01:00',ends_at:'9999-12-31T23:59:30-01:00',
+  });
+  try {
+    const expandedPage=await page(offset+5,1);
+    expect(reservationListResponse.parse(expandedPage)[0]).toMatchObject({
+      id:expanded,starts_at:'+010000-01-01T00:59:00.000Z',ends_at:'+010000-01-01T00:59:30.000Z',
+    });
+  } finally {
+    await db.unsafe('DELETE FROM reservations WHERE id=$1',[expanded]);
+  }
 });
