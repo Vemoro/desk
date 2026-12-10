@@ -176,7 +176,8 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
     if(submitting.current) return;
     dialogRef.current?.close();
     dismiss(confirmed);
-    const target=confirmed || !confirmation.trigger.isConnected ? fallbackFocus.current : confirmation.trigger;
+    const trigger=confirmation.trigger;
+    const target=confirmed || !trigger.isConnected || trigger.matches(':disabled') ? fallbackFocus.current : trigger;
     target?.focus();
   }
 
