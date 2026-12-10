@@ -21,6 +21,7 @@ for(const mobile of [false,true]) test.describe(mobile?'Smartphone':'Desktop',()
       expect((await page.request.patch(path,{headers,data:{stage}})).ok()).toBeTruthy();
     }
 
+    await page.reload();
     await page.goto('/#projects/'+id);
     await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
     if(theme==='dark') {
