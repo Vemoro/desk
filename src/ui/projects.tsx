@@ -1,12 +1,12 @@
 import { Field } from './field';
 import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
-import { missingStageReference } from '../project-references';
 import { microsecondsWithinMillisecond } from '../time';
 import { api, calendarDate, euros, inventoryLabel, inventoryName, isOpenProject, moment, money, name, projectStages, reservationDurationLabel, reservationStages, type Row } from './client';
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
 import { ConfirmDialog, Expand, Form, options, Panel, Pill, RowActions, Table, type Confirmation, type Run } from './widgets';
 import { ProjectHistory } from './project-history';
 import { ProjectReferenceForm } from './project-reference-form';
+import { ProjectStageActions } from './project-stage-actions';
 import { OfferExport } from './offer-export';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
@@ -27,10 +27,6 @@ import type { ProjectFieldWriter } from './project-field-write';
 export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'costs'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
 
-const transitions:Record<string,string[]> = {
-  inquiry:['planning','cancelled'], planning:['offered','cancelled'], offered:['planning','confirmed','cancelled'],
-  confirmed:['running','cancelled'], running:['complete','cancelled'], complete:[],cancelled:[],
-};
 function reservationTimes(values:Record<string,string>) {
   const start=new Date(values.starts_at);
   const end=new Date(values.ends_at);
@@ -176,12 +172,7 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
 
 function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;run:Run;writeFields:ProjectFieldWriter;haben:boolean}) {
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
-  const hintId=useId();
-  const stages=(transitions[project.stage]??[]).map(stage=>({
-    stage,reference:missingStageReference(stage,{
-      offer_ref:project.offer_ref,invoice_ref:project.invoice_ref,haben_offer_id:project.haben_offer_id,
-    }),
-  }));
+  const stageHeading=useRef<HTMLHeadingElement>(null);
   return <div className="two-col">
     <Panel title="Projektdaten"><div className="panel-body">
       <p className="subtle">{contact
@@ -195,17 +186,10 @@ function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;ru
         { name:'notes',label:'Projektnotiz',type:'textarea',value:project.notes },
       ]}/>
     </div></Panel>
-    <Panel title="Auftrag und Abrechnung"><div className="panel-body">
+    <Panel title="Auftrag und Abrechnung" headingRef={stageHeading}><div className="panel-body">
       <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
       <ProjectReferenceForm project={project} run={run}/>
-      {stages.map(({stage,reference})=>reference && <p key={stage} id={`${hintId}-${stage}`} className="subtle">
-        Für „{projectStages[stage]}“ zuerst das Feld „{reference}“ speichern.
-      </p>)}
-      <div className="actions stage-actions">
-        {stages.map(({stage,reference})=><button key={stage} disabled={Boolean(reference)}
-          aria-describedby={reference?`${hintId}-${stage}`:undefined}
-          onClick={()=>run(()=>api(`projects/${project.id}/stage`,'PATCH',{stage}),`Projektstatus: ${projectStages[stage]}.`)}>{projectStages[stage]}</button>)}
-      </div>
+      <ProjectStageActions project={project} run={run} fallbackFocus={stageHeading}/>
       {haben && <Expand title="Haben-Angebot">
         {project.haben_offer && <p><a href={project.haben_offer.url} target="_blank" rel="noreferrer">Angebot öffnen</a> · {project.haben_offer.status}</p>}
         <Form caption="Angebot abgleichen" fields={[{name:'id',label:'Haben-Angebots-ID',value:project.haben_offer_id ?? ''}]} submit={({id})=>run(()=>api(`projects/${project.id}/haben-offer`,'POST',id?{id}:{}),'Angebot abgeglichen.')}/>

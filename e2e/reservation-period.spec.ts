@@ -1,12 +1,11 @@
 import { expect,test } from '@playwright/test';
-import { signIn } from './session';
+import { projectByName,signIn } from './session';
 
 test('Feste Personalbuchung lässt sich ohne Freigabe und ohne konkurrierendes Überschreiben verschieben',async({page})=>{
   await signIn(page);
   const api=page.request;
   const headers={Origin:new URL(page.url()).origin};
-  const items=await (await api.get('/api/v1/projects')).json();
-  const project=items.find((row:{name:string})=>row.name==='Veranstaltungsbetreuung im Kulturhaus');
+  const project=await projectByName(page,'Veranstaltungsbetreuung im Kulturhaus');
   const users=await (await api.get('/api/v1/users')).json();
   const staff=users.find((row:{name:string})=>row.name==='Mira Muster');
   const day=new Date(Date.now()+14*86400000).toISOString().slice(0,10);
@@ -58,8 +57,7 @@ test('Gerätekonflikt im Zielzeitraum lässt Buchung, Revision und Verlauf stehe
   await signIn(page);
   const api=page.request;
   const headers={Origin:new URL(page.url()).origin};
-  const projects=await (await api.get('/api/v1/projects')).json();
-  const project=projects.find((row:{name:string})=>row.name==='Büroinstallation Westflügel');
+  const project=await projectByName(page,'Büroinstallation Westflügel');
   const post=async(path:string,data:unknown)=>{
     const response=await api.post('/api/v1/'+path,{headers,data});
     expect(response.status(),await response.text()).toBe(201);

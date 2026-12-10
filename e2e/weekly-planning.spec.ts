@@ -1,17 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { signIn } from './session';
-
-async function projectByName(page:Page,name:string) {
-  const limit=50;
-  for(let offset=0;;offset+=limit) {
-    const response=await page.request.get('/api/v1/projects',{params:{limit,offset}});
-    expect(response.ok()).toBeTruthy();
-    const projects=await response.json() as {id:string;name:string}[];
-    const project=projects.find(row=>row.name===name);
-    if(project) return project;
-    if(projects.length<limit) throw new Error(`Das Musterprojekt „${name}“ fehlt.`);
-  }
-}
+import { expect, test } from '@playwright/test';
+import { projectByName, signIn } from './session';
 
 test('Wochenplanung zeigt überlappende Tage, Status, Lagerort und verlinkte Projekte',async({page})=>{
   await signIn(page);

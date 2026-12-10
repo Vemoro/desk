@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { projectResponse } from '../src/server/contracts';
+import { projectStageDialog } from './project-stage-dialog';
 import { holdRoute, project, signIn } from './session';
 
 test('Fehlende Referenzen sperren nur den betreffenden Projektübergang bis zum Speichern',async({page})=>{
@@ -46,6 +47,7 @@ test('Fehlende Referenzen sperren nur den betreffenden Projektübergang bis zum 
   const invoiceHint=actions.getByText('Für „Abgerechnet“ zuerst das Feld „Rechnungsreferenz“ speichern.');
   await expect(invoiceHint).toBeVisible();
   await expect(completed).toBeDisabled();
+  await expect(projectStageDialog(page,'Abgerechnet').dialog).toBeHidden();
   await expect(cancel).toBeEnabled();
   await expectRejectedStage('complete','running','Zuerst eine Rechnungsreferenz erfassen.');
   await actions.getByLabel('Rechnungsreferenz').fill('RE-22');
@@ -54,6 +56,41 @@ test('Fehlende Referenzen sperren nur den betreffenden Projektübergang bis zum 
   await expect(invoiceHint).toHaveCount(0);
   await expect(completed).toBeEnabled();
   await completed.press('Enter');
+  const {dialog,confirm,cancel:abort}=projectStageDialog(page,'Abgerechnet');
+  await expect(dialog).toHaveAccessibleDescription(new RegExp(name));
+  await expect(dialog).toHaveAccessibleDescription(/offene(?:n)? Reservierungen/i);
+  await expect(dialog).toHaveAccessibleDescription(/bereits ausgegeben\w* Gerät/i);
+  await expect(dialog).toHaveAccessibleDescription(/Rückgabe|zurück(?:gegeben|geben)/i);
+  await expect(abort).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
+
+  const cleared=await page.request.patch(path,{headers,data:{invoice_ref:''}});
+  expect(cleared.ok()).toBeTruthy();
+  const rejected=page.waitForResponse(response=>
+    new URL(response.url()).pathname===path+'/stage' && response.request().method()==='PATCH');
+  await page.keyboard.press('Enter');
+  const conflict=await rejected;
+  expect(conflict.request().postDataJSON()).toEqual({stage:'complete'});
+  expect(conflict.status()).toBe(409);
+  await expect(dialog.getByRole('alert')).toHaveText('Zuerst eine Rechnungsreferenz erfassen.');
+  await expect(page.getByText('Projektstatus: Abgerechnet.',{exact:true})).toHaveCount(0);
+  expect(await (await page.request.get(path)).json()).toMatchObject({stage:'running',invoice_ref:''});
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  await expect(completed).toBeFocused();
+
+  const restored=await page.request.patch(path,{headers,data:{invoice_ref:'RE-22'}});
+  expect(restored.ok()).toBeTruthy();
+  await page.keyboard.press('Enter');
+  await expect(abort).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
+  const confirmed=page.waitForResponse(response=>
+    new URL(response.url()).pathname===path+'/stage' && response.request().method()==='PATCH');
+  await page.keyboard.press('Enter');
+  expect((await confirmed).request().postDataJSON()).toEqual({stage:'complete'});
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('status').getByText('Projektstatus: Abgerechnet.')).toBeVisible();
   expect(await (await page.request.get(path)).json()).toMatchObject({stage:'complete',offer_ref:'ANG-22',invoice_ref:'RE-22'});
 });

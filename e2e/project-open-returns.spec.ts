@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { projectStageDialog } from './project-stage-dialog';
 import { project, signIn } from './session';
 
 async function setupReturns(page:Page,suffix=crypto.randomUUID().slice(0,8)) {
@@ -96,12 +97,14 @@ test('Projektüberblick zeigt offene Geräterückgaben bis zur vollständigen R�
   await panel.getByRole('button',{name:'Referenzen speichern',exact:true}).click();
   await expect(complete).toBeEnabled();
   await complete.click();
+  await projectStageDialog(page,'Abgerechnet').confirm.click();
   await expect(page.getByRole('status').getByText('Projektstatus: Abgerechnet.')).toBeVisible();
   await expect(hint).toHaveText('4 Geräte zurückzugeben');
 
   await project(page,cancellation.name);
   await expect(hint).toHaveText('1 Gerät zurückzugeben');
   await panel.getByRole('button',{name:'Abgesagt',exact:true}).click();
+  await projectStageDialog(page,'Abgesagt').confirm.click();
   await expect(page.getByRole('status').getByText('Projektstatus: Abgesagt.')).toBeVisible();
   await project(page,cancellation.name);
   await expect(hint).toHaveText('1 Gerät zurückzugeben');
