@@ -4,9 +4,10 @@ Diese Anleitung gilt für [Weg C mit Docker Compose](installation.md#eigenständ
 
 ## Quellstände und Konfiguration vorbereiten
 
-1. Besorge die Quellpakete des laufenden und des vorgesehenen Releases aus den [Desk-Releases](https://github.com/Vemoro/desk/releases). Prüfe jeweils `SHA256SUMS` mit `sha256sum -c SHA256SUMS` im Downloadordner. Entpacke jedes Archiv in einen eigenen Ordner. Gleiche die vollständige Commit-ID des bisherigen Pakets mit **Mein Konto → Desk-Version** ab. Halte die Commit-ID des Zielpakets aus dem Archivnamen fest. [Quellpaket prüfen](release-abnahme.md#quellpaket-des-kandidaten)
+1. Besorge die Quellpakete des laufenden und des vorgesehenen Releases aus den [Desk-Releases](https://github.com/Vemoro/desk/releases). Lade pro Release das Archiv und `SHA256SUMS` in einen eigenen Downloadordner. Prüfe sie dort mit `sha256sum -c SHA256SUMS`. Entpacke jedes Archiv in einen eigenen Ordner. Gleiche die vollständige Commit-ID des bisherigen Pakets mit **Mein Konto → Desk-Version** ab. Halte die Commit-ID des Zielpakets aus dem Archivnamen fest. [Quellpaket prüfen](release-abnahme.md#quellpaket-des-kandidaten)
 2. Halte den laufenden Compose-Projektnamen und das Datenbankvolume fest. Der Ordnername des Archivs kann sich beim Update ändern. Mit demselben Projektnamen und derselben Volume-Definition greift Compose weiterhin auf das vorhandene Volume zu. Für Restore und Wiederanlauf verwendest du jeweils einen eigenen, bislang unbenutzten Projektnamen. [Compose-Projektnamen](https://docs.docker.com/compose/how-tos/project-name/)
-3. Lege Sicherungen und Konfigurationsdateien in einem nur für den Betrieb zugänglichen Verzeichnis außerhalb der Quellordner ab. Bewahre die bisherige Konfiguration als geschützte Kopie auf. Für das Update auf dem bestehenden Volume übernimmst du Datenbankpasswort, Auth-Secret, öffentliche Origin und Proxy-Einstellungen. Prüfe neue Optionen anhand der Vorlage des Zielreleases. Für die Restore-Probe verwendest du eine eigene Konfiguration mit einem freien lokalen Port beziehungsweise einem eigenen Proxy-Alias, eigenen Secrets und deaktivierten externen Integrationen und Organisationsanmeldungen. Beschränke den Zugriff auf die Probe und leite keine produktiven API-Clients dorthin. Im Dump enthaltene Desk-API-Tokens behalten ihre Gültigkeit. Zur Anmeldung in der Kopie verwendest du ein vorhandenes lokales Desk-Konto.
+3. Lege Sicherungen und Konfigurationsdateien in einem nur für den Betrieb zugänglichen Verzeichnis außerhalb der Quellordner ab. Bewahre die bisherige Konfiguration als geschützte Kopie `live-alt.env` auf. Lege daraus `live-neu.env` für das Update an. Übernimm Datenbankpasswort, Auth-Secret, öffentliche Origin und Proxy-Einstellungen. Prüfe neue Optionen anhand der Vorlage des Zielreleases.
+4. Lege `restore.env` für die Probe und `wiederanlauf.env` für die Rückkehr aus der `.env.selfhost.example` des bisherigen Quellpakets an. Setze pro Datei ein eigenes Datenbankpasswort, ein eigenes Auth-Secret und eine eigene Test-Origin mit freiem lokalem Port oder eindeutigem Proxy-Alias. Verwende das [Verfahren zur Erzeugung der Secrets](installation.md#eigenständiger-start-mit-docker-compose). Externe Integrationen und Organisationsanmeldung bleiben für beide Kopien deaktiviert, bis du gegebenenfalls den Wiederanlauf freigibst. Beschränke den Zugriff und leite keine produktiven API-Clients an die Kopien. Im Dump enthaltene Desk-API-Tokens behalten ihre Gültigkeit. Zur Anmeldung verwendest du ein vorhandenes lokales Desk-Konto.
 
 Setze die Pfade in einer neuen Bash. Verwende absolute Pfade. Entferne geerbte Exporte für `DESK_*`, `HABEN_*` und `ZAMMAD_*`, damit die angegebenen Konfigurationsdateien gelten. Falls du `DESK_SOURCE_URL` setzt, verwende jeweils die Quelle für den zugehörigen Commit. Der Beispielname `desk-selfhost` muss dem Namen der laufenden Installation entsprechen.
 
@@ -41,15 +42,16 @@ docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}'
 
 ## Sicherung erstellen und prüfen
 
-Für den ersten Probelauf kann die Quelle weiterlaufen. Der Dump bildet den konsistenten Datenstand beim Start der Sicherung ab. Verwende für jede Sicherung einen neuen geschützten Ordner. Der Block speichert das Custom-Archiv und prüft das Inhaltsverzeichnis separat. Bei einem Fehler verwendest du die entstandene Datei nicht.
+Für den ersten Probelauf kann die Quelle weiterlaufen. Der Dump bildet den konsistenten Datenstand beim Start der Sicherung ab. Verwende für jede Sicherung einen neuen geschützten Ordner. Der Block speichert das Custom-Archiv zunächst als `.part` und benennt es erst nach erfolgreicher Prüfung des Inhaltsverzeichnisses in `desk.dump` um.
 
 ```bash
 umask 077
 probe_dir=$(mktemp -d "$settings/probe-XXXXXXXX") &&
 (
   set -e
-  live_old exec -T db pg_dump -U desk -d desk --format=custom > "$probe_dir/desk.dump"
-  live_old exec -T db pg_restore --list < "$probe_dir/desk.dump" > "$probe_dir/archivliste.txt"
+  live_old exec -T db pg_dump -U desk -d desk --format=custom > "$probe_dir/desk.dump.part"
+  live_old exec -T db pg_restore --list < "$probe_dir/desk.dump.part" > "$probe_dir/archivliste.txt"
+  mv "$probe_dir/desk.dump.part" "$probe_dir/desk.dump"
 )
 ```
 
@@ -118,8 +120,9 @@ before_dir=$(mktemp -d "$settings/vor-update-XXXXXXXX") &&
   live_old stop desk
   running_desk=$(live_old ps --status running -q desk)
   test -z "$running_desk"
-  live_old exec -T db pg_dump -U desk -d desk --format=custom > "$before_dir/desk.dump"
-  live_old exec -T db pg_restore --list < "$before_dir/desk.dump" > "$before_dir/archivliste.txt"
+  live_old exec -T db pg_dump -U desk -d desk --format=custom > "$before_dir/desk.dump.part"
+  live_old exec -T db pg_restore --list < "$before_dir/desk.dump.part" > "$before_dir/archivliste.txt"
+  mv "$before_dir/desk.dump.part" "$before_dir/desk.dump"
   revoke_desk_sessions live_old
   DESK_BUILD_COMMIT="$new_commit" live_new build desk
   live_new run -T --rm --no-deps desk bun scripts/migrate.ts
@@ -127,7 +130,9 @@ before_dir=$(mktemp -d "$settings/vor-update-XXXXXXXX") &&
 )
 ```
 
-Halte bisherige und neue Commit-ID, Compose-Projekt, Datenbankvolume, Sicherungszeit und Prüfergebnis fest. Prüfe mit `live_new` auf dieselbe Volume-Zuordnung wie zuvor. Prüfe Bereitschaft, Version, Anmeldung mit dem bestehenden Konto, Projekt, Bewegung und Bestand über deinen Wartungszugang. Öffne anschließend den öffentlichen Eingang wieder. Bei einem Fehler behältst du die Wartungssperre bei und prüfst `live_new ps -a` sowie `live_new logs desk db`. Der Projekt-Image-Tag kann bereits auf das neue Image zeigen. Für den Wiederanlauf baust du das bisherige Image deshalb im neuen Projekt aus dem bisherigen Paket.
+Halte bisherige und neue Commit-ID, Compose-Projekt, Datenbankvolume, Sicherungszeit und Prüfergebnis fest. Prüfe mit `live_new` die Volume-Zuordnung und vergleiche sie mit der alten. Prüfe Bereitschaft, Version, Anmeldung mit dem bestehenden Konto, Projekt, Bewegung und Bestand über deinen Wartungszugang. Öffne anschließend den öffentlichen Eingang wieder.
+
+Bei einem Fehler bleibt die Wartungssperre aktiv. Bricht der Block vor der Umbenennung in `desk.dump` ab, hat er noch keine Migration ausgeführt. Kläre zuerst den Sicherungsfehler. Falls der bisherige Container bereits gestoppt ist, kannst du ihn über `live_old start desk` mit dem vorhandenen Image wieder starten und prüfen. Liegt ein bestätigter Vorab-Dump vor und schlägt der Versionswechsel fehl, prüfe `live_new ps -a` und `live_new logs desk db`. Der Projekt-Image-Tag kann bereits auf das neue Image zeigen. Für den Wiederanlauf baust du das bisherige Image deshalb im neuen Projekt aus dem bisherigen Paket.
 
 ## Mit dem bisherigen Quellpaket wieder anlaufen
 
@@ -149,4 +154,4 @@ docker volume ls -q --filter "label=com.docker.compose.project=$rollback_project
 )
 ```
 
-Prüfe erneut Bereitschaft, Version, Anmeldung, Projekt und Lagerdaten, bevor du den Zugang freigibst. Kläre vor der Umschaltung, welche Schreibvorgänge nach dem Vorab-Dump hinzugekommen sind. Gleiche diese Vorgänge mit dem erhaltenen Stand ab, da das Vorab-Archiv sie noch nicht enthält.
+Prüfe erneut Bereitschaft, Version, Anmeldung, Projekt und Lagerdaten, bevor du den Zugang freigibst. War die Installation nach dem Vorab-Dump wieder geöffnet, sperre vor dem Datenabgleich erneut den öffentlichen Eingang und halte alle Schreibzugriffe auf den bisherigen Stand an. Gleiche die Vorgänge seit dem Vorab-Dump mit dem erhaltenen Stand ab. Halte die Schreibpause bis zur Umschaltung aufrecht.
