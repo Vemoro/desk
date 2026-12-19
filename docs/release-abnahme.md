@@ -25,8 +25,8 @@ Die [Betriebsdoku](desk.md#betrieb) beschreibt Start, Migration und Sicherung. D
 Gleiche die öffentliche Desk Roadmap unmittelbar nach der freigegebenen Veröffentlichung mit dem veröffentlichten Release ab.
 
 1. Ermittle auf GitHub den veröffentlichten Tag und lade ihn in einen Checkout mit vollständiger Historie. Prüfe, dass der Tag auf den freigegebenen Stand zeigt.
-2. Ermittle für jede betroffene Issue-Karte den vollständigen Merge-Commit des zugehörigen PR. Prüfe mit `git merge-base --is-ancestor <merge-commit> <release-tag>`, ob der Merge im Tag enthalten ist. Rückgabewert 0 belegt die Zugehörigkeit. Bei Rückgabewert 1 bleibt die gemergte Produktänderung **Im nächsten Release**. Bei einem Fehler oder unklarem Beleg bleibt die Karte bis zur Klärung unverändert.
-3. Prüfe vor jedem Wechsel zu **Erledigt**, dass das Issue geschlossen ist und den Schließgrund **abgeschlossen** hat. Ordne dann die nachweislich ausgelieferten Karten einzeln zu. Vermerke bei Statuskorrekturen Issue, PR, Merge-Commit und Release-Tag. Lies den neuen Status jeder geänderten Karte im Board zurück.
+2. Ermittle für jede betroffene Issue-Karte die vollständigen Merge-Commits aller PRs, die den vereinbarten Umfang abschließen. Prüfe für jeden Merge mit `git merge-base --is-ancestor <merge-commit> <release-tag>`, ob der Merge im Tag enthalten ist. Nur wenn alle Prüfungen 0 zurückgeben, ist der vollständige Umfang enthalten. Fehlt ein Merge im Tag (Rückgabewert 1), bleibt die gemergte Produktänderung **Im nächsten Release**. Bei einem Fehler oder unklarem Beleg bleibt die Karte bis zur Klärung unverändert.
+3. Prüfe vor jedem Wechsel zu **Erledigt**, dass das Issue geschlossen ist und den Schließgrund **abgeschlossen** hat. Ordne dann die nachweislich ausgelieferten Karten einzeln zu. Vermerke bei Statuskorrekturen Issue, PRs, Merge-Commits und Release-Tag. Lies den neuen Status jeder geänderten Karte im Board zurück.
 
 Der [Board-Skill](../.agents/skills/desk-board-pflegen/SKILL.md#abschluss-und-veröffentlichung) beschreibt den Umgang mit reiner Repository-Dokumentation, nicht geplanten Issues und Duplikaten.
 
