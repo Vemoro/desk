@@ -44,8 +44,13 @@ function descriptionError(value:string) {
 
 function assigneeChoices(users:Row[],draft:string,current?:string|null) {
   const active=options(users.filter(person=>!person.blocked));
-  const blocked=users.filter(person=>person.blocked && (person.id===draft || person.id===current));
-  return [...active,...blocked.map(person=>({value:person.id,label:`${person.name} (gesperrt)`}))];
+  // Preserve the saved value while the team list still lacks a concurrently assigned person.
+  for(const value of new Set([draft,current])) {
+    if(!value || active.some(person=>person.value===value)) continue;
+    const person=users.find(user=>user.id===value);
+    active.push({value,label:person?`${person.name} (gesperrt)`:'Nicht mehr verfügbar'});
+  }
+  return active;
 }
 
 function conflictValue(field:keyof TaskFields,value:string|null,users:Row[]) {
@@ -56,8 +61,8 @@ function conflictValue(field:keyof TaskFields,value:string|null,users:Row[]) {
   return value;
 }
 
-export function EditCardForm({task,users,submit}:{
-  task:Row;users:Row[];submit:(patch:Patch|undefined)=>Promise<boolean>;
+export function EditCardForm({task,users,submit,refreshBoard}:{
+  task:Row;users:Row[];submit:(patch:Patch|undefined)=>Promise<boolean>;refreshBoard:()=>Promise<boolean>;
 }) {
   const [baseline,setBaseline]=useState(()=>taskFields(task));
   const [draft,setDraft]=useState(()=>visibleValues(baseline));
@@ -66,6 +71,7 @@ export function EditCardForm({task,users,submit}:{
   const useCurrent=useRef<HTMLButtonElement>(null);
   const saveButton=useRef<HTMLButtonElement>(null);
   const returnToSave=useRef(false);
+  const refresh=useRef<Promise<boolean>|undefined>(undefined);
 
   useLayoutEffect(()=>{
     if(conflict) useCurrent.current?.focus();
@@ -85,6 +91,7 @@ export function EditCardForm({task,users,submit}:{
 
   async function save(values:Draft) {
     const patch=buildPatch(values,baseline);
+    if(!patch) await refresh.current;
     try {
       return await submit(patch);
     } catch(error) {
@@ -92,6 +99,7 @@ export function EditCardForm({task,users,submit}:{
       const parsed=taskFieldConflictResponse.safeParse(error.data);
       if(!parsed.success) throw error;
       setConflict(parsed.data.current_fields);
+      refresh.current=refreshBoard();
       return false;
     }
   }

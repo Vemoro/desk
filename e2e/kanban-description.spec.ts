@@ -181,3 +181,67 @@ test('Zwei Sitzungen sehen den Kartenkonflikt und behalten den Entwurf',async({b
     await writer.close();
   }
 });
+
+test('Aktuelle Kartenwerte erscheinen nach einem Konflikt auch ohne weiteren Schreibvorgang',async({page})=>{
+  await signIn(page);
+  const {task,headers,path}=await createTask(page,'Aktuellen Montagetermin übernehmen');
+  await page.reload();
+  await project(page,projectName);
+  await page.getByRole('link',{name:'Kanban',exact:true}).click();
+  const card=page.locator(`[data-task-id="${task.id}"]`);
+  const dialog=page.getByRole('dialog',{name:'Karte bearbeiten'});
+  const due=dialog.getByLabel('Fällig am');
+  const save=dialog.getByRole('button',{name:'Karte speichern'});
+  await card.press('Enter');
+  await due.fill('2028-05-25');
+  expect((await page.request.patch(path,{headers,data:{due:'2028-05-24'}})).status()).toBe(200);
+  let browserWrites=0;
+  page.on('request',response=>{
+    if(response.method()==='PATCH' && new URL(response.url()).pathname===path) browserWrites++;
+  });
+  await save.click();
+  await dialog.getByRole('button',{name:'Aktuelle Werte verwenden'}).click();
+  await expect(due).toHaveValue('2028-05-24');
+  await save.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toContainText('24.05.2028');
+  expect(browserWrites).toBe(1);
+  await card.press('Enter');
+  await expect(due).toHaveValue('2028-05-24');
+});
+
+test('Eine neue Zuständigkeit bleibt bei einer veralteten Teamliste erhalten',async({page})=>{
+  await signIn(page);
+  const {task,headers,path}=await createTask(page,'Montageverantwortung abstimmen');
+  await page.reload();
+  await project(page,projectName);
+  await page.getByRole('link',{name:'Kanban',exact:true}).click();
+  const card=page.locator(`[data-task-id="${task.id}"]`);
+  const dialog=page.getByRole('dialog',{name:'Karte bearbeiten'});
+  const assignee=dialog.getByLabel('Verantwortlich');
+  const save=dialog.getByRole('button',{name:'Karte speichern'});
+  const {id:ownId}=await (await page.request.get('/api/v1/me')).json();
+  await card.press('Enter');
+  await assignee.selectOption(ownId);
+  const user=await page.request.post('/api/v1/users',{headers,data:{
+    name:'Montage Muster',email:`montage-${crypto.randomUUID()}@example.test`,password:'muster-test-passwort',role:'member',
+  }});
+  expect(user.status()).toBe(201);
+  const {id:newId}=await user.json();
+  await page.route('**/api/v1/users',async route=>{
+    const response=await route.fetch();
+    const users=await response.json() as {id:string}[];
+    await route.fulfill({response,json:users.filter(person=>person.id!==newId)});
+  });
+  expect((await page.request.patch(path,{headers,data:{assignee_id:newId}})).status()).toBe(200);
+  await save.click();
+  await dialog.getByRole('button',{name:'Aktuelle Werte verwenden'}).click();
+  await expect(assignee).toHaveValue(newId);
+  await expect(assignee.locator('option:checked')).toHaveText('Nicht mehr verfügbar');
+  await dialog.getByLabel('Beschreibung').fill('Materialliste abstimmen.');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await (await page.request.get(path)).json()).toMatchObject({
+    assignee_id:newId,description:'Materialliste abstimmen.',
+  });
+});

@@ -302,7 +302,7 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
       setDropPosition={setDropPosition} drop={drop} clearDrop={clearDrop}/>
     {editor && <FormDialog title={editor.move?'Karte verschieben':'Karte bearbeiten'} trigger={editor.trigger} dismiss={dismiss}>{save=>
       editor.move ? <MoveCardForm task={editor.task} columns={columns} submit={position=>save(()=>move(editor.task.id,position,true))}/>
-      : <EditCardForm task={editor.task} users={users} submit={patch=>save(async()=>{
+      : <EditCardForm task={editor.task} users={users} refreshBoard={()=>run(async()=>{},undefined,{kind:'read'})} submit={patch=>save(async()=>{
         if(!patch) return true;
         let saved:Row;
         return run(async()=>{saved=await api<Row>(`tasks/${editor.task.id}`,'PATCH',patch);},'Karte gespeichert.',{reportInlineError:true,onSaved:version=>{
