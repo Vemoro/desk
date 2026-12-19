@@ -8,7 +8,7 @@ import { accountAccessInput, changeAccountAccess, withAccountAccess } from './ac
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
-import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
+import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
@@ -85,7 +85,6 @@ for (const name of Object.keys(schemas) as Collection[]) {
   const path = `/${name}`;
   const response = name==='projects' ? projectResponse : name==='tasks' ? taskResponse : undefined;
   const listEntry = name==='contacts' ? contactListEntry : name==='lines' ? calculationLineListEntry : response;
-  const taskWriteResponse = name==='tasks' ? {response:taskResponse} : undefined;
   const supportsCursor=name==='contacts' || name==='projects' || name==='lines' || name==='items' || name==='locations';
   get(path,'Einträge auflisten',context=>supportsCursor ? listWithCursor(name,context) : listCore(name,context.limit,context.offset),{
     pageOrder:name==='lines' ? 'Art, Name, ID ohne cursor' : supportsCursor ? 'Name, ID ohne cursor' : 'Name, ID',
@@ -93,9 +92,11 @@ for (const name of Object.keys(schemas) as Collection[]) {
     queryParameters:supportsCursor ? {cursor:listCursor} : undefined,
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
-  if(name!=='projects' && name!=='contacts') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input),taskWriteResponse);
-  if(name!=='locations' && name!=='contacts' && name!=='tasks') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]),taskWriteResponse);
+  if(name!=='projects' && name!=='contacts' && name!=='tasks') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input));
+  if(name!=='locations' && name!=='contacts' && name!=='tasks') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]));
 }
+action('POST','/tasks','Kanban-Karte anlegen',schemas.tasks,({actor,requestKey},input)=>
+  createTask(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true,response:taskResponse});
 action('PATCH','/tasks/{id}','Kanban-Karte ändern',taskPatch,({path},{expected_fields,...fields})=>
   saveCore('tasks',fields,path[1],expected_fields),{response:taskResponse,conflictResponse:taskFieldConflictResponse.or(z.strictObject({error:z.string()}))});
 action('PATCH','/contacts/{id}','Kontakt ändern',contactPatch,({path},{expected_fields,...fields})=>

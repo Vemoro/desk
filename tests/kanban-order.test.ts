@@ -24,9 +24,9 @@ beforeAll(async()=>{
   readToken=(await createToken(actor,{label:'Muster Kanban lesen',scope:'read'})).token;
 });
 
-function request(path:string,method='GET',body?:unknown,token=writeToken) {
+function request(path:string,method='GET',body?:unknown,token=writeToken,extraHeaders?:Record<string,string>) {
   return handle(new Request(`http://desk.local/api/v1${path}`,{
-    method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+    method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...extraHeaders},
     body:body===undefined?undefined:JSON.stringify(body),
   }));
 }
@@ -224,4 +224,72 @@ test('Eine verschobene Karte schützt ihren neuen Status und nimmt unabhängige 
   expect(independent.status).toBe(200);
   expect(await independent.json()).toMatchObject({status:'review',description:'Rückfragen notieren.'});
   expect(await column(project,'review')).toEqual([card.id]);
+});
+
+test('Kartenanlage mit Vorgangsschlüssel schreibt eine Karte und eine Position',async()=>{
+  const {project}=await fixture(saveCore,'Büroinstallation Westflügel');
+  const key=crypto.randomUUID();
+  const title='Materialabnahme bestätigen';
+  const create=(input:object,requestKey:string=key,token=writeToken,expectedAccount?:string)=>
+    request('/tasks','POST',input,token,{
+      'Idempotency-Key':requestKey,...(expectedAccount?{'Desk-Expected-Account':expectedAccount}:{}),
+    });
+  const input={project_id:project,name:title};
+  const repeated={project_id:project.toUpperCase(),name:' '+title+' ',status:'todo',assignee_id:null,due:null,description:''};
+  const [first,parallel]=await Promise.all([create(input),create(repeated)]);
+  expect(first.status).toBe(201);
+  expect(parallel.status).toBe(201);
+  const saved=await first.json() as Card;
+  expect(await parallel.json()).toEqual(saved);
+  expect(await column(project,'todo')).toEqual([saved.id]);
+
+  expect((await create({...input,status:'done'})).status).toBe(409);
+  expect((await create(input,key,writeToken,crypto.randomUUID())).status).toBe(403);
+  expect((await create(input,key,readToken)).status).toBe(403);
+  expect((await create(input,'')).status).toBe(400);
+  expect(await column(project,'todo')).toEqual([saved.id]);
+  expect(await column(project,'done')).toEqual([]);
+
+  const newCard=await (await create(input,crypto.randomUUID())).json() as Card;
+  const legacy=await (await request('/tasks','POST',input)).json() as Card;
+  expect(await column(project,'todo')).toEqual([saved.id,newCard.id,legacy.id]);
+
+  const moved=await request(`/projects/${project}/kanban/${saved.id}`,'PATCH',{status:'doing',before_task_id:null});
+  expect(moved.status).toBe(200);
+  expect(await (await create(input)).json()).toEqual(saved);
+  expect(await column(project,'doing')).toEqual([saved.id]);
+});
+
+test('Fehler bei der Kartenposition rollt Anlage und Wiederholbeleg zurück',async()=>{
+  const {project}=await fixture(saveCore,'Raumübergabe');
+  const existing=await createTask(project,'Erste Karte');
+  await db.unsafe('UPDATE kanban_positions SET position=2147483647 WHERE task_id=$1',[existing.id]);
+  const key=crypto.randomUUID();
+  const header={'Idempotency-Key':key};
+  const input={project_id:project,name:'Position nach Wiederholung'};
+  const rejected=await request('/tasks','POST',input,writeToken,header);
+  expect(rejected.status).toBe(500);
+  expect(await column(project,'todo')).toEqual([existing.id]);
+  const record=await rows(db,'SELECT request_key FROM task_create_requests WHERE request_key=$1',[key]);
+  expect(record).toEqual([]);
+
+  await db.unsafe('UPDATE kanban_positions SET position=1 WHERE task_id=$1',[existing.id]);
+  const recovered=await request('/tasks','POST',input,writeToken,header);
+  expect(recovered.status).toBe(201);
+  const card=await recovered.json() as Card;
+  expect(await column(project,'todo')).toEqual([existing.id,card.id]);
+});
+
+test('API-Vertrag dokumentiert die zwei optionalen Header für die Kartenanlage',async()=>{
+  const response=await request('/openapi.json');
+  expect(response.status).toBe(200);
+  const specification=await response.json();
+  const create=specification.paths['/tasks'].post;
+  for(const name of ['Idempotency-Key','Desk-Expected-Account']) {
+    expect(create.parameters).toContainEqual(expect.objectContaining({name,in:'header',required:false}));
+  }
+  expect(create.responses['201']).toBeDefined();
+  expect(create.responses['409']).toBeDefined();
+  expect(specification.paths['/tasks/{id}'].patch.parameters.map((item:{name:string})=>item.name))
+    .not.toContain('Idempotency-Key');
 });

@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent } from 'react';
 import { api, ApiError, calendarDate, name, taskStages, type Row } from './client';
 import { Icon } from './icons';
-import { Form, FormDialog, type Run } from './widgets';
+import { Form, FormDialog, hasPendingWrite, type Run } from './widgets';
 import { Field } from './field';
 import { useLocalDayWithFocus } from './local-day';
 import { EditCardForm, taskFields, type TaskFields } from './kanban-card-edit';
@@ -153,27 +153,47 @@ function quickAddHint(title:string,filters:Filters) {
   if(filters.assignee==='me') return 'Die Karte erscheint unter „Alle“ oder „Ohne Zuständigkeit“.';
 }
 
-function AddCard({projectId,status,run,filters}:{projectId:string;status:string;run:Run;filters:Filters}) {
+function AddCard({projectId,status,accountId,run,filters}:{
+  projectId:string;status:string;accountId:string;run:Run;filters:Filters;
+}) {
   const disclosure=useRef<HTMLDetailsElement>(null);
   const [savedTitle,setSavedTitle]=useState<string>();
+  const retryScope=`tasks:${accountId}:${projectId}:${status}:create`;
+
+  useEffect(()=>{
+    if(disclosure.current && hasPendingWrite(retryScope)) disclosure.current.open=true;
+  },[retryScope]);
+
+  async function createCard({name}:Record<string,string>,key?:string) {
+    setSavedTitle(undefined);
+    const saved=await run(()=>api('tasks','POST',{project_id:projectId,status,name},key,accountId).catch(error=>{
+      if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
+      throw error;
+    }),'Karte angelegt.',{reportWriteRejection:true,reportInlineError:true});
+    if(!saved) return false;
+
+    setSavedTitle(name);
+    const details=disclosure.current;
+    const title=details?.querySelector('input');
+    if(title?.value===name) title.value='';
+    // Form releases the field when the pending operation clears.
+    requestAnimationFrame(()=>{
+      if(details?.open && details.isConnected &&
+        (details.contains(document.activeElement) || document.activeElement===document.body)) title?.focus();
+    });
+    return true;
+  }
 
   return <div>
     <details className="kanban-add" ref={disclosure} onToggle={event=>{
-      if(event.currentTarget.open) event.currentTarget.querySelector('input')?.focus();
+      if(event.currentTarget.open) event.currentTarget.querySelector<HTMLElement>('input:not(:disabled),button:not(:disabled)')?.focus();
       else setSavedTitle(undefined);
     }}>
       <summary>Karte hinzufügen</summary>
       <Form className="kanban-add-form" caption="Karte anlegen" fields={[
         {name:'name',label:'Kartentitel',required:true},
-      ]} submit={async({name})=>{
-        setSavedTitle(undefined);
-        if(!await run(()=>api('tasks','POST',{project_id:projectId,status,name}),'Karte angelegt.',{reportInlineError:true})) return;
-        setSavedTitle(name);
-        const details=disclosure.current;
-        const title=details?.querySelector('input');
-        if(title?.value===name) title.value='';
-        if(details?.open && (details.contains(document.activeElement) || document.activeElement===document.body)) title?.focus();
-      }}/>
+      ]} submit={createCard} retryScope={retryScope} revealError rejectionStatuses={[400,403,409]}
+        retryNote="Ein neuer Vorgang kann eine weitere Karte anlegen."/>
     </details>
     <div className="subtle" role="status">{savedTitle!==undefined?quickAddHint(savedTitle,filters):null}</div>
   </div>;
@@ -296,7 +316,7 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
         setAssignee('all');
         setDue('all');
       }}/>
-    <KanbanColumns board={board} columns={columns} dropPosition={dropPosition} dragging={dragging} projectId={projectId}
+    <KanbanColumns board={board} columns={columns} dropPosition={dropPosition} dragging={dragging} projectId={projectId} accountId={accountId}
       canReorder={canReorder} filters={filters}
       run={run} users={users} setEditor={setEditor} markDrop={markDrop}
       setDropPosition={setDropPosition} drop={drop} clearDrop={clearDrop}/>
@@ -313,10 +333,10 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
   </section>;
 }
 
-function KanbanColumns({board,columns,dropPosition,dragging,projectId,canReorder,filters,run,users,setEditor,markDrop,
+function KanbanColumns({board,columns,dropPosition,dragging,projectId,accountId,canReorder,filters,run,users,setEditor,markDrop,
   setDropPosition,drop,clearDrop}:{
   board:RefObject<HTMLDivElement|null>; columns:Record<string,Row[]>; dropPosition?:DropPosition; dragging:RefObject<string|undefined>;
-  projectId:string; canReorder:boolean; filters:Filters; run:Run; users:Row[]; setEditor:(editor:{task:Row;trigger:HTMLButtonElement;move?:boolean})=>void;
+  projectId:string; accountId:string; canReorder:boolean; filters:Filters; run:Run; users:Row[]; setEditor:(editor:{task:Row;trigger:HTMLButtonElement;move?:boolean})=>void;
   markDrop:(event:DragEvent,position:DropPosition)=>void;
   setDropPosition:Dispatch<SetStateAction<DropPosition|undefined>>; drop:(event:DragEvent,position:DropPosition)=>void; clearDrop:()=>void;
 }) {
@@ -348,7 +368,7 @@ function KanbanColumns({board,columns,dropPosition,dragging,projectId,canReorder
               <Icon name="move"/>
             </button>}
           </article>)}
-          <AddCard projectId={projectId} status={status} run={run} filters={filters}/>
+          <AddCard key={`${accountId}:${projectId}`} projectId={projectId} status={status} accountId={accountId} run={run} filters={filters}/>
         </section>;
       })}
     </div>;
