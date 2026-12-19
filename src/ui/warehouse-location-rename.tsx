@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { locationNameConflictResponse, schemas } from '../server/contracts';
 import { api, ApiError, type Row } from './client';
 import { Field } from './field';
@@ -28,6 +28,7 @@ function LocationRenameForm({locations,run,save}:{locations:Row[];run:Run;save:D
   const nameInput=useRef<HTMLInputElement>(null);
   const acceptName=useRef<HTMLButtonElement>(null);
   const conflict=problem?.field==='conflict' ? problem : undefined;
+  const conflictId=useId();
 
   useEffect(()=>{
     if(saving) return;
@@ -90,9 +91,9 @@ function LocationRenameForm({locations,run,save}:{locations:Row[];run:Run;save:D
       ref={nameInput} value={name} disabled={saving || !selection} required
       onChange={event=>{setName(event.currentTarget.value);if(!conflict) setProblem(undefined);}}/>}</Field>
     {conflict && selection && <>
-      <p className="inline-error wide" role="alert">Der Lagerort heißt inzwischen „{conflict.currentName}“.</p>
+      <p id={conflictId} className="inline-error wide" role="alert">Der Lagerort heißt inzwischen „{conflict.currentName}“.</p>
       <div className="wide">
-        <button type="button" ref={acceptName} onClick={()=>{
+        <button type="button" ref={acceptName} aria-describedby={conflictId} onClick={()=>{
           setSelection({...selection,expectedName:conflict.currentName,reviewed:true});
           setProblem(undefined);
           nameInput.current?.focus();
@@ -101,7 +102,9 @@ function LocationRenameForm({locations,run,save}:{locations:Row[];run:Run;save:D
     </>}
     {problem?.field==='form' && <p className="inline-error wide" role="alert">{problem.message}</p>}
     <div className="form-action">
-      <button className="primary" disabled={saving || Boolean(conflict)}>{saving?'Wird gespeichert …':'Namen speichern'}</button>
+      <button className="primary" disabled={saving || Boolean(conflict)} aria-describedby={conflict?conflictId:undefined}>
+        {saving?'Wird gespeichert …':'Namen speichern'}
+      </button>
     </div>
   </form>;
 }

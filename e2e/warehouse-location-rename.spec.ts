@@ -342,6 +342,9 @@ for(const {width,height,theme,phone} of [
           expect(response.request().postDataJSON()).toEqual({name,expected_name:expected});
           await expect(fields.dialog).toBeVisible();
           await expect(fields.conflict).toContainText(current);
+          await expect(fields.accept).toBeFocused();
+          await expect(fields.accept).toHaveAccessibleDescription(`Der Lagerort heißt inzwischen „${current}“.`);
+          await expect(fields.save).toHaveAccessibleDescription(`Der Lagerort heißt inzwischen „${current}“.`);
           await expect(fields.name).toHaveValue(name);
           await expect(fields.name).not.toHaveAttribute('aria-invalid','true');
         }
