@@ -7,6 +7,7 @@ import { schemas, type CheckedCostEntry, type CostAssignmentState, type CostEntr
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
+import { contactFieldNames, type ContactFieldValues } from './contracts';
 
 export type Collection = keyof typeof schemas;
 export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'|'items'|'locations'> | 'costs';
@@ -57,6 +58,31 @@ export function createProject(data:z.infer<typeof schemas.projects>,request?:Cre
 export function createContact(data:z.infer<typeof schemas.contacts>,request?:CreateWriteRequest) {
   const write=(query:Query)=>saveCoreRow(query,'contacts',data);
   return request ? writeCreationOnce('contact_create_requests',request,data,write) : write(db);
+}
+
+export class ContactFieldConflict extends DeskError {
+  constructor(public currentFields:ContactFieldValues) {
+    super(409,'Kontaktfelder wurden inzwischen geändert.','contact_fields_conflict');
+  }
+}
+
+export async function editContact(id:string,fields:ContactFieldValues,expected:ContactFieldValues|undefined) {
+  if(expected===undefined || !Object.keys(fields).length) return saveCore('contacts',fields,id);
+  return db.begin(async transaction=>{
+    const contact=required(await first<{id:string;haben_id:string|null}&Required<ContactFieldValues>>(transaction,
+      `SELECT ${selected.contacts} FROM contacts WHERE id=$1 FOR UPDATE`,[id]));
+    const pending:ContactFieldValues={};
+    const conflicts:ContactFieldValues={};
+    for(const field of contactFieldNames) {
+      const desired=fields[field];
+      if(desired===undefined || desired===contact[field]) continue;
+      if(contact[field]!==expected[field]) conflicts[field]=contact[field];
+      else pending[field]=desired;
+    }
+    if(Object.keys(conflicts).length) throw new ContactFieldConflict(conflicts);
+    if(!Object.keys(pending).length) return contact;
+    return saveCoreRow(transaction,'contacts',pending,id);
+  });
 }
 
 export class LocationNameConflict extends DeskError {

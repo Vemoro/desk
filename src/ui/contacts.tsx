@@ -1,11 +1,12 @@
 import { Field } from './field';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { Expand, Form, noWrite, Panel, Pill, Table, type Run } from './widgets';
-import { ContactCreation, contactFields } from './contact-creation';
+import { ContactCreation } from './contact-creation';
+import { ContactEditForm } from './contact-edit';
 
 function focusContactDetail(panel:HTMLElement|null) {
   panel?.focus({preventScroll:true});
@@ -104,75 +105,6 @@ function ContactResults({visible,search,openContact,openCreation,resetSearch}:{
   return <ListEmpty action={<button type="button" onClick={openCreation}>Neuer Kontakt</button>}>
     Hier erscheinen deine Interessenten und Kontakte.
   </ListEmpty>;
-}
-
-function ContactEditForm({contact,dataVersion,run}:{contact:Row;dataVersion:number;run:Run}) {
-  const [saved,setSaved]=useState({contact,version:dataVersion,revision:0});
-  const [saving,setSaving]=useState(false);
-  const button=useRef<HTMLButtonElement>(null);
-  const initialValues=useRef<FormData>(null);
-  const observedContact=useRef({contact,version:dataVersion});
-  const restoreFocus=useRef<string|undefined>(undefined);
-
-  useLayoutEffect(()=>{
-    const form=button.current?.form;
-    // The browser may normalize legacy values when it initializes the fields.
-    if(form) initialValues.current=new FormData(form);
-  },[saved]);
-
-  useLayoutEffect(()=>{
-    if(saving || restoreFocus.current===undefined) return;
-    const field=restoreFocus.current;
-    restoreFocus.current=undefined;
-    if(document.activeElement!==document.body) return;
-    const target=field?button.current?.form?.elements.namedItem(field):button.current;
-    if(target instanceof HTMLElement) target.focus({preventScroll:true});
-  },[saved,saving]);
-
-  useLayoutEffect(()=>{
-    if(observedContact.current.contact===contact && observedContact.current.version===dataVersion) return;
-    observedContact.current={contact,version:dataVersion};
-    const form=button.current?.form;
-    if(saving || dataVersion<saved.version || !form || contactFields(contact).every(({name,value})=>value===saved.contact[name])) return;
-    if([...new FormData(form)].some(([key,value])=>initialValues.current?.get(key)!==value)) return;
-    rememberFocus();
-    setSaved({contact,version:dataVersion,revision:saved.revision+1});
-  },[contact,dataVersion,saved,saving]);
-
-  function rememberFocus() {
-    const active=document.activeElement;
-    if(active===button.current) restoreFocus.current='';
-    else if((active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.form===button.current?.form) {
-      restoreFocus.current=active.name;
-    }
-  }
-
-  async function save(values:Record<string,string>) {
-    const initial=initialValues.current;
-    if(!initial) return;
-    const changes=Object.fromEntries(Object.entries(values).filter(([key,value])=>initial.get(key)!==value));
-    if(!Object.keys(changes).length) return;
-
-    rememberFocus();
-    setSaving(true);
-    try {
-      const write:{contact?:Row;version?:number}={};
-      const confirmed=await run(async()=>{
-        write.contact=await api<Row>(`contacts/${contact.id}`,'PATCH',changes);
-      },'Kontakt gespeichert.',{reportInlineError:true,onSaved:version=>{write.version=version;}});
-      if(confirmed && write.contact && write.version!==undefined) {
-        const latest=observedContact.current;
-        // A list reload started after the write may already contain later contact changes.
-        const next=latest.version>=write.version?latest:{contact:write.contact,version:write.version};
-        setSaved({...next,revision:saved.revision+1});
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return <Form key={saved.revision} caption="Änderungen speichern" fields={contactFields(saved.contact)} submit={save}
-    disabled={saving} submitButtonRef={button}/>;
 }
 
 function ContactDetail({contact,dataVersion,projects,run,haben,comparison,sync,detailRef,openProject}:{

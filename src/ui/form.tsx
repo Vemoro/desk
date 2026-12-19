@@ -199,9 +199,9 @@ function PendingWriteActions({busy,note,retryRef,retry,discard}:{
   </div>;
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,revealError=false,deferSubmit,rejectionStatuses=[400,409]}:{
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,rejectionStatuses=[400,409]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
-  children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean;
+  children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean; submitBlockedBy?:string;
   submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
   deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; rejectionStatuses?:readonly number[];
 }) {
@@ -226,7 +226,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
 
   async function onSubmit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if(disabled || submitting.current) return;
+    if(disabled || submitBlockedBy || submitting.current) return;
     const {errors,first}=invalidFormFields(event.currentTarget,validateField);
     setFieldErrors(errors);
     if(first) {
@@ -295,6 +295,6 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
     {pending && <PendingWriteActions busy={busy} note={retryNote} retryRef={retryRef}
       retry={()=>{if(attempt.current) void send(attempt.current.values);}}
       discard={()=>{if(attempt.current) clearAttempt(attempt.current.key);setError('');}}/>}
-    <div ref={actionRef} className="form-action"><button ref={submitButtonRef} className="primary" disabled={busy || fieldsLocked} aria-describedby={error?errorId:undefined}>{busy?busyCaption:caption}</button></div>
+    <div ref={actionRef} className="form-action"><button ref={submitButtonRef} className="primary" disabled={busy || fieldsLocked || Boolean(submitBlockedBy)} aria-describedby={[error?errorId:undefined,submitBlockedBy].filter(Boolean).join(' ') || undefined}>{busy?busyCaption:caption}</button></div>
   </form>;
 }

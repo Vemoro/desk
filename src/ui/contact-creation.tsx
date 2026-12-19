@@ -6,8 +6,8 @@ type ContactFields=Record<string,string>;
 type DuplicateWarning={name:string; contacts:Row[]; send:()=>Promise<void>};
 
 export function contactFields(record?:Row) {
-  return [{name:'name',label:'Name',value:record?.name,required:true},{name:'email',label:'E-Mail',value:record?.email},
-    {name:'phone',label:'Telefon',value:record?.phone,type:'tel'},{name:'notes',label:'Notiz',value:record?.notes,type:'textarea'}];
+  return [{name:'name' as const,label:'Name',value:record?.name,required:true},{name:'email' as const,label:'E-Mail',value:record?.email},
+    {name:'phone' as const,label:'Telefon',value:record?.phone,type:'tel'},{name:'notes' as const,label:'Notiz',value:record?.notes,type:'textarea'}];
 }
 
 function normalizeContact(fields:ContactFields) {
