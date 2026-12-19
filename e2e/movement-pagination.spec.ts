@@ -208,7 +208,7 @@ test('Wareneingang zwischen Bewegungsseiten erhält alle IDs, CSV und die buchba
   } finally { await data.cleanup(); }
 });
 
-test('Fehler auf einer Bewegungsfolgeseite erhält die letzte vollständige Ansicht bis zur Wiederholung',async({page})=>{
+test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte vollständige Ansicht',async({page})=>{
   const data=await seedMovements();
   try {
     await signIn(page);
@@ -220,15 +220,20 @@ test('Fehler auf einer Bewegungsfolgeseite erhält die letzte vollständige Ansi
     const before=await downloadCsv(page,ledger);
     expect(before.split(correctionAction)).toHaveLength(2);
     let answeredPages=0;
+    let failure:'http'|'duplicate'='http';
+    let firstPage:Movement[]=[];
     await page.route(isMovementPage,async route=>{
       if(answeredPages===1) {
         answeredPages++;
-        await route.fulfill({status:503,json:{error:'Musterfehler auf Bewegungsfolgeseite.'}});
+        await route.fulfill(failure==='http'
+          ? {status:503,json:{error:'Musterfehler auf Bewegungsfolgeseite.'}}
+          : {json:[firstPage.at(-1)]});
         return;
       }
       const response=await route.fetch();
       expect(response.status(),await response.text()).toBe(200);
-      expect(await response.json()).toHaveLength(pageSize);
+      firstPage=await response.json() as Movement[];
+      expect(firstPage).toHaveLength(pageSize);
       answeredPages++;
       await route.fulfill({response});
     });
@@ -236,15 +241,30 @@ test('Fehler auf einer Bewegungsfolgeseite erhält die letzte vollständige Ansi
     await correct.click();
     await submitRemainder(page,original,data.originalId);
     const notice=page.getByText('Die Änderung wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden.');
-    await expect(notice).toBeVisible();
+    const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
+    async function expectPreviousSnapshot() {
+      await expect(notice).toBeVisible();
+      await expect(ledger.getByText('2 von '+data.total+' Bewegungen',{exact:true})).toBeVisible();
+      await expect(correct).toBeVisible();
+      expect(await downloadCsv(page,ledger)).toBe(before);
+    }
+    await expectPreviousSnapshot();
     expect(answeredPages).toBe(2);
-    await expect(ledger.getByText('2 von '+data.total+' Bewegungen',{exact:true})).toBeVisible();
-    await expect(correct).toBeVisible();
-    expect(await downloadCsv(page,ledger)).toBe(before);
     expect(await data.corrections()).toEqual([1,1]);
 
+    failure='duplicate';
+    answeredPages=0;
+    const repeated=page.waitForResponse(response=>isMovementPage(new URL(response.url()))
+      && new URL(response.url()).searchParams.get('cursor')!=='start'
+      && new URL(response.url()).searchParams.get('offset')!=='0');
+    await retry.click();
+    expect(await (await repeated).json()).toEqual([firstPage.at(-1)]);
+    await expect(retry).toBeEnabled();
+    await expectPreviousSnapshot();
+    expect(answeredPages).toBe(2);
+
     await page.unroute(isMovementPage);
-    await page.getByRole('button',{name:'Ansicht aktualisieren',exact:true}).click();
+    await retry.click();
     await expect(notice).toBeHidden();
     await expect(ledger.getByText('3 von '+(data.total+1)+' Bewegungen',{exact:true})).toBeVisible();
     await expect(original.getByText('Vollständig korrigiert',{exact:true})).toBeVisible();
