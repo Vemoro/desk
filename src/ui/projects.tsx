@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
 import { microsecondsWithinMillisecond } from '../time';
 import { api, calendarDate, euros, inventoryLabel, inventoryName, isOpenProject, moment, money, name, projectStages, reservationDurationLabel, reservationStages, type Row } from './client';
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
+import { CalculationLineEditor, calculationLineKinds } from './calculation-line-editor';
 import { ConfirmDialog, Expand, Form, options, Panel, Pill, RowActions, Table, type Confirmation, type Run } from './widgets';
 import { ProjectHistory } from './project-history';
 import { ProjectReferenceForm } from './project-reference-form';
@@ -164,7 +165,7 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
     {tab==='overview' && <Overview project={project} data={data} run={run} writeFields={writeFields} haben={flags.haben}/>}
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} dataVersion={dataVersion}
       users={data.users} run={run}/>}
-    {tab==='planning' && <Planning project={project} data={data} run={run} accountId={accountId}/>}
+    {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId}/>}
     {tab==='finance' && <Controlling project={project} data={data} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
     {tab==='history' && <ProjectHistory projectId={project.id}/>}
@@ -202,7 +203,7 @@ function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;ru
   </div>;
 }
 
-type ProjectPlanningProps={project:Row;data:Data;run:Run;accountId:string};
+type ProjectPlanningProps={project:Row;data:Data;dataVersion:number;run:Run;accountId:string};
 
 function Planning(props:ProjectPlanningProps) {
   return <><ProjectReservations {...props}/><ProjectCalculation {...props}/></>;
@@ -339,7 +340,7 @@ function CalculationTotals({lines}:{lines:Row[]}) {
   </div>;
 }
 
-function ProjectCalculation({project,data,run}:Omit<ProjectPlanningProps,'accountId'>) {
+function ProjectCalculation({project,data,dataVersion,run}:Omit<ProjectPlanningProps,'accountId'>) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const calculationPanel=useRef<HTMLElement>(null);
   const lines=data.lines.filter((row)=>row.project_id===project.id);
@@ -350,7 +351,7 @@ function ProjectCalculation({project,data,run}:Omit<ProjectPlanningProps,'accoun
       <div className="panel-body">
         <CalculationTotals lines={lines}/>
         <Expand title="Position anlegen"><Form caption="Position speichern" fields={[
-        {name:'kind',label:'Art',choices:[{value:'buy',label:'Einkauf'},{value:'sell',label:'Verkauf'}],required:true},
+        {name:'kind',label:'Art',choices:calculationLineKinds,required:true},
         {name:'name',label:'Position',required:true},{name:'quantity',label:'Menge',type:'number',min:1,value:1,required:true},
         {name:'unit',label:'Einzelpreis netto in Euro',required:true},
       ]} submit={(v)=>run(()=>api('lines','POST',{project_id:project.id,kind:v.kind,name:v.name,quantity:Number(v.quantity),unit_cents:money(v.unit)}),'Position angelegt.')}/></Expand></div>
@@ -366,12 +367,8 @@ function ProjectCalculation({project,data,run}:Omit<ProjectPlanningProps,'accoun
             submit:()=>api(`lines/${row.id}`,'DELETE'),
             feedback:'Position entfernt.',
           })}>Position entfernen</button></div>
-          <Form caption="Position aktualisieren" fields={[
-            {name:'kind',label:'Art',value:row.kind,choices:[{value:'buy',label:'Einkauf'},{value:'sell',label:'Verkauf'}],required:true},
-            {name:'name',label:'Position',value:row.name,required:true},
-            {name:'quantity',label:'Menge',type:'number',min:1,value:row.quantity,required:true},
-            {name:'unit',label:'Einzelpreis netto in Euro',value:(row.unit_cents/100).toFixed(2).replace('.',','),required:true},
-          ]} submit={(v)=>run(()=>api(`lines/${row.id}`,'PATCH',{kind:v.kind,name:v.name,quantity:Number(v.quantity),unit_cents:money(v.unit)}),'Position aktualisiert.')}/>
+          <CalculationLineEditor line={{id:row.id,kind:row.kind,name:row.name,quantity:row.quantity,unit_cents:row.unit_cents}}
+            dataVersion={dataVersion} run={run}/>
         </Expand>,
       ]}))}/></Panel>
     {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} dismiss={()=>setConfirmation(undefined)} fallbackFocus={calculationPanel}/>}
