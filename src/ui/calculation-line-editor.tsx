@@ -22,6 +22,11 @@ function normalizedValue(field:LineField,value:string) {
   return value.trim();
 }
 
+function matchesConfirmedValue(field:LineField,edit:string,confirmed:string) {
+  try { return normalizedValue(field,edit)===normalizedValue(field,confirmed); }
+  catch { return false; }
+}
+
 function lineChanges(line:Line,draft:Draft,values:Record<string,string>) {
   const changes:Partial<Record<LineColumn,string|number>>={};
   for(const field of lineFields) {
@@ -50,8 +55,13 @@ export function CalculationLineEditor({line,dataVersion,run}:{line:Line;dataVers
   const current=confirmed && dataVersion<confirmed.version ? confirmed.line : line;
 
   function fieldControl(field:LineField) {
-    return {name:field,required:true,value:draft[field]?.value??displayValue(current,field),onChange:(value:string)=>{
-      setDraft(previous=>({ ...previous,[field]:{value,initial:previous[field]?.initial??displayValue(current,field)} }));
+    const confirmedValue=displayValue(current,field);
+    return {name:field,required:true,value:draft[field]?.value??confirmedValue,onChange:(value:string)=>{
+      setDraft(previous=>{
+        const edit=previous[field];
+        const initial=edit && !matchesConfirmedValue(field,edit.value,confirmedValue) ? edit.initial : confirmedValue;
+        return {...previous,[field]:{value,initial}};
+      });
     }};
   }
 
