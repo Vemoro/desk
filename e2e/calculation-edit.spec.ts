@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { projectByName, signIn } from './session';
+import { holdRoute, projectByName, signIn } from './session';
 
 type Entry = {id:string;name:string};
 
@@ -158,6 +158,52 @@ test('Ein offener Preisentwurf übersteht die Aktualisierung einer anderen Posit
     await other.reload();
     await expect(lineRow(other,line.name).getByRole('cell').first()).toHaveText('Verkauf');
     await expect.soft(lineRow(other,line.name).getByRole('cell').nth(4)).toHaveText('33,00 €',{timeout:1000});
+  } finally {
+    await second.close();
+  }
+});
+
+test('Eine neue Mengenänderung nutzt den inzwischen bestätigten Wert',async({page,browser,baseURL},info)=>{
+  await signIn(page);
+  const project=await createProject(page);
+  const line=await createLine(page,project,'Einkauf Material');
+  const unrelated=await createLine(page,project,'Einkauf Transport');
+  const second=await browser.newContext({baseURL});
+  try {
+    const coworker=await second.newPage();
+    await signIn(coworker,'noah@example.test');
+    await openCalculation(page,project);
+    const row=await editLine(page,line);
+    const quantity=row.getByLabel('Menge');
+    await quantity.fill('3');
+    const path='/api/v1/lines/'+line.id;
+    const remote=await coworker.request.patch(path,{headers:{Origin:new URL(page.url()).origin},data:{quantity:3}});
+    expect(remote.ok()).toBe(true);
+    const unrelatedRow=await editLine(page,unrelated);
+    await unrelatedRow.getByLabel('Menge').fill('4');
+    await saveLine(page,unrelatedRow,unrelated);
+    await expect(row.getByRole('cell').nth(2)).toHaveText('3');
+
+    const held=holdRoute();
+    await page.route('**'+path,held.resolve,{times:1});
+    await row.getByLabel('Einzelpreis netto in Euro').fill('11,00');
+    await saveButton(row).press('Enter');
+    const priceWrite=await held.request;
+    expect(priceWrite.request().postDataJSON()).toEqual({unit_cents:1100});
+    await quantity.fill('2');
+    const response=await priceWrite.fetch();
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({quantity:3,unit_cents:1100});
+    await priceWrite.fulfill({response});
+    await expect(saveButton(row)).toBeEnabled();
+    await expect(quantity).toBeFocused();
+    await expect(quantity).toHaveValue('2');
+
+    const next=await saveLine(page,row,line);
+    await expect(row.getByRole('cell').nth(2)).toHaveText('2');
+    await info.attach('Folgespeicherung',{body:JSON.stringify(next,null,2),contentType:'application/json'});
+    expect(next.patch).toEqual({quantity:2});
+    expect(next.fields).toMatchObject({quantity:2,unit_cents:1100});
   } finally {
     await second.close();
   }
