@@ -546,3 +546,22 @@ test('Die OpenAPI-Prüfung meldet den Quellpfad einer nicht auflösbaren Referen
     path+"/201/$ref: Ungültige Referenz #/components/responses/Missing",
   ]);
 });
+
+test('OpenAPI beschreibt die optionalen Ausgangswerte und Kartenfeldkonflikte',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1tasks~1{id}/patch';
+  const compiler=new Ajv2020({strictTypes:true,formats:{uuid:true,date:true}});
+  const request=compiler.compile(byPath.get(path+'/requestBody/content/application~1json/schema') as object);
+  expect(request({due:'2028-05-20'})).toBe(true);
+  expect(request({due:'2028-05-20',expected_fields:{due:null}})).toBe(true);
+  expect(request({due:'2028-05-20',expected_fields:{}})).toBe(false);
+  expect(request({expected_fields:{due:null}})).toBe(false);
+  expect(request({status:'done',expected_fields:{status:'todo',name:'Abnahme'}})).toBe(false);
+  expect(request({name:'Abnahme',expected_fields:{name:'Abnahme ',description:'Alter Entwurf'}})).toBe(false);
+  const conflict=compiler.compile(byPath.get(path+'/responses/409/content/application~1json/schema') as object);
+  const payload={error:'Kartenfelder wurden inzwischen geändert.',code:'task_fields_conflict'};
+  expect(conflict({...payload,current_fields:{due:null,status:'review'}})).toBe(true);
+  expect(conflict({...payload,current_fields:{}})).toBe(false);
+  expect(conflict({...payload,current_fields:{project_id:'unerwartet'}})).toBe(false);
+  expect(conflict({error:'Die Zuordnung ist ungültig.'})).toBe(true);
+});

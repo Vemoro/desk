@@ -7,7 +7,7 @@ import { schemas, type CheckedCostEntry, type CostAssignmentState, type CostEntr
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
-import { contactFieldNames, type ContactFieldValues } from './contracts';
+import { contactFieldNames, taskFieldNames, type ContactFieldValues, type TaskFieldValues } from './contracts';
 
 export type Collection = keyof typeof schemas;
 export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'|'items'|'locations'> | 'costs';
@@ -102,7 +102,35 @@ export async function renameLocation(id:string,name:string|undefined,expectedNam
   });
 }
 
-export async function saveCore(table: Collection, data: Record<string, unknown>, id?: string) {
+export class TaskFieldConflict extends DeskError {
+  constructor(public currentFields:TaskFieldValues) {
+    super(409,'Kartenfelder wurden inzwischen geändert.','task_fields_conflict');
+  }
+}
+
+type StoredTask=Record<string,unknown> & Required<Omit<TaskFieldValues,'due'>> & {id:string;due:Date|null};
+
+function guardedTaskChanges(data:Record<string,unknown>,prior:StoredTask,expected:TaskFieldValues) {
+  const values={...prior,due:prior.due?.toISOString().slice(0,10)??null};
+  const pending:Record<string,unknown>={};
+  const conflicts:TaskFieldValues={};
+  for(const field of taskFieldNames) {
+    const desired=data[field];
+    if(desired===undefined) continue;
+    const original=expected[field];
+    const current=values[field];
+    if(field==='assignee_id' && typeof desired==='string' ? desired.toLowerCase()===current : desired===current) continue;
+    if((field==='assignee_id' && typeof original==='string' ? original.toLowerCase() : original)!==current) {
+      Object.assign(conflicts,{[field]:current});
+    } else {
+      pending[field]=desired;
+    }
+  }
+  if(Object.keys(conflicts).length) throw new TaskFieldConflict(conflicts);
+  return pending;
+}
+
+export async function saveCore(table: Collection, data: Record<string, unknown>, id?: string, expectedTaskFields?:TaskFieldValues) {
   if (table === 'items' && data.kind === 'consumable' && data.inventory_number) {
     throw new DeskError(400, 'Eine Inventarnummer ist für einzeln verfolgte Geräte vorgesehen.');
   }
@@ -128,20 +156,22 @@ export async function saveCore(table: Collection, data: Record<string, unknown>,
     const projectId=id ? required(await first<{project_id:string}>(transaction,
       'SELECT project_id FROM tasks WHERE id=$1',[id])).project_id : data.project_id as string;
     if(!(await lockKanban(transaction,projectId))) throw new DeskError(409,'Unzulässige Zuordnung oder ungültiger Wert.');
-    const prior=id ? required(await first<{assignee_id:string|null;status:TaskStatus}>(transaction,
-      'SELECT assignee_id,status FROM tasks WHERE id=$1 FOR UPDATE',[id])) : undefined;
-    const assignee=data.assignee_id;
+    const prior=id ? required(await first<StoredTask>(transaction,
+      'SELECT * FROM tasks WHERE id=$1 FOR UPDATE',[id])) : undefined;
+    const changes=prior && expectedTaskFields ? guardedTaskChanges(data,prior,expectedTaskFields) : data;
+    if(prior && !Object.keys(changes).length) return prior;
+    const assignee=changes.assignee_id;
     if(typeof assignee==='string' && prior?.assignee_id!==assignee.toLowerCase()) {
       await requireAvailableAssignee(transaction,assignee);
     }
-    const status=(data.status ?? prior?.status ?? 'todo') as TaskStatus;
+    const status=(changes.status ?? prior?.status ?? 'todo') as TaskStatus;
     if(!prior || status!==prior.status) {
       const position=await appendKanbanPosition(transaction,projectId,status);
-      const task=await saveCoreRow(transaction,table,data,id);
+      const task=await saveCoreRow(transaction,table,changes,id);
       await setKanbanPosition(transaction,task.id,position);
       return task;
     }
-    return saveCoreRow(transaction,table,data,id);
+    return saveCoreRow(transaction,table,changes,id);
   });
 }
 

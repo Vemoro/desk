@@ -7,7 +7,7 @@ import { accountInput, authenticate, changePassword, createAccount, createToken,
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
-import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse, taskResponse } from './contracts';
+import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
 import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
@@ -23,7 +23,7 @@ import { saveCheckedManualCost } from './manual-cost';
 import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse } from './contracts';
 import { CostImportConflict, costImportPreview, importCheckedCosts } from './core';
 import { contactFieldConflictResponse, contactPatch, locationNameConflictResponse, locationPatch } from './contracts';
-import { ContactFieldConflict, editContact, LocationNameConflict, renameLocation } from './core';
+import { ContactFieldConflict, editContact, LocationNameConflict, renameLocation, TaskFieldConflict } from './core';
 
 type Context = { actor: Actor; sessionId?:string; path: string[]; limit: number; offset: number; requestKey?:string; query: Query; searchParams:URLSearchParams; signal:AbortSignal };
 type Operation = {
@@ -94,8 +94,10 @@ for (const name of Object.keys(schemas) as Collection[]) {
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
   if(name!=='projects' && name!=='contacts') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input),taskWriteResponse);
-  if(name!=='locations' && name!=='contacts') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]),taskWriteResponse);
+  if(name!=='locations' && name!=='contacts' && name!=='tasks') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]),taskWriteResponse);
 }
+action('PATCH','/tasks/{id}','Kanban-Karte ändern',taskPatch,({path},{expected_fields,...fields})=>
+  saveCore('tasks',fields,path[1],expected_fields),{response:taskResponse,conflictResponse:taskFieldConflictResponse.or(z.strictObject({error:z.string()}))});
 action('PATCH','/contacts/{id}','Kontakt ändern',contactPatch,({path},{expected_fields,...fields})=>
   editContact(path[1],fields,expected_fields),{response:contactListEntry,conflictResponse:contactFieldConflictResponse});
 action('PATCH','/locations/{id}','Lagerort umbenennen',locationPatch,({path},input)=>
@@ -295,7 +297,7 @@ export async function handle(request: Request) {
     if(error instanceof LocationNameConflict) return json({
       error:error.message,code:error.code,current_name:error.currentName,
     },error.status);
-    if(error instanceof ContactFieldConflict) return json({
+    if(error instanceof ContactFieldConflict || error instanceof TaskFieldConflict) return json({
       error:error.message,code:error.code,current_fields:error.currentFields,
     },error.status);
     if (error instanceof DeskError) return json({ error:error.message, ...(error.code ? {code:error.code} : {}) },error.status);

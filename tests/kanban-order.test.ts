@@ -174,3 +174,54 @@ test('Die Kanban-Liste liefert auch über einer Standardseite einen vollständig
   expect(moved.status).toBe(200);
   expect(await column(project,'todo')).toEqual([initial[200],...initial.slice(0,200)]);
 });
+
+test('Kartenfeld-Voraussetzungen schützen alle geänderten Werte atomar',async()=>{
+  const {project}=await fixture(saveCore,'Büroinstallation Westflügel');
+  const card=await createTask(project,'Abnahme terminieren');
+  const endpoint=`/tasks/${card.id}`;
+  const [{id:assignee}]=await (await request('/users')).json() as {id:string}[];
+  const baseline={name:card.name,status:'todo',assignee_id:null,due:null,description:''};
+  const first={name:'Erstentwurf',status:'doing',assignee_id:assignee,due:'2028-05-20',description:'Erster Stand.'};
+  const second={name:'Zweitentwurf',status:'done',assignee_id:null,due:'2028-05-21',description:'Zweiter Stand.'};
+  expect((await request(endpoint,'PATCH',{...first,expected_fields:baseline})).status).toBe(200);
+  const snapshot=await column(project,'doing');
+  // Für die Zuständigkeit wird ein von beiden gespeicherten Werten abweichender Ausgangswert angegeben.
+  const outdated={...baseline,assignee_id:crypto.randomUUID()};
+  const conflict=await request(endpoint,'PATCH',{...second,expected_fields:outdated});
+  expect(conflict.status).toBe(409);
+  expect(await conflict.json()).toMatchObject({code:'task_fields_conflict',current_fields:first});
+  expect(await column(project,'doing')).toEqual(snapshot);
+  expect(await column(project,'done')).toEqual([]);
+
+  const mixed=await request(endpoint,'PATCH',{
+    name:second.name,status:'done',expected_fields:{name:baseline.name,status:'doing'},
+  });
+  expect(mixed.status).toBe(409);
+  expect(await column(project,'doing')).toEqual(snapshot);
+  expect(await column(project,'done')).toEqual([]);
+
+  const duplicate=await request(endpoint,'PATCH',{
+    name:'  Erstentwurf  ',description:'  Erster Stand.\r\n',expected_fields:{name:baseline.name,description:''},
+  });
+  expect(duplicate.status).toBe(200);
+  expect(await duplicate.json()).toMatchObject({name:first.name,description:first.description});
+  expect((await request(endpoint,'PATCH',{due:'2028-05-22',expected_fields:{}})).status).toBe(400);
+  expect((await request(endpoint,'PATCH',{due:null})).status).toBe(200);
+  const cleared=await request(endpoint,'PATCH',{due:'2028-05-22',expected_fields:{due:'2028-05-20'}});
+  expect(await cleared.json()).toMatchObject({code:'task_fields_conflict',current_fields:{due:null}});
+});
+
+test('Eine verschobene Karte schützt ihren neuen Status und nimmt unabhängige Änderungen an',async()=>{
+  const {project}=await fixture(saveCore,'Manuelle Abnahme');
+  const card=await createTask(project,'Abnahmeprotokoll');
+  const endpoint=`/tasks/${card.id}`;
+  const moved=await request(`/projects/${project}/kanban/${card.id}`,'PATCH',{status:'review',before_task_id:null});
+  expect(moved.status).toBe(200);
+  const stale=await request(endpoint,'PATCH',{status:'done',expected_fields:{status:'todo'}});
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({code:'task_fields_conflict',current_fields:{status:'review'}});
+  const independent=await request(endpoint,'PATCH',{description:'Rückfragen notieren.',expected_fields:{description:''}});
+  expect(independent.status).toBe(200);
+  expect(await independent.json()).toMatchObject({status:'review',description:'Rückfragen notieren.'});
+  expect(await column(project,'review')).toEqual([card.id]);
+});
