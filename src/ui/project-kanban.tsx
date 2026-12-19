@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent } from 'react';
 import { api, ApiError, calendarDate, name, taskStages, type Row } from './client';
 import { Icon } from './icons';
-import { Form, FormDialog, options, type Run } from './widgets';
+import { Form, FormDialog, type Run } from './widgets';
 import { Field } from './field';
 import { useLocalDayWithFocus } from './local-day';
-import { isNoteText, normalizeNotes, notesLimit } from '../text-notes';
+import { EditCardForm, taskFields, type TaskFields } from './kanban-card-edit';
 
 const statusChoices=Object.entries(taskStages).map(([value,label])=>({value,label}));
 const columnEnd='end';
@@ -14,20 +14,8 @@ type AssigneeFilter=keyof typeof assigneeFilters;
 const dueFilters={all:'Alle Termine',overdue:'Überfällig',today:'Heute',undated:'Ohne Termin'};
 type DueFilter=keyof typeof dueFilters;
 type Filters={assignee:AssigneeFilter;term:string;due:DueFilter;today:string};
-type TaskFields={name:string;assignee_id?:string|null;due?:string|null;status:string;description:string};
 const sortChoices={standard:'Standard',due:'Frühester Termin zuerst'};
 type KanbanSort=keyof typeof sortChoices;
-
-function taskFields(task:Row|Record<string,string>):TaskFields {
-  return {name:task.name,assignee_id:task.assignee_id||null,due:task.due?.slice(0,10)||null,status:task.status,
-    description:normalizeNotes(task.description??'')};
-}
-
-function taskDescriptionError(value:string) {
-  const text=normalizeNotes(value);
-  if(!isNoteText(text)) return 'Die Beschreibung enthält ein ungültiges Zeichen.';
-  if([...text].length>notesLimit) return 'Die Beschreibung darf höchstens 5.000 Zeichen umfassen.';
-}
 
 function matchesAssignee(assignee:string|null|undefined,accountId:string,filter:AssigneeFilter) {
   return filter==='all' || (filter==='me' ? assignee===accountId : assignee==null);
@@ -314,32 +302,15 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
       setDropPosition={setDropPosition} drop={drop} clearDrop={clearDrop}/>
     {editor && <FormDialog title={editor.move?'Karte verschieben':'Karte bearbeiten'} trigger={editor.trigger} dismiss={dismiss}>{save=>
       editor.move ? <MoveCardForm task={editor.task} columns={columns} submit={position=>save(()=>move(editor.task.id,position,true))}/>
-      : <EditCardForm task={editor.task} users={users} submit={(changes,next)=>save(async()=>{
-        if(!Object.keys(changes).length) return true;
-        return run(()=>api(`tasks/${editor.task.id}`,'PATCH',changes),'Karte gespeichert.',{reportInlineError:true,onSaved:version=>{
-          pendingFocus.current={taskId:editor.task.id,trigger:editor.trigger,previous:taskFields(editor.task),next,version};
+      : <EditCardForm task={editor.task} users={users} refreshBoard={()=>run(async()=>{},undefined,{kind:'read'})} submit={patch=>save(async()=>{
+        if(!patch) return true;
+        let saved:Row;
+        return run(async()=>{saved=await api<Row>(`tasks/${editor.task.id}`,'PATCH',patch);},'Karte gespeichert.',{reportInlineError:true,onSaved:version=>{
+          pendingFocus.current={taskId:editor.task.id,trigger:editor.trigger,previous:taskFields(editor.task),next:taskFields(saved),version};
         }});
       })}/>
     }</FormDialog>}
   </section>;
-}
-
-function EditCardForm({task,users,submit}:{
-  task:Row;users:Row[];submit:(changes:Partial<TaskFields>,next:TaskFields)=>Promise<boolean>;
-}) {
-  return <Form caption="Karte speichern" fields={[
-    {name:'name',label:'Kartentitel',value:task.name,required:true},
-    {name:'assignee_id',label:'Verantwortlich',value:task.assignee_id,choices:assigneeChoices(users,task.assignee_id)},
-    {name:'due',label:'Fällig am',type:'date',value:task.due?.slice(0,10)},
-    {name:'status',label:'Status',value:task.status,choices:statusChoices,required:true},
-    {name:'description',label:'Beschreibung',type:'textarea',value:task.description??'',validate:taskDescriptionError},
-  ]} submit={fields=>{
-    const next=taskFields(fields);
-    const previous=taskFields(task);
-    const changed=(Object.keys(next) as (keyof TaskFields)[]).filter(key=>previous[key]!==next[key]);
-    const changes=Object.fromEntries(changed.map(key=>[key,next[key]]));
-    return submit(changes,next);
-  }}/>;
 }
 
 function KanbanColumns({board,columns,dropPosition,dragging,projectId,canReorder,filters,run,users,setEditor,markDrop,
@@ -381,10 +352,4 @@ function KanbanColumns({board,columns,dropPosition,dragging,projectId,canReorder
         </section>;
       })}
     </div>;
-}
-
-function assigneeChoices(users:Row[],id:string | null) {
-  const activePeople=options(users.filter(person=>!person.blocked));
-  const previous=users.find(person=>person.id===id && person.blocked);
-  return previous ? [...activePeople,{value:previous.id,label:`${previous.name} (gesperrt)`}] : activePeople;
 }

@@ -15,7 +15,7 @@ const cents = z.number().int().min(-100_000_000).max(100_000_000);
 const optionalDate = z.iso.date().nullable();
 const email = z.union([z.email().max(254), z.literal('')]);
 const link = z.union([z.url({ protocol: /^https?$/ }).max(500), z.literal('')]);
-const taskStatus = z.enum(['todo','doing','review','done']);
+export const taskStatus = z.enum(['todo','doing','review','done']);
 export type TaskStatus = z.infer<typeof taskStatus>;
 export const kanbanMove = z.strictObject({status:taskStatus,before_task_id:id.nullable()});
 const kanbanPosition=z.number().int().positive();
@@ -51,6 +51,24 @@ export const schemas = {
     inventory_number: title.nullable().optional(),
   }),
 };
+const taskFieldValues=z.strictObject({
+  name:z.string(),assignee_id:id.nullable(),due:optionalDate,status:taskStatus,description:z.string(),
+}).partial();
+export const taskFieldNames=taskFieldValues.keyof().options;
+export type TaskFieldValues=z.infer<typeof taskFieldValues>;
+export const taskPatch=schemas.tasks.partial().extend({
+  expected_fields:taskFieldValues.optional().describe('Zuletzt gelesene Werte für genau die gesendeten Kartenfelder. Fälligkeit als YYYY-MM-DD oder null.'),
+}).refine(({expected_fields,...fields})=>!expected_fields || taskFieldNames.every(name=>
+  Object.hasOwn(fields,name)===Object.hasOwn(expected_fields,name)),{
+  path:['expected_fields'],message:'Gib für jedes gesendete Kartenfeld genau einen Ausgangswert an.',
+}).meta({dependentSchemas:{expected_fields:{allOf:taskFieldNames.map(name=>({
+  if:{required:[name]},then:{properties:{expected_fields:{type:'object',required:[name]}}},
+  else:{properties:{expected_fields:{type:'object',not:{required:[name]}}}},
+}))}}});
+export const taskFieldConflictResponse=z.strictObject({
+  error:z.string(),code:z.literal('task_fields_conflict'),
+  current_fields:taskFieldValues.refine(fields=>Object.keys(fields).length>0).meta({minProperties:1}),
+});
 const contactFieldValues=z.strictObject({name:z.string(),email:z.string(),phone:z.string(),notes:z.string()}).partial();
 export const contactFieldNames=contactFieldValues.keyof().options;
 export type ContactFieldValues=z.infer<typeof contactFieldValues>;

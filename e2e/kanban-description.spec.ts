@@ -50,7 +50,7 @@ test('Kartendialog speichert Klartext und erhält eine gleichzeitig geänderte Z
   expect((await page.request.patch(path,{headers,data:{assignee_id:assignee}})).status()).toBe(200);
   await page.route('**'+path,route=>{
     if(route.request().method()!=='PATCH') return route.continue();
-    expect(route.request().postDataJSON()).toEqual({description:notes});
+    expect(route.request().postDataJSON()).toEqual({description:notes,expected_fields:{description:''}});
     return route.fulfill({status:409,json:{error:'Die Karte konnte nicht gespeichert werden.'}});
   },{times:1});
   await save.click();
@@ -124,4 +124,135 @@ test('Aufgaben-API beschreibt und speichert optionale Beschreibungen mit den bis
   const input=paths['/tasks/{id}'].patch.requestBody.content['application/json'].schema;
   expect(input.properties.description).toMatchObject({type:'string',description:expect.stringContaining('5.000')});
   expect(input.properties.description).not.toHaveProperty('maxLength');
+});
+
+test('Zwei Sitzungen sehen den Kartenkonflikt und behalten den Entwurf',async({browser,page})=>{
+  await signIn(page);
+  const title='Montagetermin abstimmen';
+  const {task,headers,path}=await createTask(page,title);
+  const writer=await browser.newContext({baseURL:new URL(page.url()).origin});
+  try {
+    await signIn(await writer.newPage());
+    await page.reload();
+    await project(page,projectName);
+    await page.getByRole('link',{name:'Kanban',exact:true}).click();
+    const card=page.locator(`[data-task-id="${task.id}"]`);
+    const dialog=page.getByRole('dialog',{name:'Karte bearbeiten'});
+    const due=dialog.getByLabel('Fällig am');
+    const description=dialog.getByLabel('Beschreibung');
+    const save=dialog.getByRole('button',{name:'Karte speichern'});
+    const current=dialog.getByRole('button',{name:'Aktuelle Werte verwenden'});
+    await card.press('Enter');
+    await due.fill('2028-05-25');
+    await description.fill('Neuer Entwurf für den Einbau.');
+    expect((await writer.request.patch(path,{headers,data:{due:null}})).status()).toBe(200);
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText('Fällig am');
+    await expect(dialog.getByRole('alert')).toContainText('Leer');
+    await expect(current).toBeFocused();
+    await expect(save).toBeDisabled();
+    await expect(due).toHaveValue('2028-05-25');
+    await expect(description).toHaveValue('Neuer Entwurf für den Einbau.');
+    expect(await (await writer.request.get(path)).json()).toMatchObject({due:null,description:''});
+
+    await current.press('Enter');
+    await expect(due).toBeEmpty();
+    await expect(save).toBeFocused();
+    await expect(description).toHaveValue('Neuer Entwurf für den Einbau.');
+    await save.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(card).toBeFocused();
+    expect(await (await writer.request.get(path)).json()).toMatchObject({
+      due:null,description:'Neuer Entwurf für den Einbau.',
+    });
+
+    await card.press('Enter');
+    await due.fill('2028-05-27');
+    expect((await writer.request.patch(path,{headers,data:{due:'2028-05-26'}})).status()).toBe(200);
+    await save.click();
+    await expect(dialog.getByRole('alert')).toContainText('26.05.2028');
+    await dialog.getByRole('button',{name:'Entwurf behalten'}).press('Enter');
+    await expect(due).toHaveValue('2028-05-27');
+    await expect(save).toBeFocused();
+    await save.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    expect(await (await writer.request.get(path)).json()).toMatchObject({due:expect.stringMatching(/^2028-05-27/)});
+  } finally {
+    await writer.close();
+  }
+});
+
+test('Aktuelle Kartenwerte erscheinen nach einem Konflikt auch ohne weiteren Schreibvorgang',async({page})=>{
+  await signIn(page);
+  const {task,headers,path}=await createTask(page,'Aktuellen Montagetermin übernehmen');
+  await page.reload();
+  await project(page,projectName);
+  await page.getByRole('link',{name:'Kanban',exact:true}).click();
+  const card=page.locator(`[data-task-id="${task.id}"]`);
+  const dialog=page.getByRole('dialog',{name:'Karte bearbeiten'});
+  const due=dialog.getByLabel('Fällig am');
+  const save=dialog.getByRole('button',{name:'Karte speichern'});
+  await card.press('Enter');
+  await due.fill('2028-05-25');
+  expect((await page.request.patch(path,{headers,data:{due:'2028-05-24'}})).status()).toBe(200);
+  let refreshFailures=0;
+  await page.route('**/api/v1/tasks/kanban',route=>{
+    if(refreshFailures<2) {
+      refreshFailures++;
+      return route.fulfill({status:503,json:{error:'Prüfausfall'}});
+    }
+    return route.continue();
+  });
+  let browserWrites=0;
+  page.on('request',response=>{
+    if(response.method()==='PATCH' && new URL(response.url()).pathname===path) browserWrites++;
+  });
+  await save.click();
+  await dialog.getByRole('button',{name:'Aktuelle Werte verwenden'}).click();
+  await expect(due).toHaveValue('2028-05-24');
+  await save.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('Das Board konnte nicht aktualisiert werden. Versuche es erneut.');
+  await expect(due).toHaveValue('2028-05-24');
+  await save.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(card).toContainText('24.05.2028');
+  expect(browserWrites).toBe(1);
+  await card.press('Enter');
+  await expect(due).toHaveValue('2028-05-24');
+});
+
+test('Eine neue Zuständigkeit bleibt bei einer veralteten Teamliste erhalten',async({page})=>{
+  await signIn(page);
+  const {task,headers,path}=await createTask(page,'Montageverantwortung abstimmen');
+  await page.reload();
+  await project(page,projectName);
+  await page.getByRole('link',{name:'Kanban',exact:true}).click();
+  const card=page.locator(`[data-task-id="${task.id}"]`);
+  const dialog=page.getByRole('dialog',{name:'Karte bearbeiten'});
+  const assignee=dialog.getByLabel('Verantwortlich');
+  const save=dialog.getByRole('button',{name:'Karte speichern'});
+  const {id:ownId}=await (await page.request.get('/api/v1/me')).json();
+  await card.press('Enter');
+  await assignee.selectOption(ownId);
+  const user=await page.request.post('/api/v1/users',{headers,data:{
+    name:'Montage Muster',email:`montage-${crypto.randomUUID()}@example.test`,password:'muster-test-passwort',role:'member',
+  }});
+  expect(user.status()).toBe(201);
+  const {id:newId}=await user.json();
+  await page.route('**/api/v1/users',async route=>{
+    const response=await route.fetch();
+    const users=await response.json() as {id:string}[];
+    await route.fulfill({response,json:users.filter(person=>person.id!==newId)});
+  });
+  expect((await page.request.patch(path,{headers,data:{assignee_id:newId}})).status()).toBe(200);
+  await save.click();
+  await dialog.getByRole('button',{name:'Aktuelle Werte verwenden'}).click();
+  await expect(assignee).toHaveValue(newId);
+  await expect(assignee.locator('option:checked')).toHaveText('Nicht mehr verfügbar');
+  await dialog.getByLabel('Beschreibung').fill('Materialliste abstimmen.');
+  await save.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await (await page.request.get(path)).json()).toMatchObject({
+    assignee_id:newId,description:'Materialliste abstimmen.',
+  });
 });
