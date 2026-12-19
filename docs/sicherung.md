@@ -4,6 +4,8 @@ Desk nutzt PostgreSQL 17. Verwende `pg_dump` und `pg_restore` aus derselben Haup
 
 ## Sicherung erstellen
 
+Für eine eigenständige Compose-Installation ohne PostgreSQL-Hostport nutze die [Sicherung im Datenbankcontainer](compose-update.md#sicherung-erstellen-und-prüfen).
+
 Prüfe Host, Port und Datenbankname der Quelle anhand der Laufzeitkonfiguration. Lege das Archiv im geschützten Sicherungsverzeichnis ab. Die folgenden Befehle verwenden für echte Zugänge eine lokale libpq-Passwortdatei oder eine Passwortabfrage. Die Beispiele stehen für eine eigene Sicherung und eine leere, getrennte Prüfdatenbank.
 
 ```sh

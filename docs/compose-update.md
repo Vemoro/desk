@@ -1,0 +1,157 @@
+# Eigenständiges Compose-Desk sichern und aktualisieren
+
+Diese Anleitung gilt für [Weg C mit Docker Compose](installation.md#eigenständiger-start-mit-docker-compose). PostgreSQL bleibt im Compose-Netz. Die Sicherung und Wiederherstellung verwenden die PostgreSQL-Werkzeuge im Datenbankcontainer. Für die Beispiele brauchst du Bash auf dem Docker-Host oder unter WSL mit Zugriff auf denselben Docker-Daemon. Die Umleitungen `>` und `<` übertragen das binäre Archiv in dieser Shell unverändert. `docker compose exec -T` schaltet dafür das Pseudoterminal aus. [Compose exec](https://docs.docker.com/reference/cli/docker/compose/exec/) · [PostgreSQL 17 zu pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
+
+## Quellstände und Konfiguration vorbereiten
+
+1. Besorge die Quellpakete des laufenden und des vorgesehenen Releases aus den [Desk-Releases](https://github.com/Vemoro/desk/releases). Lade pro Release das Archiv und `SHA256SUMS` in einen eigenen Downloadordner. Prüfe sie dort mit `sha256sum -c SHA256SUMS`. Entpacke jedes Archiv in einen eigenen Ordner. Gleiche die vollständige Commit-ID des bisherigen Pakets mit **Mein Konto → Desk-Version** ab. Halte die Commit-ID des Zielpakets aus dem Archivnamen fest. [Quellpaket prüfen](release-abnahme.md#quellpaket-des-kandidaten)
+2. Halte den laufenden Compose-Projektnamen und das Datenbankvolume fest. Der Ordnername des Archivs kann sich beim Update ändern. Mit demselben Projektnamen und derselben Volume-Definition greift Compose weiterhin auf das vorhandene Volume zu. Für Restore und Wiederanlauf verwendest du jeweils einen eigenen, bislang unbenutzten Projektnamen. [Compose-Projektnamen](https://docs.docker.com/compose/how-tos/project-name/)
+3. Lege Sicherungen und Konfigurationsdateien in einem nur für den Betrieb zugänglichen Verzeichnis außerhalb der Quellordner ab. Bewahre die bisherige Konfiguration als geschützte Kopie `live-alt.env` auf. Lege daraus `live-neu.env` für das Update an. Übernimm Datenbankpasswort, Auth-Secret, öffentliche Origin und Proxy-Einstellungen. Prüfe neue Optionen anhand der Vorlage des Zielreleases.
+4. Lege `restore.env` für die Probe und `wiederanlauf.env` für die Rückkehr aus der `.env.selfhost.example` des bisherigen Quellpakets an. Setze pro Datei ein eigenes Datenbankpasswort, ein eigenes Auth-Secret und eine eigene Test-Origin mit freiem lokalem Port oder eindeutigem Proxy-Alias. Verwende das [Verfahren zur Erzeugung der Secrets](installation.md#eigenständiger-start-mit-docker-compose). Externe Integrationen und Organisationsanmeldung bleiben für beide Kopien deaktiviert, bis du gegebenenfalls den Wiederanlauf freigibst. Beschränke den Zugriff und leite keine produktiven API-Clients an die Kopien. Im Dump enthaltene Desk-API-Tokens behalten ihre Gültigkeit. Zur Anmeldung verwendest du ein vorhandenes lokales Desk-Konto.
+
+Setze die Pfade in einer neuen Bash. Verwende absolute Pfade. Entferne geerbte Exporte für `DESK_*`, `HABEN_*` und `ZAMMAD_*`, damit die angegebenen Konfigurationsdateien gelten. Falls du `DESK_SOURCE_URL` setzt, verwende jeweils die Quelle für den zugehörigen Commit. Der Beispielname `desk-selfhost` muss dem Namen der laufenden Installation entsprechen.
+
+```bash
+old_src=/srv/desk/releases/bisher
+new_src=/srv/desk/releases/ziel
+settings=/srv/desk/geschuetzt
+old_commit=VOLLSTAENDIGE_COMMIT_ID_DES_BISHERIGEN_ARCHIVS
+new_commit=VOLLSTAENDIGE_COMMIT_ID_DES_ZIELARCHIVS
+live_project=desk-selfhost
+restore_project=desk-restoreprobe
+rollback_project=desk-wiederanlauf
+
+compose_at() {
+  local project=$1 source=$2 config=$3
+  shift 3
+  docker compose --env-file "$config" -f "$source/compose.selfhost.yaml" -p "$project" "$@"
+}
+
+live_old() { compose_at "$live_project" "$old_src" "$settings/live-alt.env" "$@"; }
+live_new() { compose_at "$live_project" "$new_src" "$settings/live-neu.env" "$@"; }
+restore_old() { compose_at "$restore_project" "$old_src" "$settings/restore.env" "$@"; }
+restore_new() { compose_at "$restore_project" "$new_src" "$settings/restore.env" "$@"; }
+rollback_old() { compose_at "$rollback_project" "$old_src" "$settings/wiederanlauf.env" "$@"; }
+```
+
+Bei einem [containerisierten Reverse Proxy](installation.md#vorhandenen-reverse-proxy-im-docker-netz-anschließen) ergänze in `compose_at` vor `-p` die Option `-f "$source/compose.selfhost.proxy.yaml"`. Richte für jede getrennte Instanz eine eigene geschützte Testadresse mit passender Origin und eindeutigem Alias ein. Prüfe `live_old ps`, das eingehängte Datenbankvolume und die Betriebsadresse, bevor du den ersten Dump erstellst.
+
+```bash
+docker inspect --format '{{range .Mounts}}{{println .Name .Destination}}{{end}}' "$(live_old ps -q db)"
+```
+
+## Sicherung erstellen und prüfen
+
+Für den ersten Probelauf kann die Quelle weiterlaufen. Der Dump bildet den konsistenten Datenstand beim Start der Sicherung ab. Verwende für jede Sicherung einen neuen geschützten Ordner. Der Block speichert das Custom-Archiv zunächst als `.part` und benennt es erst nach erfolgreicher Prüfung des Inhaltsverzeichnisses in `desk.dump` um.
+
+```bash
+umask 077
+probe_dir=$(mktemp -d "$settings/probe-XXXXXXXX") &&
+(
+  set -e
+  live_old exec -T db pg_dump -U desk -d desk --format=custom > "$probe_dir/desk.dump.part"
+  live_old exec -T db pg_restore --list < "$probe_dir/desk.dump.part" > "$probe_dir/archivliste.txt"
+  mv "$probe_dir/desk.dump.part" "$probe_dir/desk.dump"
+)
+```
+
+Prüfe den Rückgabecode und die Archivliste. Der Nachweis, dass sich das Archiv einspielen lässt, folgt mit dem getrennten Restore. [Allgemeine PostgreSQL-Sicherung](sicherung.md#sicherung-erstellen)
+
+## Restore und Upgrade in einer Kopie proben
+
+`restore.env` gehört zur isolierten Probe. Für die Hostproxy-Variante kann sie etwa `DESK_ORIGIN=http://localhost:4195` und `DESK_PORT=4195` enthalten, wenn der Port frei ist. Öffne sie bei gleichem Hostnamen in einem separaten Browserprofil, weil Cookies über Portgrenzen hinweg gelten. Prüfe vor dem Start, dass für das neue Projekt weder Container noch Volumes vorhanden sind. Die Ausgabe beider Prüfungen soll leer sein.
+
+```bash
+restore_old ps -aq
+docker volume ls -q --filter "label=com.docker.compose.project=$restore_project"
+```
+
+Führe die folgenden Befehle nach erfolgreicher Prüfung aus. Compose legt die leere Datenbank mit Rolle und Datenbankname `desk` an. Die Restore-Optionen übernehmen Schema und Daten in einer Transaktion und lassen Eigentümer und Berechtigungszuweisungen aus der Quelle aus. Spiele nur Archive aus vertrauenswürdigen Quellen ein.
+
+```bash
+restore_dump() {
+  local dump=$1
+  shift
+  "$@" exec -T db pg_restore -U desk -d desk --single-transaction \
+    --exit-on-error --no-owner --no-privileges < "$dump"
+}
+
+revoke_desk_sessions() {
+  "$@" exec -T db psql -X -v ON_ERROR_STOP=1 -U desk -d desk \
+    -c 'BEGIN; DELETE FROM public.auth_sessions; DELETE FROM public.sessions; COMMIT;'
+}
+
+(
+  set -e
+  restore_old up -d --wait db
+  restore_dump "$probe_dir/desk.dump" restore_old
+  revoke_desk_sessions restore_old
+  DESK_BUILD_COMMIT="$old_commit" restore_old build desk
+  restore_old up -d --wait --wait-timeout 60 --no-deps --no-build desk
+)
+```
+
+Der Befehl leert die beiden [Desk-Sitzungstabellen](desk.md#update-auf-better-auth) ab Migration 002. Für einen älteren Restore mit ausschließlich `sessions` passt du das SQL gemäß der dortigen Regel an. Das Team meldet sich mit seinen bestehenden Konten neu an.
+
+Melde dich in der Kopie an und prüfe ein vorhandenes Projekt, einen Wareneingang am zugehörigen Lagerort und die Bestandszahlen. Halte die Erwartungen fest. Beende danach den Desk-Dienst der Kopie und aktualisiere ihn mit deren bestehendem Datenbankvolume.
+
+```bash
+(
+  set -e
+  restore_old stop desk
+  revoke_desk_sessions restore_old
+  DESK_BUILD_COMMIT="$new_commit" restore_new build desk
+  restore_new run -T --rm --no-deps desk bun scripts/migrate.ts
+  restore_new up -d --wait --wait-timeout 60 --no-deps --no-build desk
+)
+```
+
+Prüfe **Mein Konto → Desk-Version** und wiederhole Anmeldung, Projekt- und Lagerkontrolle. Erst nach erfolgreicher Probe beginnst du mit der Umschaltung. Die laufende Quelle bleibt bis dahin verfügbar.
+
+## Bestehende Installation umschalten
+
+Kündige ein Wartungsfenster an. Halte alle Schreibzugriffe an, einschließlich eigener Skripte oder Dienste, die direkt auf PostgreSQL zugreifen. Halte den öffentlichen Eingang beispielsweise über eine Wartungsseite geschlossen, bis die neue Installation geprüft ist. Der folgende Block stoppt den alten Desk-Dienst bei weiterlaufender Datenbank, prüft das endgültige Vorab-Archiv und migriert mit dem neuen Image. Bash bricht den Block bei einem Fehler ab. Das bisherige Datenbankvolume bleibt am selben Compose-Projekt eingehängt.
+
+```bash
+umask 077
+before_dir=$(mktemp -d "$settings/vor-update-XXXXXXXX") &&
+(
+  set -e
+  live_old stop desk
+  running_desk=$(live_old ps --status running -q desk)
+  test -z "$running_desk"
+  live_old exec -T db pg_dump -U desk -d desk --format=custom > "$before_dir/desk.dump.part"
+  live_old exec -T db pg_restore --list < "$before_dir/desk.dump.part" > "$before_dir/archivliste.txt"
+  mv "$before_dir/desk.dump.part" "$before_dir/desk.dump"
+  revoke_desk_sessions live_old
+  DESK_BUILD_COMMIT="$new_commit" live_new build desk
+  live_new run -T --rm --no-deps desk bun scripts/migrate.ts
+  live_new up -d --wait --wait-timeout 60 --no-deps --no-build desk
+)
+```
+
+Halte bisherige und neue Commit-ID, Compose-Projekt, Datenbankvolume, Sicherungszeit und Prüfergebnis fest. Prüfe mit `live_new` die Volume-Zuordnung und vergleiche sie mit der alten. Prüfe Bereitschaft, Version, Anmeldung mit dem bestehenden Konto, Projekt, Bewegung und Bestand über deinen Wartungszugang. Öffne anschließend den öffentlichen Eingang wieder.
+
+Bei einem Fehler bleibt die Wartungssperre aktiv. Bricht der Block vor der Umbenennung in `desk.dump` ab, hat er noch keine Migration ausgeführt. Kläre zuerst den Sicherungsfehler. Falls der bisherige Container bereits gestoppt ist, kannst du ihn über `live_old start desk` mit dem vorhandenen Image wieder starten und prüfen. Liegt ein bestätigter Vorab-Dump vor und schlägt der Versionswechsel fehl, prüfe `live_new ps -a` und `live_new logs desk db`. Der Projekt-Image-Tag kann bereits auf das neue Image zeigen. Für den Wiederanlauf baust du das bisherige Image deshalb im neuen Projekt aus dem bisherigen Paket.
+
+## Mit dem bisherigen Quellpaket wieder anlaufen
+
+Verwende das Vorab-Archiv aus der Schreibpause und die alte Commit-ID. Starte die wiederhergestellte Datenbank in einem neuen Compose-Projekt mit einem frischen Volume. Das bisherige, möglicherweise schon migrierte Volume bleibt für Analyse und Abgleich erhalten. Prüfe auch hier vor dem Start, dass beide Abfragen leer sind. Gib der Wiederherstellung zunächst eine getrennte Adresse oder einen neuen Alias. Beim späteren Umschalten des Proxys setzt du `DESK_ORIGIN` auf die tatsächlich verwendete öffentliche Adresse und startest den Desk-Dienst des Wiederanlaufprojekts mit der angepassten Konfiguration. Verwende dessen Datenbankpasswort weiter und übernimm bei Bedarf die Freigabeeinstellungen der bisherigen Installation.
+
+```bash
+rollback_old ps -aq
+docker volume ls -q --filter "label=com.docker.compose.project=$rollback_project"
+```
+
+```bash
+(
+  set -e
+  rollback_old up -d --wait db
+  restore_dump "$before_dir/desk.dump" rollback_old
+  revoke_desk_sessions rollback_old
+  DESK_BUILD_COMMIT="$old_commit" rollback_old build desk
+  rollback_old up -d --wait --wait-timeout 60 --no-deps --no-build desk
+)
+```
+
+Prüfe erneut Bereitschaft, Version, Anmeldung, Projekt und Lagerdaten, bevor du den Zugang freigibst. War die Installation nach dem Vorab-Dump wieder geöffnet, sperre vor dem Datenabgleich erneut den öffentlichen Eingang und halte alle Schreibzugriffe auf den bisherigen Stand an. Gleiche die Vorgänge seit dem Vorab-Dump mit dem erhaltenen Stand ab. Halte die Schreibpause bis zur Umschaltung aufrecht.
