@@ -7,14 +7,14 @@ const header='Name;E-Mail;Telefon';
 const named='"\'=Müller; ""Muster""";"montage@example.test";"\'+49 (30) 123-4567"';
 const second='"Mara Muster";"";"030 123-999"';
 const third='"Peter Beispiel";"service@example.test";""';
-const others=Array.from({length:198},(_,index)=>({id:'other-'+index,name:'Werk '+index,email:'',phone:''}));
+const others=Array.from({length:198},(_,index)=>({id:'contact-'+String(index+2).padStart(3,'0'),name:'Werk '+index,email:'',phone:''}));
 const firstPage=[
-  {id:'muster',name:'=Müller; "Muster"',email:'montage@example.test',phone:'+49 (30) 123-4567',notes:'Interne Notiz',haben_id:'intern'},
-  {id:'beispiel',name:'Peter Beispiel',email:'service@example.test',phone:null},
+  {id:'contact-000',name:'=Müller; "Muster"',email:'montage@example.test',phone:'+49 (30) 123-4567',notes:'Interne Notiz',haben_id:'intern'},
+  {id:'contact-001',name:'Peter Beispiel',email:'service@example.test',phone:null},
   ...others,
 ];
-const laterPage=[{id:'mara',name:'Mara Muster',email:null,phone:'030 123-999'}];
-const all=[header,named,third,...others.map(row=>'"'+row.name+'";"";""'),second];
+const laterPage=[{id:'contact-200',name:'Mara Muster',email:null,phone:'030 123-999'}];
+const all=[header,named,second,third,...others.map(row=>'"'+row.name+'";"";""').sort()];
 
 async function open(page:Page,member=false) {
   if(member){
@@ -45,8 +45,9 @@ async function download(page:Page,button:Locator,trigger:()=>Promise<void>,lines
 
 async function seed(page:Page) {
   await page.route('**/api/v1/contacts?*',route=>{
-    const offset=new URL(route.request().url()).searchParams.get('offset');
-    return route.fulfill({json:offset==='200'?laterPage:firstPage});
+    const cursor=new URL(route.request().url()).searchParams.get('cursor');
+    expect(['start',firstPage.at(-1)!.id]).toContain(cursor);
+    return route.fulfill({json:cursor==='start'?firstPage:laterPage});
   });
 }
 
