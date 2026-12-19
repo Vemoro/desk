@@ -47,6 +47,9 @@ const requestKeySchema=z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/).optional();
 const listCursor=z.union([z.literal('start'),id]).describe(
   'Optionale Reihenfolge nach Eintrags-ID. Mit start beginnen, dann die letzte ID als cursor senden. offset muss 0 bleiben.',
 ).optional();
+const movementCursor=listCursor.describe(
+  'Optionale Fortsetzung nach Buchungszeitpunkt absteigend und ID aufsteigend. Mit start beginnen, dann die letzte Bewegungs-ID als cursor senden. offset muss 0 bleiben. Unbekannte Bewegungs-IDs ergeben HTTP 400.',
+);
 
 function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
@@ -161,7 +164,10 @@ get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
 action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
   ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),{response:reservationPeriodResponse});
 get('/stock','Lagerbestand je Lagerort',()=>listStock());
-get('/movements','Lagerbewegungen',({limit,offset})=>listMovements(limit,offset),{pageOrder:'Zeitpunkt absteigend, ID'});
+get('/movements','Lagerbewegungen',context=>listMovements(context.limit,context.offset,readListCursor(context)),{
+  pageOrder:'Zeitpunkt absteigend, ID',
+  queryParameters:{cursor:movementCursor},
+});
 action('POST','/movements','Lagerbewegung erfassen',movementInput,({actor,requestKey},input)=>createMovement(input,actor.id,requestKey),{keyed:true});
 action('POST','/movements/{id}/corrections','Wareneingang oder Verbrauch korrigieren',movementCorrection,({path,actor,requestKey},input)=>
   correctMovement(path[1],input,actor.id,requestKey),{keyed:true});
