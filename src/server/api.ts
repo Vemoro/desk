@@ -105,7 +105,7 @@ action('PATCH','/locations/{id}','Lagerort umbenennen',locationPatch,({path},inp
   renameLocation(path[1],input.name,input.expected_name),
 {conflictResponse:locationNameConflictResponse.or(z.strictObject({error:z.string()}))});
 action('POST','/projects','Projekt anlegen',schemas.projects,({actor,requestKey},input)=>
-  createProject(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,response:projectResponse});
+  createProject(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true,response:projectResponse});
 action('POST','/contacts','Kontakt anlegen',schemas.contacts,({actor,requestKey},input)=>
   createContact(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true});
 operations.push({ method:'DELETE', path:'/lines/{id}', summary:'Kalkulationsposition entfernen', async run({ path }) {

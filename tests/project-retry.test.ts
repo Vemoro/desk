@@ -17,9 +17,10 @@ async function account(){
     email:`${crypto.randomUUID()}@example.test`,password:'muster-test-passwort'}));
 }
 
-function send(token:string,input:object,key?:string){
+function send(token:string,input:object,key?:string,expectedAccount?:string){
   const headers=new Headers({Authorization:`Bearer ${token}`,'Content-Type':'application/json'});
   if(key!==undefined) headers.set('Idempotency-Key',key);
+  if(expectedAccount!==undefined) headers.set('Desk-Expected-Account',expectedAccount);
   return handle(new Request(endpoint,{method:'POST',headers,body:JSON.stringify(input)}));
 }
 
@@ -75,4 +76,28 @@ test('Fehlgeschlagene Projektanlage verbraucht ihren Vorgangsschlüssel nicht',a
   expect(await projectsFor(contact.id)).toEqual([]);
   const result=await send(writer.token,input,key).then(created);
   expect(await projectsFor(contact.id)).toEqual([result.id]);
+});
+
+test('Projektanlage lehnt ein gewechseltes Konto vor Anlage und Wiederholung ab',async()=>{
+  const owner=await account();
+  const other=await account();
+  const [writer,otherWriter]=await Promise.all([
+    createToken(owner,{label:'Ursprüngliches Konto',scope:'write'}),
+    createToken(other,{label:'Gewechseltes Konto',scope:'write'}),
+  ]);
+  const contact=await saveCore('contacts',{name:'Muster Projektkunde beim Kontowechsel'});
+  const input={name:'Muster Einbau',contact_id:contact.id};
+  const key=crypto.randomUUID();
+
+  const firstDenial=await send(otherWriter.token,input,key,owner.id);
+  expect(firstDenial.status).toBe(403);
+  expect(await firstDenial.json()).toEqual({
+    error:'Das angemeldete Konto hat gewechselt. Melde dich mit dem ursprünglichen Konto an.',
+  });
+  expect(await projectsFor(contact.id)).toEqual([]);
+  const initial=await send(writer.token,input,key,owner.id).then(created);
+
+  expect((await send(otherWriter.token,input,key,owner.id)).status).toBe(403);
+  expect(await send(writer.token,input,key,owner.id).then(created)).toEqual(initial);
+  expect(await projectsFor(contact.id)).toEqual([initial.id]);
 });
