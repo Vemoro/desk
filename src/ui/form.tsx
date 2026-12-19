@@ -213,8 +213,10 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   const storageKey=retryScope && `desk-pending-write:${retryScope}`;
   const {errorRef,actionRef,retryRef,rememberSubmitFocus}=useFormErrorReveal(revealError,error,busy);
 
-  const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,
-    (name,value)=>setChoices(current=>({...current,[name]:value})));
+  function saveChoice(name:string,value:string) {
+    setChoices(current=>({...current,[name]:value}));
+  }
+  const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice);
   useObservedFormWrite(storageKey,submitting,setBusy,setError);
   const fieldsLocked=disabled || Boolean(storageKey && (busy || pending));
   function validateField(control:FormControl,selected?:string) {
