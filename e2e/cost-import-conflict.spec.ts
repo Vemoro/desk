@@ -71,11 +71,11 @@ test('Eine neue CSV-Vorschau findet den Beleg trotz einer verschobenen Kostensei
   await expect(globalCosts.getByRole('row').filter({hasText:reference})).toContainText('30,00');
   await writeCosts(page,{...initial,cents:4500});
 
-  // Simuliert eine Verschiebung zwischen zwei OFFSET-Seiten. Der Beleg bleibt in der Datenbank.
+  // Die allgemeine Belegliste enthält den gespeicherten Beleg nicht. Die Vorschau liest ihn direkt.
   const beforeShift=Array.from({length:200},(_,index)=>({id:String(index),source:'demo',reference:'SEITE-'+index,
     name:'Vorsortierter Musterbeleg '+index,cents:100,cost_center:'',project_id:null}));
-  await page.route(url=>url.pathname===legacyPath && url.searchParams.has('offset'),route=>route.fulfill({
-    json:new URL(route.request().url()).searchParams.get('offset')==='0' ? beforeShift : [],
+  await page.route(url=>url.pathname===legacyPath && url.searchParams.has('cursor'),route=>route.fulfill({
+    json:new URL(route.request().url()).searchParams.get('cursor')==='start' ? beforeShift : [],
   }));
   await inspectAgain.click();
   await expect(preview.getByRole('heading',{name:'Importvorschau aktualisiert',exact:true})).toBeVisible();
