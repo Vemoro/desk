@@ -388,7 +388,7 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 | `/reservations` | Im Offset-Modus Startzeit, bei gleichem Start Personal vor Geräten und Material, dann ID. Im Cursor-Modus ID. |
 | `/planning/reservations` | Startzeit, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/projects/{id}/history` | Zeitpunkt absteigend, Ereignisart, ID |
-| `/movements` | Zeitpunkt absteigend, ID |
+| `/movements` | Buchungszeitpunkt absteigend, bei gleicher Zeit ID aufsteigend in beiden Modi. |
 | `/costs` | Nicht zugeordnete Kosten zuerst, Name, ID im Offset-Modus. ID im Cursor-Modus. |
 
 Für die Projektliste des fiktiven Muster Auftragsservice öffnet `GET /api/v1/projects?limit=100&offset=0` die ersten 100 Projekte. `GET /api/v1/projects?limit=100&offset=100` liest die nächste Seite, etwa ab „Musterauftrag 101“, wenn die synthetischen Projekte entsprechend benannt sind. Erhöhe den Offset nach jeder vollen Seite um das Limit. Eine kürzere oder leere Seite beendet die Abfrage. Liegt der nächste Offset über 1.000.000, endet der Abruf möglicherweise vor dem Listenende. Änderungen zwischen den Abfragen können Einträge verschieben und dadurch doppelt erscheinen oder übersprungen werden.
@@ -398,6 +398,8 @@ Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`,
 Für die Wochenplanung gilt dieselbe Fortsetzung. Starte zum Beispiel mit `GET /api/v1/planning/reservations?from=2028-05-15T00:00:00Z&to=2028-05-22T00:00:00Z&limit=200&cursor=start` und verwende bei allen Folgeseiten dasselbe `from` und `to`. Terminänderungen innerhalb des Fensters verschieben die ID-Seitengrenze nicht. Ein neuer vollständiger Abruf berücksichtigt auch inzwischen verschobene Buchungen und Änderungen an der Zugehörigkeit zum Fenster. Desk sortiert die fertige Wochenliste nach Startzeit mit Sekundenbruchteilen und bei gleichem Start nach ID.
 
 Für den Reservierungsbestand in Ressourcenplanung und Projektlager beginne mit `GET /api/v1/reservations?limit=200&cursor=start` und setze nach jeder vollen Seite mit der letzten Reservierungs-ID fort. Terminänderungen verschieben in diesem Modus keine Seitengrenze. Beide Modi liefern offene und buchbare Mengen zum jeweiligen Abruf sowie die genauen Zeitangaben. Desk stellt nach dem vollständigen Laden die Reihenfolge nach Startzeit mit Sekundenbruchteilen wieder her. Bei gleichem Start steht Personal vor Geräten und Material, danach entscheidet die ID.
+
+Für Lagerbewegungen beginne mit `GET /api/v1/movements?limit=200&cursor=start` und verwende nach jeder vollen Seite die letzte Bewegungs-ID als `cursor`. Lass `offset` weg oder setze ihn auf 0. Desk liest den genauen Buchungszeitpunkt aus der gespeicherten Bewegung und setzt die ursprüngliche Reihenfolge fort. Unbekannte Bewegungs-IDs ergeben HTTP 400. Neuere Eingänge vor dem Seitenanker erscheinen beim nächsten vollständigen Abruf. Im Projektlager verwenden die gefilterte Liste, der CSV-Export und die Korrekturmenge den vollständig geladenen Bewegungsbestand.
 
 ## Ansichten
 

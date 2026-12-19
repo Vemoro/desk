@@ -342,6 +342,15 @@ export function listPlanningReservations(from:string,to:string,limit:number,offs
   `,page.values);
 }
 
-export function listMovements(limit: number, offset: number) {
-  return rows(db, 'SELECT * FROM movements ORDER BY created_at DESC,id LIMIT $1 OFFSET $2', [limit,offset]);
+export async function listMovements(limit: number, offset: number, cursor?:string) {
+  const order='ORDER BY created_at DESC,id';
+  if(cursor===undefined || cursor==='start') {
+    return rows(db, `SELECT * FROM movements ${order} LIMIT $1 OFFSET $2`, [limit,offset]);
+  }
+  // Ein JavaScript-Date würde Mikrosekunden am Seitenende abschneiden.
+  const anchor=await first<{created_at:string}>(db,'SELECT created_at::text FROM movements WHERE id=$1',[cursor]);
+  if(!anchor) throw new DeskError(400,'Die Lagerbewegung für die Fortsetzung wurde nicht gefunden.');
+  return rows(db, `SELECT * FROM movements
+    WHERE created_at<$2::timestamptz OR (created_at=$2::timestamptz AND id>$3)
+    ${order} LIMIT $1`, [limit,anchor.created_at,cursor]);
 }

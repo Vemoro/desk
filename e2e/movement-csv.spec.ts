@@ -4,11 +4,11 @@ import { signIn } from './session';
 
 test('Bewegungs-CSV enthält ausschließlich die geordneten Treffer aller geladenen Seiten',async({page})=>{
   const common={project_id:'muster',location_id:'ost',quantity:2,action:'issue',created_at:'2028-05-17T22:15:00Z',actor_id:'desk-user'};
-  const offsets:number[]=[];
+  const cursors:(string|null)[]=[];
   await page.route('**/api/v1/movements?*',route=>{
-    const offset=Number(new URL(route.request().url()).searchParams.get('offset'));
-    offsets.push(offset);
-    return route.fulfill({json:offset===0?[
+    const cursor=new URL(route.request().url()).searchParams.get('cursor');
+    cursors.push(cursor);
+    return route.fulfill({json:cursor==='start'?[
       {...common,id:'first',item_id:'kit',delivery_reference:'LS-01'},
       {...common,id:'other-project',item_id:'kit',project_id:'other'},
       {...common,id:'other-place',item_id:'kit',location_id:'west'},
@@ -29,7 +29,7 @@ test('Bewegungs-CSV enthält ausschließlich die geordneten Treffer aller gelade
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
   const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Lagerbewegungen',exact:true})});
   await expect(panel.getByText('201 von 201 Bewegungen',{exact:true})).toBeVisible();
-  expect(offsets).toEqual([0,200]);
+  expect(cursors).toEqual(['start','ignored-195']);
   await panel.getByLabel('Projekt filtern').selectOption('muster');
   const correction=panel.locator('tr').filter({hasText:'LS-OFFENE-KORREKTUR'});
   await correction.getByRole('button',{name:'Korrigieren',exact:true}).click();
@@ -49,7 +49,7 @@ test('Bewegungs-CSV enthält ausschließlich die geordneten Treffer aller gelade
     '"2028-05-17T22:15:00.000Z";"Ausgabe";"Montagekoffer; ""Set""\nNachtrag";"Musterlager Ost";"Musterinstallation";2;"LS-01";"Mira Muster"',
     '"2028-05-17T22:14:00.000Z";"Rückgabe";"Verlängerungskabel";"Musterlager Ost";"Musterinstallation";1;"\'=2+2";"Mira Muster"',
   ].join('\r\n'));
-  expect(offsets).toEqual([0,200]);
+  expect(cursors).toEqual(['start','ignored-195']);
 
   await panel.getByLabel('Vom Datum').fill('2028-05-18');
   await panel.getByLabel('Bis Datum').fill('2028-05-17');

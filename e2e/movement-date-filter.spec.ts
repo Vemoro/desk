@@ -14,11 +14,11 @@ async function openMovements(page:Page) {
 }
 
 test('Datumsfilter kombiniert Buchungstag, Suche, Projekt und Bewegungsart über alle API-Seiten',async({page})=>{
-  const offsets:number[]=[];
+  const cursors:(string|null)[]=[];
   await page.route('**/api/v1/movements?*',route=>{
-    const offset=Number(new URL(route.request().url()).searchParams.get('offset'));
-    offsets.push(offset);
-    return route.fulfill({json:offset===0?[
+    const cursor=new URL(route.request().url()).searchParams.get('cursor');
+    cursors.push(cursor);
+    return route.fulfill({json:cursor==='start'?[
       movement('Vor Mitternacht','2028-05-17T21:59:59.999Z'),
       movement('Anderes Projekt','2028-05-17T22:00:00Z',{project_id:'kunde'}),
       movement('Andere Bewegungsart','2028-05-18T10:00:00Z',{action:'issue'}),
@@ -32,7 +32,7 @@ test('Datumsfilter kombiniert Buchungstag, Suche, Projekt und Bewegungsart über
   ]}));
   const panel=await openMovements(page);
   await expect(panel.getByText('201 von 201 Bewegungen',{exact:true})).toBeVisible();
-  expect(offsets).toEqual([0,200]);
+  expect(cursors).toEqual(['start','alt-194']);
   const from=panel.getByLabel('Vom Datum');
   const to=panel.getByLabel('Bis Datum');
   const project=panel.getByLabel('Projekt filtern');
