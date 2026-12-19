@@ -163,6 +163,7 @@ test('OpenAPI beschreibt die optionale Kontaktvoraussetzung mit denselben Felder
   }
   expect(validate({phone:target.phone,expected_fields:{phone:current.phone,email:current.email}})).toBe(false);
   expect(validate({phone:target.phone,expected_fields:{phone:current.phone,haben_id:''}})).toBe(false);
+  expect(validate({phone:target.phone,expected_fields:{phone:current.phone,['__proto__']:'unerwarteter Schlüssel'}})).toBe(false);
 });
 
 test('OpenAPI beschreibt die gespeicherten Konfliktfelder in der HTTP-409-Kontaktantwort',async()=>{

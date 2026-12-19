@@ -5,13 +5,13 @@ import { contactFields } from './contact-creation';
 import { Form, type Run } from './widgets';
 
 type Snapshot={contact:Row;version:number};
-type Baseline={raw:ContactFieldValues;visible:FormData};
+type Baseline={raw:ContactFieldValues;visible:FormData;formatCorrections:Set<keyof ContactFieldValues>};
 
 function contactPatch(values:Record<string,string>,baseline:Baseline) {
   const fields:ContactFieldValues={};
   const expected_fields:ContactFieldValues={};
   for(const name of contactFieldNames) {
-    if(values[name]===baseline.visible.get(name)) continue;
+    if(values[name]===baseline.visible.get(name) && !baseline.formatCorrections.has(name)) continue;
     fields[name]=values[name];
     expected_fields[name]=baseline.raw[name];
   }
@@ -19,6 +19,7 @@ function contactPatch(values:Record<string,string>,baseline:Baseline) {
 }
 
 function adoptFields(form:HTMLFormElement,baseline:Baseline,current:ContactFieldValues) {
+  const draft=new FormData(form);
   const reference=document.createElement('form');
   for(const name of contactFieldNames) {
     const raw=current[name];
@@ -30,7 +31,16 @@ function adoptFields(form:HTMLFormElement,baseline:Baseline,current:ContactField
     reference.append(control);
     baseline.raw[name]=raw;
   }
-  for(const [name,value] of new FormData(reference)) baseline.visible.set(name,value);
+  const formatted=new FormData(reference);
+  for(const name of contactFieldNames) {
+    const visible=formatted.get(name);
+    if(visible===null) continue;
+    const edited=draft.get(name)!==baseline.visible.get(name) || baseline.formatCorrections.has(name);
+    // Keep an explicit correction when the adopted database value looks the same in this control.
+    if(edited && visible!==baseline.raw[name]) baseline.formatCorrections.add(name);
+    else baseline.formatCorrections.delete(name);
+    baseline.visible.set(name,visible);
+  }
 }
 
 async function writeContact(id:string,patch:NonNullable<ReturnType<typeof contactPatch>>,run:Run) {
@@ -57,7 +67,7 @@ export function ContactEditForm({contact,dataVersion,run}:{contact:Row;dataVersi
     if(!form) return;
     // Keep the database value separate from the value normalized by the browser control.
     const raw=Object.fromEntries(contactFieldNames.map(name=>[name,saved.contact[name]??'']));
-    baseline.current={raw,visible:new FormData(form)};
+    baseline.current={raw,visible:new FormData(form),formatCorrections:new Set()};
   },[saved]);
 
   useLayoutEffect(()=>{
@@ -79,7 +89,7 @@ export function ContactEditForm({contact,dataVersion,run}:{contact:Row;dataVersi
     const form=button.current?.form;
     if(saving || conflict || dataVersion<saved.version || !form ||
       contactFieldNames.every(name=>contact[name]===saved.contact[name])) return;
-    if([...new FormData(form)].some(([key,value])=>baseline.current?.visible.get(key)!==value)) return;
+    if(baseline.current?.formatCorrections.size || [...new FormData(form)].some(([key,value])=>baseline.current?.visible.get(key)!==value)) return;
     restoreFocus.current=focusedField(button.current);
     setSaved({contact,version:dataVersion,revision:saved.revision+1});
   },[contact,dataVersion,saved,saving,conflict]);

@@ -51,8 +51,8 @@ export const schemas = {
     inventory_number: title.nullable().optional(),
   }),
 };
-export const contactFieldNames=['name','email','phone','notes'] as const;
-const contactFieldValues=z.partialRecord(z.enum(contactFieldNames),z.string());
+const contactFieldValues=z.strictObject({name:z.string(),email:z.string(),phone:z.string(),notes:z.string()}).partial();
+export const contactFieldNames=contactFieldValues.keyof().options;
 export type ContactFieldValues=z.infer<typeof contactFieldValues>;
 export const contactPatch=schemas.contacts.partial().extend({
   expected_fields:contactFieldValues.optional().describe('Unveränderte Originalwerte für genau die gesendeten Zielfelder.'),

@@ -202,6 +202,7 @@ test('Bedingte Kontakt-PATCHes verlangen exakt die Zielfelder und gespeicherte O
     {notes,expected_fields:{notes:contact.notes,email:contact.email}},
     {notes,expected_fields:{phone:contact.phone}},
     {notes,expected_fields:{notes:contact.notes,haben_id:''}},
+    {notes,expected_fields:{notes:contact.notes,['__proto__']:'unerwarteter Schlüssel'}},
     {expected_fields:{notes:contact.notes}},
     {notes,expected_fields:{notes:null}},
     {notes,expected_fields:{notes:123}},
