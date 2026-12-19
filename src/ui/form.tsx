@@ -203,6 +203,16 @@ function PendingWriteActions({busy,note,retryRef,retry,discard}:{
   </div>;
 }
 
+function useConfirmedFormWrite(confirmed:Fields|undefined,locked:boolean,notify:((values:Fields)=>void)|undefined,clear:()=>void) {
+  const report=useEffectEvent((values:Fields)=>{
+    notify?.(values);
+    clear();
+  });
+  useEffect(()=>{
+    if(confirmed && !locked) report(confirmed);
+  },[confirmed,locked]);
+}
+
 export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,onConfirmed,rejectionStatuses=[400,409]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean; submitBlockedBy?:string;
@@ -211,7 +221,6 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
 }) {
   const [busy,setBusy]=useState(false);
   const [confirmed,setConfirmed]=useState<Fields>();
-  const reportConfirmed=useEffectEvent((values:Fields)=>onConfirmed?.(values));
   const [error,setError]=useState('');
   const errorId=useId();
   const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
@@ -227,11 +236,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   useObservedFormWrite(storageKey,submitting,setBusy,setError);
   const fieldsLocked=disabled || Boolean(storageKey && (busy || pending));
 
-  useEffect(()=>{
-    if(!confirmed || busy || fieldsLocked) return;
-    reportConfirmed(confirmed);
-    setConfirmed(undefined);
-  },[busy,confirmed,fieldsLocked]);
+  useConfirmedFormWrite(confirmed,busy||fieldsLocked,onConfirmed,()=>setConfirmed(undefined));
   function validateField(control:FormControl,selected?:string) {
     return validateFormControl(control,fields.find(field=>field.name===control.name),selected);
   }
