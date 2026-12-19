@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { all, api, ApiError, type Row } from './client';
+import { api, ApiError, type Row } from './client';
 import { loadCursorList } from './cursor-list-data';
 import { loadActualCosts, loadCalculationLines, loadNamedList } from './named-list-data';
 import { loadReservations } from './reservation-list-data';
@@ -12,14 +12,13 @@ const collections = ['contacts','projects','tasks','users','lines','reservations
 const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknown as Data;
 
 function loadCollection(collection:typeof collections[number]) {
-  if(collection==='contacts' || collection==='projects') return loadNamedList(collection);
   if(collection==='lines') return loadCalculationLines();
   if(collection==='costs') return loadActualCosts();
   if(collection==='reservations') return loadReservations();
   if(collection==='movements') return loadCursorList<Row>('movements','Lagerbewegungen',undefined,'server');
   if(collection==='tasks') return api<Row[]>('tasks/kanban');
   if(collection==='users' || collection==='stock') return api<Row[]>(collection);
-  return all(collection);
+  return loadNamedList(collection);
 }
 
 export function useDeskData(resetUi:()=>void) {

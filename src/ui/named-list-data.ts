@@ -4,14 +4,17 @@ import { loadCursorList } from './cursor-list-data';
 type NamedRow = Row & { name: string };
 type CalculationLine = NamedRow & { kind: 'buy' | 'sell' };
 type ActualCost = NamedRow & { project_id: string | null };
-const listLabels={contacts:'Kontaktliste',projects:'Projektliste',lines:'Kalkulationspositionen',costs:'Ist-Kosten'} as const;
+const listLabels={
+  contacts:'Kontaktliste',projects:'Projektliste',items:'Artikelliste',locations:'Lagerorte',
+  lines:'Kalkulationspositionen',costs:'Ist-Kosten',
+} as const;
 const nameOrder=new Intl.Collator('de-DE');
 
 function compareNames(left:NamedRow,right:NamedRow) {
   return nameOrder.compare(left.name,right.name) || left.id.localeCompare(right.id,'de-DE');
 }
 
-export async function loadNamedList(resource:'contacts'|'projects') {
+export async function loadNamedList(resource:'contacts'|'projects'|'items'|'locations') {
   return (await loadCursorList<NamedRow>(resource,listLabels[resource])).sort(compareNames);
 }
 
