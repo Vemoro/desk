@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(operation[1]==='projects' ? [
+        ...(['contacts','projects'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -189,6 +189,19 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
     }
   }
   expect(paginated.size).toBe(0);
+});
+
+test('OpenAPI veröffentlicht für Kontaktlisten nur die öffentlichen Felder',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1contacts/get/responses/200/content/application~1json/schema';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const properties=byPath.get(path+'/items/properties') as Record<string,unknown>;
+  expect(Object.keys(properties ?? {}).sort()).toEqual(['email','haben_id','id','name','notes','phone']);
+  const valid=schemas.compile(byPath.get(path) as object);
+  const contact={id:crypto.randomUUID(),name:'Musterkontakt',email:'kontakt@example.test',phone:'',notes:'',haben_id:null};
+  expect(valid([contact])).toBe(true);
+  expect(valid([{...contact,haben_id:crypto.randomUUID()}])).toBe(true);
+  expect(valid([{...contact,haben_export_pending:true}])).toBe(false);
 });
 
 test('OpenAPI beschreibt die buchbare Menge und die offene Ausgabe je Reservierung',async()=>{

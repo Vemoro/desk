@@ -470,6 +470,7 @@ describe('API und Integrationen',()=>{
     try {
       for(const headers of [member,readToken,writeToken]){
         expect((await request('/contacts',{headers})).status).toBe(200);
+          expect((await request('/contacts?cursor=start',{headers})).status).toBe(200);
         expect((await request('/projects?cursor=start',{headers})).status).toBe(200);
       }
       const addContact=(headers:Record<string,string>)=>request('/contacts',{
