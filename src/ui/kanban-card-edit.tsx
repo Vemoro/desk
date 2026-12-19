@@ -91,7 +91,9 @@ export function EditCardForm({task,users,submit,refreshBoard}:{
 
   async function save(values:Draft) {
     const patch=buildPatch(values,baseline);
-    if(!patch) await refresh.current;
+    if(!patch && refresh.current && !await refresh.current && !await refreshBoard()) {
+      throw new Error('Das Board konnte nicht aktualisiert werden. Versuche es erneut.');
+    }
     try {
       return await submit(patch);
     } catch(error) {

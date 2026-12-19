@@ -195,12 +195,23 @@ test('Aktuelle Kartenwerte erscheinen nach einem Konflikt auch ohne weiteren Sch
   await card.press('Enter');
   await due.fill('2028-05-25');
   expect((await page.request.patch(path,{headers,data:{due:'2028-05-24'}})).status()).toBe(200);
+  let refreshFailures=0;
+  await page.route('**/api/v1/tasks/kanban',route=>{
+    if(refreshFailures<2) {
+      refreshFailures++;
+      return route.fulfill({status:503,json:{error:'Prüfausfall'}});
+    }
+    return route.continue();
+  });
   let browserWrites=0;
   page.on('request',response=>{
     if(response.method()==='PATCH' && new URL(response.url()).pathname===path) browserWrites++;
   });
   await save.click();
   await dialog.getByRole('button',{name:'Aktuelle Werte verwenden'}).click();
+  await expect(due).toHaveValue('2028-05-24');
+  await save.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('Das Board konnte nicht aktualisiert werden. Versuche es erneut.');
   await expect(due).toHaveValue('2028-05-24');
   await save.press('Enter');
   await expect(dialog).toHaveCount(0);
