@@ -22,11 +22,11 @@ test('Projektliste findet Kostenstellen gemeinsam mit den vorhandenen Filtern',a
   const search=panel.getByRole('searchbox',{name:'Projekte suchen'});
   const names=panel.locator('tbody').getByRole('button');
   await search.fill('  aB-23  ');
-  await expect(names).toHaveText(['Büroinstallation','Veranstaltungsbetreuung','Regalaufbau','Büroumzug']);
+  await expect(names).toHaveText(['Büroinstallation','Büroumzug','Regalaufbau','Veranstaltungsbetreuung']);
   await expect(search).toHaveAccessibleDescription('Name, Kontakt, Referenz oder Kostenstelle');
 
   await panel.getByRole('combobox',{name:'Kontakt',exact:true}).selectOption('kontor');
-  await expect(names).toHaveText(['Büroinstallation','Regalaufbau','Büroumzug']);
+  await expect(names).toHaveText(['Büroinstallation','Büroumzug','Regalaufbau']);
   await panel.getByRole('combobox',{name:'Status',exact:true}).selectOption('open');
   await expect(names).toHaveText(['Büroinstallation','Regalaufbau']);
   await panel.getByRole('combobox',{name:'Fälligkeit',exact:true}).selectOption('today');

@@ -382,7 +382,8 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 
 | Routen unter `/api/v1` | Reihenfolge |
 | --- | --- |
-| `/contacts`, `/projects`, `/tasks`, `/locations`, `/items` | Name, ID |
+| `/contacts`, `/tasks`, `/locations`, `/items` | Name, ID |
+| `/projects` | Name, ID im Offset-Modus. Projekt-ID im Cursor-Modus. |
 | `/lines` | Art, Name, ID |
 | `/reservations` | Startzeit, bei gleichem Start Personal vor Geräten und Material, ID |
 | `/planning/reservations` | Startzeit, ID |
@@ -391,6 +392,8 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 | `/costs` | Nicht zugeordnete Kosten zuerst, Name, ID |
 
 Für die Projektliste des fiktiven Muster Auftragsservice öffnet `GET /api/v1/projects?limit=100&offset=0` die ersten 100 Projekte. `GET /api/v1/projects?limit=100&offset=100` liest die nächste Seite, etwa ab „Musterauftrag 101“, wenn die synthetischen Projekte entsprechend benannt sind. Erhöhe den Offset nach jeder vollen Seite um das Limit. Eine kürzere oder leere Seite beendet die Abfrage. Liegt der nächste Offset über 1.000.000, endet der Abruf möglicherweise vor dem Listenende. Änderungen zwischen den Abfragen können Einträge verschieben und dadurch doppelt erscheinen oder übersprungen werden.
+
+Für einen Abruf nach unveränderlicher Projekt-ID beginne mit `GET /api/v1/projects?limit=200&cursor=start`. Verwende nach einer vollen Seite die letzte Projekt-ID als `cursor`. Lass `offset` dabei weg oder setze ihn auf 0. Das Antwortformat bleibt gleich. Umbenennungen verschieben dabei keine Seitengrenze. Neuanlagen und Löschungen können sich zwischen Abfragen auswirken. Desk nutzt diesen Abruf für seinen Projektbestand und die CSV-Kostenvorschau. Für die Anzeige sortiert Desk anschließend nach deutscher Namensreihenfolge und bei gleichem Namen nach Projekt-ID.
 
 ## Ansichten
 

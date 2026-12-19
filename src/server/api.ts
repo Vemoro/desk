@@ -8,7 +8,7 @@ import { accountAccessInput, changeAccountAccess, withAccountAccess } from './ac
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse, taskResponse } from './contracts';
-import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
+import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, getCore, getProject, importCosts, listCore, listCosts, listProjectsById, saveCore, saveManualCost, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
@@ -44,6 +44,9 @@ type Operation = {
 };
 const operations: Operation[] = [];
 const requestKeySchema=z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/).optional();
+const projectCursor=z.union([z.literal('start'),id]).describe(
+  'Optionale Reihenfolge nach Projekt-ID. Mit start beginnen, dann die letzte ID als cursor senden. offset muss 0 bleiben.',
+).optional();
 
 function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
@@ -53,13 +56,23 @@ function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input:
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
+function listProjects({limit,offset,searchParams}:Context) {
+  const cursor=projectCursor.parse(searchParams.get('cursor') ?? undefined);
+  if(cursor===undefined) return listCore('projects',limit,offset);
+  if(offset!==0) throw new DeskError(400,'Mit einem Projektcursor muss der Offset 0 sein.');
+  return listProjectsById(limit,cursor);
+}
+
 for (const name of Object.keys(schemas) as Collection[]) {
   const schema = schemas[name];
   const path = `/${name}`;
   const response = name==='projects' ? projectResponse : name==='tasks' ? taskResponse : undefined;
   const taskWriteResponse = name==='tasks' ? {response:taskResponse} : undefined;
-  get(path,'Einträge auflisten',({limit,offset})=>listCore(name,limit,offset),
-    {pageOrder:name==='lines' ? 'Art, Name, ID' : 'Name, ID',response:response ? z.array(response) : undefined});
+  get(path,'Einträge auflisten',name==='projects' ? listProjects : ({limit,offset})=>listCore(name,limit,offset),{
+    pageOrder:name==='projects' ? 'Name, ID ohne cursor' : name==='lines' ? 'Art, Name, ID' : 'Name, ID',
+    response:response ? z.array(response) : undefined,
+    queryParameters:name==='projects' ? {cursor:projectCursor} : undefined,
+  });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
   if(name!=='projects' && name!=='contacts') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input),taskWriteResponse);
   action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]),taskWriteResponse);
@@ -277,11 +290,11 @@ function openApi() {
       security:op.adminSession || op.browserSession ? sessions : [...sessions,{token:[]}],
       ...(op.adminSession ? {description:'Diese Aktion erfordert eine Sitzung mit der Rolle Administration.'} : {}),
       ...(op.browserSession ? {description:'Diese Aktion erfordert eine Browsersitzung und betrifft nur das eigene Konto.'} : {}),
-      ...(op.pageOrder ? {description:`Reihenfolge (${op.pageOrder}). Eine Seite mit weniger Einträgen als limit oder eine leere Seite beendet die Abfrage. Liegt der nächste offset über der Obergrenze, endet der Abruf möglicherweise vor dem Listenende. Änderungen zwischen Seiten können Einträge verschieben.`} : {}),
+      ...(op.pageOrder ? {description:`Reihenfolge (${op.pageOrder}). Eine Seite mit weniger Einträgen als limit oder eine leere Seite beendet die Abfrage. Liegt der nächste offset über der Obergrenze, endet der Offset-Abruf möglicherweise vor dem Listenende. Änderungen zwischen Seiten können beim Offset-Abruf Einträge verschieben.`} : {}),
       parameters:[
         ...pathParameters,
         ...Object.entries(op.queryParameters ?? {}).map(([name,schema])=>({
-          name,in:'query',required:true,schema:z.toJSONSchema(schema,{target:'draft-2020-12'}),
+          name,in:'query',required:!schema.safeParse(undefined).success,schema:z.toJSONSchema(schema,{target:'draft-2020-12'}),
         })),
         ...pageParameters,
         ...(op.keyed ? [{name:requestKeyHeader,in:'header',required:false,schema:z.toJSONSchema(requestKeySchema.unwrap()),
