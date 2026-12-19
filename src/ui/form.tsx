@@ -12,7 +12,7 @@ type FormFieldDefinition = {
 
 type Fields = Record<string,string>;
 type Attempt = {key:string; values:Fields; prepared?:Fields};
-type ClearedAttempt = {storageKey:string; key:string};
+type ClearedAttempt = {storageKey:string; key:string; confirmed?:Fields};
 type FormControl = HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement;
 const attemptCleared='desk-write-attempt-cleared';
 const activeWrites=new Map<string,Promise<string>>();
@@ -70,10 +70,12 @@ function FormField({field,disabled,error,recheck,choiceValue,setChoice}:{
   </Field>;
 }
 
-function useFormAttempt(storageKey:string|undefined,fields:FormFieldDefinition[],saveChoice:(name:string,value:string)=>void) {
+function useFormAttempt(storageKey:string|undefined,fields:FormFieldDefinition[],saveChoice:(name:string,value:string)=>void,
+  onObservedSave?: (values:Fields)=>void) {
   const [pending,setPending]=useState(false);
   const formRef=useRef<HTMLFormElement>(null);
   const attempt=useRef<Attempt|undefined>(undefined);
+  const observedSave=useEffectEvent((values:Fields)=>onObservedSave?.(values));
 
   const restoreFields=useEffectEvent((values:Fields)=>{
     for(const [name,value] of Object.entries(values)){
@@ -104,21 +106,23 @@ function useFormAttempt(storageKey:string|undefined,fields:FormFieldDefinition[]
       if(cleared.storageKey!==storageKey || cleared.key!==attempt.current?.key) return;
       attempt.current=undefined;
       setPending(false);
+      if(cleared.confirmed) observedSave(cleared.confirmed);
     }
     window.addEventListener(attemptCleared,reflectClearedAttempt);
     return ()=>window.removeEventListener(attemptCleared,reflectClearedAttempt);
   },[storageKey]);
 
-  function clearAttempt(key:string){
-    if(storageKey && storedAttempt(storageKey)?.key===key){
-      try {
-        sessionStorage.removeItem(storageKey);
-        window.dispatchEvent(new CustomEvent<ClearedAttempt>(attemptCleared,{detail:{storageKey,key}}));
-      } catch {}
-    }
+  function clearAttempt(key:string,confirmed?:Fields){
+    // Leave the notification for other mounted forms observing this attempt.
     if(attempt.current?.key===key) {
       attempt.current=undefined;
       setPending(false);
+    }
+    if(storageKey && storedAttempt(storageKey)?.key===key){
+      try {
+        sessionStorage.removeItem(storageKey);
+        window.dispatchEvent(new CustomEvent<ClearedAttempt>(attemptCleared,{detail:{storageKey,key,confirmed}}));
+      } catch {}
     }
   }
 
@@ -199,13 +203,24 @@ function PendingWriteActions({busy,note,retryRef,retry,discard}:{
   </div>;
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,rejectionStatuses=[400,409]}:{
+function useConfirmedFormWrite(confirmed:Fields|undefined,locked:boolean,notify:((values:Fields)=>void)|undefined,clear:()=>void) {
+  const report=useEffectEvent((values:Fields)=>{
+    notify?.(values);
+    clear();
+  });
+  useEffect(()=>{
+    if(confirmed && !locked) report(confirmed);
+  },[confirmed,locked]);
+}
+
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,onConfirmed,rejectionStatuses=[400,409]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean; submitBlockedBy?:string;
   submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
-  deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; rejectionStatuses?:readonly number[];
+  deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; onConfirmed?:(values:Fields)=>void; rejectionStatuses?:readonly number[];
 }) {
   const [busy,setBusy]=useState(false);
+  const [confirmed,setConfirmed]=useState<Fields>();
   const [error,setError]=useState('');
   const errorId=useId();
   const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
@@ -217,9 +232,11 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   function saveChoice(name:string,value:string) {
     setChoices(current=>({...current,[name]:value}));
   }
-  const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice);
+  const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice,onConfirmed?setConfirmed:undefined);
   useObservedFormWrite(storageKey,submitting,setBusy,setError);
   const fieldsLocked=disabled || Boolean(storageKey && (busy || pending));
+
+  useConfirmedFormWrite(confirmed,busy||fieldsLocked,onConfirmed,()=>setConfirmed(undefined));
   function validateField(control:FormControl,selected?:string) {
     return validateFormControl(control,fields.find(field=>field.name===control.name),selected);
   }
@@ -267,8 +284,10 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       }
       key=attempt.current?.key;
       const result=await submit(attempt.current?.prepared ?? values,key);
-      if(key && result===true) clearAttempt(key);
-      else if(key) setPending(true);
+      if(result===true) {
+        if(key) clearAttempt(key,values);
+        if(onConfirmed) setConfirmed(values);
+      } else if(key) setPending(true);
       return '';
     }
     catch(error) {

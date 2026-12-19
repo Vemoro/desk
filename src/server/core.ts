@@ -60,6 +60,15 @@ export function createContact(data:z.infer<typeof schemas.contacts>,request?:Cre
   return request ? writeCreationOnce('contact_create_requests',request,data,write) : write(db);
 }
 
+export function createTask(data:z.infer<typeof schemas.tasks>,request?:CreateWriteRequest) {
+  if(!request) return db.begin(transaction=>saveTask(transaction,data));
+  const input={
+    ...data,project_id:data.project_id.toLowerCase(),status:data.status??'todo',
+    assignee_id:data.assignee_id?.toLowerCase()??null,due:data.due??null,description:data.description??'',
+  };
+  return writeCreationOnce('task_create_requests',request,input,transaction=>saveTask(transaction,input));
+}
+
 export class ContactFieldConflict extends DeskError {
   constructor(public currentFields:ContactFieldValues) {
     super(409,'Kontaktfelder wurden inzwischen geändert.','contact_fields_conflict');
@@ -151,28 +160,30 @@ export async function saveCore(table: Collection, data: Record<string, unknown>,
     });
   }
   if (table !== 'tasks') return saveCoreRow(db,table,data,id);
-  return db.begin(async transaction=>{
-    // The project never changes after task creation. Lock it before reading or writing card state.
-    const projectId=id ? required(await first<{project_id:string}>(transaction,
-      'SELECT project_id FROM tasks WHERE id=$1',[id])).project_id : data.project_id as string;
-    if(!(await lockKanban(transaction,projectId))) throw new DeskError(409,'Unzulässige Zuordnung oder ungültiger Wert.');
-    const prior=id ? required(await first<StoredTask>(transaction,
-      'SELECT * FROM tasks WHERE id=$1 FOR UPDATE',[id])) : undefined;
-    const changes=prior && expectedTaskFields ? guardedTaskChanges(data,prior,expectedTaskFields) : data;
-    if(prior && !Object.keys(changes).length) return prior;
-    const assignee=changes.assignee_id;
-    if(typeof assignee==='string' && prior?.assignee_id!==assignee.toLowerCase()) {
-      await requireAvailableAssignee(transaction,assignee);
-    }
-    const status=(changes.status ?? prior?.status ?? 'todo') as TaskStatus;
-    if(!prior || status!==prior.status) {
-      const position=await appendKanbanPosition(transaction,projectId,status);
-      const task=await saveCoreRow(transaction,table,changes,id);
-      await setKanbanPosition(transaction,task.id,position);
-      return task;
-    }
-    return saveCoreRow(transaction,table,changes,id);
-  });
+  return db.begin(transaction=>saveTask(transaction,data,id,expectedTaskFields));
+}
+
+async function saveTask(transaction:Query,data:Record<string,unknown>,id?:string,expectedTaskFields?:TaskFieldValues) {
+  // The project never changes after task creation. Lock it before reading or writing card state.
+  const projectId=id ? required(await first<{project_id:string}>(transaction,
+    'SELECT project_id FROM tasks WHERE id=$1',[id])).project_id : data.project_id as string;
+  if(!(await lockKanban(transaction,projectId))) throw new DeskError(409,'Unzulässige Zuordnung oder ungültiger Wert.');
+  const prior=id ? required(await first<StoredTask>(transaction,
+    'SELECT * FROM tasks WHERE id=$1 FOR UPDATE',[id])) : undefined;
+  const changes=prior && expectedTaskFields ? guardedTaskChanges(data,prior,expectedTaskFields) : data;
+  if(prior && !Object.keys(changes).length) return prior;
+  const assignee=changes.assignee_id;
+  if(typeof assignee==='string' && prior?.assignee_id!==assignee.toLowerCase()) {
+    await requireAvailableAssignee(transaction,assignee);
+  }
+  const status=(changes.status ?? prior?.status ?? 'todo') as TaskStatus;
+  if(!prior || status!==prior.status) {
+    const position=await appendKanbanPosition(transaction,projectId,status);
+    const task=await saveCoreRow(transaction,'tasks',changes,id);
+    await setKanbanPosition(transaction,task.id,position);
+    return task;
+  }
+  return saveCoreRow(transaction,'tasks',changes,id);
 }
 
 const transitions: Record<Stage, Stage[]> = {
