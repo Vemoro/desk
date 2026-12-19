@@ -149,6 +149,8 @@ Unter **Bestand je Lagerort** sucht **Bestand suchen** nach Teilen des Artikelna
 
 Ohne aktive Filter zeigt ein leerer Bestand den nächsten Schritt. **Wareneingang erfassen** öffnet das Buchungsformular. Fehlen die Stammdaten, öffnet **Neuer Artikel** oder **Neuer Lagerort** das passende Formular.
 
+Unter **Projektlager → Bestand je Lagerort** öffnet **Lagerort umbenennen** die Auswahl aller vorhandenen Lagerorte, auch solcher ohne Bestand. Wähle den Ort, korrigiere den Namen und bestätige mit **Namen speichern**. Desk zeigt den neuen Namen in Bestandslisten, Reservierungen, Lagerbewegungen und CSV-Dateien. Die bisherigen Mengen und Buchungen bleiben dem Ort zugeordnet. Ist der Name bereits vergeben, korrigiere die Eingabe am Feld **Neuer Name**.
+
 ### Ist-Kosten filtern
 
 In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und zugleich nach Quelle und Projektzuordnung filtern. Wählst du unter **Zuordnung filtern** den Eintrag **Ohne Zuordnung** und weist einem Beleg ein Projekt zu, verschwindet er aus der gefilterten Liste. Die Filter bleiben gesetzt. **Filter zurücksetzen** zeigt wieder alle Belege. Die Spalte **Kostenstelle** zeigt den am Beleg gespeicherten Wert. Bei einem Beleg ohne Kostenstelle steht dort „–“. Eine manuelle Projektzuordnung ändert diesen Belegwert nicht.
