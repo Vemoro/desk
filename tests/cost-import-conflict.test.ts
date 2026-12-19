@@ -203,6 +203,35 @@ async function waitForBlockedTransaction(locker:number) {
   throw new Error('Der konkurrierende Import wartete nicht auf die erwartete Transaktion.');
 }
 
+test('Geprüfter Import liest den konkurrierend angelegten Beleg nach der Indexsperre',()=>withWriter(async ({source,writer})=>{
+  const document=entry(source,'B-1');
+  const held=Promise.withResolvers<number>();
+  const release=Promise.withResolvers<void>();
+  const creating=db.begin(async transaction=>{
+    const locker=await first<{pid:number}>(transaction,'SELECT pg_backend_pid() AS pid');
+    await transaction.unsafe(`
+      INSERT INTO costs(source,reference,name,cents,cost_center) VALUES ($1,$2,$3,$4,$5)
+    `,[source,document.reference,document.name,document.cents,document.cost_center]);
+    held.resolve(locker!.pid);
+    await release.promise;
+  });
+  let importing:Promise<Response>|undefined;
+  try {
+    const locker=await Promise.race([held.promise,creating.then(()=>{throw new Error('Die Testsperre wurde vorzeitig aufgehoben.');})]);
+    importing=checked([
+      {...entry(source,'B-2'),expected_document:null},{...document,cents:2000,expected_document:null},
+    ],writer);
+    await waitForBlockedTransaction(locker);
+    release.resolve();
+    await conflicted(await importing,source,'B-1',original);
+    expect(await stored(source,'B-1')).toMatchObject(original);
+    expect(await stored(source,'B-2')).toBeUndefined();
+  } finally {
+    release.resolve();
+    await Promise.allSettled([creating,importing]);
+  }
+}),10_000);
+
 test('Geprüfter Import erhält eine parallel aufgehobene Projektzuordnung',()=>withWriter(async ({source,writer})=>{
   const document={...entry(source,'B-1'),cost_center:source};
   const contact=await saveCore('contacts',{name:'Muster Auftragsservice'});
