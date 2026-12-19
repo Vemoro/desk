@@ -106,7 +106,7 @@ function useFormAttempt(storageKey:string|undefined,fields:FormFieldDefinition[]
       if(cleared.storageKey!==storageKey || cleared.key!==attempt.current?.key) return;
       attempt.current=undefined;
       setPending(false);
-      if(custom.detail.confirmed) observedSave(custom.detail.confirmed);
+      if(cleared.confirmed) observedSave(cleared.confirmed);
     }
     window.addEventListener(attemptCleared,reflectClearedAttempt);
     return ()=>window.removeEventListener(attemptCleared,reflectClearedAttempt);
