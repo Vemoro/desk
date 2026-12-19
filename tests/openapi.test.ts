@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','lines','costs','planning~1reservations'].includes(operation[1]) ? [
+        ...(['contacts','projects','lines','costs','reservations','planning~1reservations'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -255,7 +255,16 @@ test('OpenAPI veröffentlicht für Kontaktlisten nur die öffentlichen Felder',a
 
 test('OpenAPI beschreibt die buchbare Menge und die offene Ausgabe je Reservierung',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
-  const item='/paths/~1reservations/get/responses/200/content/application~1json/schema/items';
+  const operation='/paths/~1reservations/get';
+  const item=operation+'/responses/200/content/application~1json/schema/items';
+  const parameters=byPath.get(operation+'/parameters') as {name:string;required?:boolean;schema:object}[];
+  const cursor=parameters.find(parameter=>parameter.name==='cursor');
+  expect(cursor?.required).toBe(false);
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const validCursor=schemas.compile(cursor!.schema);
+  expect(validCursor('start')).toBe(true);
+  expect(validCursor(crypto.randomUUID())).toBe(true);
+  expect(validCursor('unbekannt')).toBe(false);
   expect(byPath.get(item+'/required')).toEqual(expect.arrayContaining(['bookable_quantity','checked_out']));
   expect(byPath.get(item+'/properties/bookable_quantity')).toMatchObject({type:'integer',minimum:0,description:expect.stringContaining('physischem Bestand')});
   expect(byPath.get(item+'/properties/checked_out')).toMatchObject({type:'integer',description:expect.stringContaining('Rückgaben')});
