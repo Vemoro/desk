@@ -130,6 +130,9 @@ test('Zurückgekehrte Schnellerfassung räumt den bestätigten Entwurf auf',asyn
     await page.getByRole('link',{name:'Kanban',exact:true}).click();
     await expect(titleField(page)).toHaveValue(title);
     await expect(titleField(page)).toBeDisabled();
+    const summary=column(page).getByText('Karte hinzufügen',{exact:true});
+    await summary.focus();
+    await expect(summary).toBeFocused();
     releaseReply();
     await expect(titleField(page)).toBeEnabled();
     await expect(titleField(page)).toBeEmpty();
