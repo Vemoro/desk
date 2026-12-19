@@ -32,10 +32,11 @@ export function projectChoices(projects:Row[],contacts:Row[]):ObjectOption[] {
     detail:[names.get(project.contact_id),project.cost_center,project.due&&calendarDate(project.due)].filter(Boolean).join(' · ')}));
 }
 
-export function ObjectChoice({label,name,value,choices,required,disabled,busy,error,hint,describedBy,emptyLabel='Ohne Auswahl',hideLabel,onChoose,onFocus,onBlur}:{
+export function ObjectChoice({label,name,value,choices,required,disabled,busy,error,hint,describedBy,emptyLabel='Ohne Auswahl',hideLabel,onChoose,onOpen,onFocus,onBlur}:{
   label:string;name?:string;value:string;choices:ObjectOption[];required?:boolean;disabled?:boolean;busy?:boolean;
   error?:string;hint?:string;describedBy?:string;emptyLabel?:string;hideLabel?:boolean;
   onChoose:(value:string,input:HTMLInputElement)=>void;
+  onOpen?:()=>void;
   onFocus?:(event:FocusEvent<HTMLInputElement>)=>void;onBlur?:(event:FocusEvent<HTMLInputElement>)=>void;
 }) {
   const [open,setOpen]=useState(false);
@@ -48,7 +49,9 @@ export function ObjectChoice({label,name,value,choices,required,disabled,busy,er
     ? [selected.label,ambiguous?optionDetail(selected,!!duplicate):undefined].filter(Boolean).join(' · ')
     : value?'Auswahl nicht verfügbar':'';
   function openChoice() {
-    if(!disabled && !busy) setOpen(true);
+    if(disabled || busy) return;
+    onOpen?.();
+    setOpen(true);
   }
   function close(next?:string) {
     setOpen(false);

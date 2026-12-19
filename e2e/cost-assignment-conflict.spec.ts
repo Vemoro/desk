@@ -1,5 +1,5 @@
 import { expect,test,type Page,type Response } from '@playwright/test';
-import { chooseObject,projectByName,signIn } from './session';
+import { chooseObject,holdRoute,projectByName,signIn } from './session';
 
 async function openCosts(page:Page) {
   await page.getByRole('navigation',{name:'Hauptnavigation'})
@@ -94,4 +94,101 @@ test('Eine konkurrierend gelöste Belegzuordnung bleibt außerhalb der gefiltert
   } finally {
     await otherContext.close();
   }
+});
+
+test('Eine Aktualisierung im offenen Projektdialog ersetzt die geprüfte Zuordnung nicht',async({page})=>{
+  await signIn(page);
+  const first=await projectByName(page,'Büroinstallation Westflügel');
+  const second=await projectByName(page,'Veranstaltungsbetreuung im Kulturhaus');
+  const origin=new URL(page.url()).origin;
+  const reference='KONFLIKT-'+crypto.randomUUID();
+  const parallelReference=reference+'-PARALLEL';
+  const seeded=await page.request.post('/api/v1/costs',{headers:{Origin:origin},data:{entries:[
+    {project_id:first.id,source:'manual',reference,name:'Musterbeleg mit offenem Projektdialog',cents:100},
+    {project_id:first.id,source:'manual',reference:parallelReference,name:'Musterbeleg für Aktualisierung',cents:100},
+  ]}});
+  expect(seeded.status(),await seeded.text()).toBe(201);
+  const costs=await seeded.json() as {id:string;reference:string}[];
+  const cost=costs.find(row=>row.reference===reference)!;
+  const path='/api/v1/costs/'+cost.id;
+  await page.reload();
+  await openCosts(page);
+  const choiceName='Projekt für '+reference;
+  const choice=page.getByRole('combobox',{name:choiceName,exact:true,includeHidden:true});
+  await expect(choice).toHaveValue(first.name);
+
+  const pendingReload=holdRoute();
+  await page.route(/\/api\/v1\/costs\?/,pendingReload.resolve,{times:1});
+  await chooseObject(page,page.getByRole('combobox',{name:'Projekt für '+parallelReference,exact:true}),second.name);
+  const reload=await pendingReload.request;
+  await choice.press('Enter');
+  const dialog=page.getByRole('dialog',{name:choiceName+' wählen'});
+  await expect(dialog.getByRole('button').filter({hasText:first.name})).toHaveAttribute('aria-current','true');
+
+  const removed=await page.request.patch(path,{headers:{Origin:origin},data:{project_id:null}});
+  expect(removed.status()).toBe(200);
+  await reload.continue();
+  await expect(choice).toHaveAttribute('data-choice-value','');
+
+  const written=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
+  await dialog.getByRole('searchbox').fill(second.name);
+  await page.keyboard.press('Enter');
+  const response=await written;
+  expect(response.status(),JSON.stringify(response.request().postDataJSON())).toBe(409);
+  expect(response.request().postDataJSON()).toMatchObject({
+    project_id:second.id,expected_assignment:{project_id:first.id,auto_assignment_blocked:false},
+  });
+  await expect(page.getByRole('region',{name:'Zuordnung für '+reference+' prüfen',exact:true})).toContainText('Ohne Zuordnung');
+});
+
+async function openStaleCostChoice(page:Page) {
+  await signIn(page);
+  const first=await projectByName(page,'Büroinstallation Westflügel');
+  const second=await projectByName(page,'Veranstaltungsbetreuung im Kulturhaus');
+  const origin=new URL(page.url()).origin;
+  const reference='KONFLIKT-'+crypto.randomUUID();
+  const seeded=await page.request.post('/api/v1/costs',{headers:{Origin:origin},data:{entries:[
+    {project_id:first.id,source:'manual',reference,name:'Musterbeleg mit veralteter Zuordnung',cents:100},
+  ]}});
+  expect(seeded.status(),await seeded.text()).toBe(201);
+  const [cost]=await seeded.json() as {id:string}[];
+  const path='/api/v1/costs/'+cost.id;
+  await page.reload();
+  await openCosts(page);
+  const choice=page.getByRole('combobox',{name:'Projekt für '+reference,exact:true});
+  await expect(choice).toHaveValue(first.name);
+  const removed=await page.request.patch(path,{headers:{Origin:origin},data:{project_id:null}});
+  expect(removed.status()).toBe(200);
+  const notice=page.getByRole('region',{name:'Zuordnung für '+reference+' prüfen',exact:true});
+  return {choice,notice,path,reference,targetProject:second.name};
+}
+
+test('Ein später Zuordnungskonflikt lässt den Fokus beim weiter verwendeten Suchfeld',async({page})=>{
+  const {choice,notice,path,reference,targetProject}=await openStaleCostChoice(page);
+  const delayed=holdRoute();
+  await page.route('**'+path,delayed.resolve,{times:1});
+  await chooseObject(page,choice,targetProject);
+  const request=await delayed.request;
+  const search=page.getByRole('searchbox',{name:'Belege suchen'});
+  await search.fill(reference);
+  await expect(search).toBeFocused();
+  await request.continue();
+  await expect(notice.getByRole('alert')).toHaveText('Die Zuordnung wurde inzwischen geändert.');
+  await expect(search).toBeFocused();
+});
+
+test('Der Prüfhinweis bleibt während der erneuten Zuordnung und bei einem Fehler erreichbar',async({page})=>{
+  const {choice,notice,path,targetProject}=await openStaleCostChoice(page);
+  await chooseObject(page,choice,targetProject);
+  await expect(notice).toBeVisible();
+  const delayed=holdRoute();
+  await page.route('**'+path,delayed.resolve,{times:1});
+  await chooseObject(page,notice.getByRole('combobox'),targetProject);
+  const request=await delayed.request;
+  const close=notice.getByRole('button',{name:'Hinweis schließen',exact:true});
+  await expect(close).toBeDisabled();
+  const error='Synthetischer Fehler beim erneuten Zuordnen.';
+  await request.fulfill({status:500,json:{error}});
+  await expect(notice.getByText(error,{exact:true})).toBeVisible();
+  await expect(close).toBeEnabled();
 });

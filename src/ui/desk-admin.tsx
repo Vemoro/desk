@@ -70,7 +70,7 @@ export function Costs({data,run}:{data:Data;run:Run}) {
       <CostAssignmentReview update={update} row={row} state={stateFor(row)} choices={choices} run={run}
         onUpdate={next=>{
           record(next);
-          if(!next.conflict) assignmentFilter.current?.focus();
+          if(!next.conflict && next.restoreFocus) assignmentFilter.current?.focus();
         }} onDismiss={()=>{dismiss(row.id);assignmentFilter.current?.focus();}}/>
     </div>;
   })}{visibleCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={visibleCosts.map(row=>({key:row.id,cells:[

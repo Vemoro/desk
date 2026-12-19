@@ -151,7 +151,7 @@ Ohne aktive Filter zeigt ein leerer Bestand den nächsten Schritt. **Wareneingan
 
 In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und zugleich nach Quelle und Projektzuordnung filtern. Wählst du unter **Zuordnung filtern** den Eintrag **Ohne Zuordnung** und weist einem Beleg ein Projekt zu, verschwindet er aus der gefilterten Liste. Die Filter bleiben gesetzt. **Filter zurücksetzen** zeigt wieder alle Belege. Die Spalte **Kostenstelle** zeigt den am Beleg gespeicherten Wert. Bei einem Beleg ohne Kostenstelle steht dort „–“. Eine manuelle Projektzuordnung ändert diesen Belegwert nicht.
 
-Hat sich die Zuordnung seit dem Laden der Zeile geändert, öffnet Desk **Zuordnung für … prüfen**. Der Hinweis nennt den Beleg, das gespeicherte Projekt oder **Ohne Zuordnung** und gegebenenfalls die Sperre der automatischen Zuordnung. Der Hinweis bleibt erreichbar, wenn der Beleg aus der gefilterten Tabelle fällt. Wähle dort anhand des aktuellen Stands ein Projekt oder schließe den Hinweis.
+Beim Speichern prüft Desk die Zuordnung gegen den Stand beim Öffnen der Projektauswahl. Bei einer Abweichung öffnet Desk **Zuordnung für … prüfen**. Der Hinweis nennt den Beleg, das gespeicherte Projekt oder **Ohne Zuordnung** und gegebenenfalls die Sperre der automatischen Zuordnung. Der Hinweis bleibt erreichbar, wenn der Beleg aus der gefilterten Tabelle fällt. Wähle dort anhand des aktuellen Stands ein Projekt oder schließe den Hinweis.
 
 Entfernst du das Projekt eines Belegs bewusst, bleibt der Beleg beim wiederholten CSV-Import ohne Projekt. Belegdaten wie der Betrag können sich dabei aktualisieren. Die Importvorschau zeigt **Zuordnung bewusst aufgehoben**. Du kannst dem Beleg später wieder ein Projekt zuweisen.
 
