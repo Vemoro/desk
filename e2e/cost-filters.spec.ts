@@ -14,7 +14,9 @@ test('Ist-Kosten filtern und einen sichtbaren Beleg zuordnen',async({page})=>{
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id:'projekt',name:'Büroinstallation',stage:'planning'}]}));
   await page.route('**/api/v1/costs/a',route=>{
     expect(route.request().method()).toBe('PATCH');
-    expect(route.request().postDataJSON()).toEqual({project_id:'projekt'});
+    expect(route.request().postDataJSON()).toEqual({
+      project_id:'projekt',expected_assignment:{project_id:null,auto_assignment_blocked:false},
+    });
     if(rejectAssignment){
       rejectAssignment=false;
       return route.fulfill({status:409,json:{error:'Zuordnung vorübergehend nicht möglich.'}});

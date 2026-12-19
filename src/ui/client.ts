@@ -40,7 +40,7 @@ export function inventoryName(items:Row[], id:string) {
 }
 
 export class ApiError extends Error {
-  constructor(public status:number,message:string,public code?:string) { super(message); }
+  constructor(public status:number,message:string,public code?:string,public data?:unknown) { super(message); }
 }
 
 export async function api<T = any>(path:string,method='GET',input?:unknown,requestKey?:string,expectedAccount?:string):Promise<T> {
@@ -63,7 +63,7 @@ export async function api<T = any>(path:string,method='GET',input?:unknown,reque
     const message=problem?.error;
     const code=typeof problem?.code==='string' ? problem.code : undefined;
     throw new ApiError(response.status,typeof message==='string' && message.trim()
-      ? message : `Die Aktion konnte nicht abgeschlossen werden (HTTP ${response.status}).`,code);
+      ? message : `Die Aktion konnte nicht abgeschlossen werden (HTTP ${response.status}).`,code,problem);
   }
   return result as T;
 }

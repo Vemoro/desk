@@ -5,10 +5,10 @@ import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
-import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
+import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse, taskResponse } from './contracts';
-import { assignCost, changeStage, controlling, createContact, createProject, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
+import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
@@ -29,6 +29,7 @@ type Operation = {
   run: (context: Context, input: unknown) => Promise<unknown>;
   input?: z.ZodType;
   response?: z.ZodType;
+  conflictResponse?: z.ZodType;
   fileResponse?: boolean;
   keyed?: boolean;
   expectAccount?: boolean;
@@ -45,7 +46,7 @@ function get(path: string, summary: string, run: (context: Context) => Promise<u
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
-function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'> = {}) {
+function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'|'conflictResponse'> = {}) {
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
@@ -144,7 +145,9 @@ action('POST','/costs/manual','Manuellen Ist-Kosten-Beleg speichern',manualCostI
     'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ändere die Projektzuordnung in der Zeile des vorhandenen Belegs.'));
 action('PATCH','/costs/manual/checked','Manuellen Beleg anlegen oder die geprüfte Korrektur anwenden',checkedManualCostInput,
   (_,input)=>saveCheckedManualCost(input),{response:checkedManualCostResponse});
-action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,({path},input)=>assignCost(path[1],input.project_id));
+action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,
+  ({path},input)=>assignCost(path[1],input.project_id,input.expected_assignment),
+  {conflictResponse:costAssignmentConflictResponse.or(z.strictObject({error:z.string()}))});
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input),
   {response:habenContactResponse});
@@ -227,6 +230,9 @@ export async function handle(request: Request) {
     const body = await readJson(request).then(value=>()=>value, error=>()=>{throw error;});
     return await withAccountAccess(route.accountAccess, query=>dispatch(query,body));
   } catch (error) {
+    if(error instanceof CostAssignmentConflict) return json({
+      error:error.message,code:error.code,current_assignment:error.current,
+    },error.status);
     if (error instanceof DeskError) return json({ error:error.message, ...(error.code ? {code:error.code} : {}) },error.status);
     if (error instanceof z.ZodError) return json({ error:error.issues.map((issue)=>`${issue.path.join('.') || 'Eingabe'}: ${issue.message}`).join('; '),code:'invalid_input' },400);
     const databaseError = error as { errno?:string; code?:string; constraint?:string };
@@ -279,7 +285,9 @@ function openApi() {
         ...(op.fileResponse ? {content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}} : {}),
       }, 400:{description:'Ungültige Eingabe'},
         401:{description:'Anmeldung erforderlich'},403:{description:'Zugriff verweigert'},
-        ...(op.fileResponse ? {404:{description:'Anhang im verknüpften Ticket nicht verfügbar'}} : {}),409:{description:'Konflikt'} },
+        ...(op.fileResponse ? {404:{description:'Anhang im verknüpften Ticket nicht verfügbar'}} : {}),
+        409:{description:'Konflikt',
+          ...(op.conflictResponse ? {content:{'application/json':{schema:z.toJSONSchema(op.conflictResponse,{target:'draft-2020-12'})}}} : {})} },
     };
   }
   return { openapi:'3.1.0',info:{title:'Desk API',version:'1.0.0'},servers:[{url:'/api/v1'}],paths,

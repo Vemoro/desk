@@ -174,7 +174,14 @@ export const costBatch = z.strictObject({
   }).describe('Jede Kombination aus Quelle und Belegreferenz darf innerhalb einer Anfrage nach Entfernen äußeren Leerraums höchstens einmal vorkommen. '
     +'Bei der UTF-8-Kodierung werden einzelne UTF-16-Surrogate durch U+FFFD ersetzt. Die Zeilennummern beginnen bei 1.'),
 });
-export const costAssignment = z.strictObject({ project_id: id.nullable() });
+export const costAssignmentState=z.strictObject({project_id:id.nullable(),auto_assignment_blocked:z.boolean()});
+export type CostAssignmentState=z.infer<typeof costAssignmentState>;
+export const costAssignmentConflictResponse=z.strictObject({
+  error:z.string(),code:z.literal('cost_assignment_conflict'),current_assignment:costAssignmentState,
+});
+export const costAssignment = z.strictObject({
+  project_id:id.nullable(),expected_assignment:costAssignmentState.optional(),
+});
 export const habenOfferInput = z.strictObject({ id });
 const habenOrigin=z.url().max(500);
 export const habenContactInput = z.union([

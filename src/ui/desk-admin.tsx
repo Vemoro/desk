@@ -1,13 +1,14 @@
 import { Field } from './field';
 import { CostImport } from './cost-import';
 import { ListEmpty } from './list-page';
-import { useEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, euros, type Row } from './client';
 import type { Data } from './projects';
 import { Expand, Form, ConfirmDialog, noWrite, Panel, Pill, Table, type Confirmation, type Run } from './widgets';
 import { SettingsLayout, type SettingsArea } from './settings-navigation';
-import { ObjectChoice, projectChoices, type ObjectOption } from './object-choice';
+import { projectChoices } from './object-choice';
 import { ManualCostForm } from './manual-cost-form';
+import { assignmentLabel, CostAssignmentReview, CostProjectChoice, useCostAssignments } from './cost-assignments';
 
 const costSources=new Map([['manual','Manuell'],['haben-export','Haben-Export'],['demo','Demo']]);
 
@@ -22,12 +23,13 @@ export function Costs({data,run}:{data:Data;run:Run}) {
   const searchInput=useRef<HTMLInputElement>(null);
   const assignmentFilter=useRef<HTMLSelectElement>(null);
   const focusedAssignment=useRef<HTMLInputElement|null>(null);
+  const {stateFor,record,dismiss,conflicts,hasConflict}=useCostAssignments();
   const term=query.trim().toLowerCase();
   const sources=Array.from(new Set(data.costs.map(row=>row.source))).sort();
   const visibleCosts=data.costs.filter(row=>
     (!term || [row.reference,row.name].some(value=>value.toLowerCase().includes(term)))
     && (!source || row.source===source)
-    && (!assignment || Boolean(row.project_id)===(assignment==='assigned')));
+    && (!assignment || Boolean(stateFor(row).project_id)===(assignment==='assigned')));
   const filterActive=Boolean(term || source || assignment);
 
   useEffect(()=>{
@@ -62,48 +64,24 @@ export function Costs({data,run}:{data:Data;run:Run}) {
       <option value="">Alle Belege</option><option value="assigned">Zugeordnet</option><option value="unassigned">Ohne Zuordnung</option>
     </select>}</Field>
     <button type="button" disabled={!query&&!source&&!assignment} onClick={resetFilters}>Filter zurücksetzen</button>
-  </div>{visibleCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={visibleCosts.map(row=>({key:row.id,cells:[
+  </div>{conflicts.map(update=>{
+    const row=data.costs.find(cost=>cost.id===update.row.id)??update.row;
+    return <div key={row.id} className="panel-body">
+      <CostAssignmentReview update={update} row={row} state={stateFor(row)} choices={choices} run={run}
+        onUpdate={next=>{
+          record(next);
+          if(!next.conflict) assignmentFilter.current?.focus();
+        }} onDismiss={()=>{dismiss(row.id);assignmentFilter.current?.focus();}}/>
+    </div>;
+  })}{visibleCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={visibleCosts.map(row=>({key:row.id,cells:[
     row.reference,row.name,costSourceLabel(row.source),euros(row.cents),
     <span className="cost-center-value">{row.cost_center?.trim() ? row.cost_center : '–'}</span>,
-    <CostProjectChoice row={row} choices={choices} run={run}
+    hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
       onFocus={event=>{focusedAssignment.current=event.currentTarget;}}
       onBlur={event=>{
         if(event.relatedTarget && focusedAssignment.current===event.currentTarget) focusedAssignment.current=null;
       }}/>,
   ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}</Panel>;
-}
-
-function CostProjectChoice({row,choices,run,onFocus,onBlur}:{
-  row:Row;choices:ObjectOption[];run:Run;
-  onFocus:(event:FocusEvent<HTMLInputElement>)=>void;onBlur:(event:FocusEvent<HTMLInputElement>)=>void;
-}) {
-  const [error,setError]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [saved,setSaved]=useState<{row:Row;value:string}>();
-  const pending=useRef(false);
-  const previous=String(row.project_id??'');
-  const value=saved?.row===row?saved.value:previous;
-
-  async function select(projectId:string) {
-    if(pending.current || value===projectId) return;
-    pending.current=true;
-    setBusy(true);
-    setError('');
-    try {
-      await run(()=>api('costs/'+row.id,'PATCH',{project_id:projectId||null}),'Zuordnung gespeichert.',{
-        reportInlineError:true,onSaved:()=>setSaved({row,value:projectId}),
-      });
-    } catch(problem) {
-      setError(problem instanceof Error?problem.message:'Die Zuordnung konnte nicht gespeichert werden.');
-    } finally {
-      pending.current=false;
-      setBusy(false);
-    }
-  }
-
-  return <ObjectChoice label={`Projekt für ${row.reference}`} hideLabel value={value} choices={choices}
-    emptyLabel="Ohne Zuordnung" busy={busy} error={error} onFocus={onFocus} onBlur={onBlur}
-    onChoose={projectId=>void select(projectId)}/>;
 }
 
 type SettingsHeading=RefObject<HTMLHeadingElement|null>;
