@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect,test,type Page } from '@playwright/test';
-import { project,signIn } from './session';
+import { project,projectByName,signIn } from './session';
 
 const projectName='Veranstaltungsbetreuung im Kulturhaus';
 
@@ -8,8 +8,7 @@ async function planningFixture(page:Page) {
   await signIn(page);
   const api=page.request;
   const headers={Origin:new URL(page.url()).origin};
-  const items=await (await api.get('/api/v1/projects')).json();
-  const current=items.find((row:{name:string})=>row.name===projectName);
+  const current=await projectByName(page,projectName);
   const users=await (await api.get('/api/v1/users')).json();
   const person=users.find((row:{name:string})=>row.name==='Mira Muster');
   async function reserve(starts_at:string,ends_at:string,firm=false) {

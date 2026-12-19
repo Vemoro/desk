@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { projectStageDialog } from './project-stage-dialog';
 import { holdRoute, project, signIn } from './session';
 
 const initialDue='2033-04-15';
@@ -208,6 +209,7 @@ test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Pro
   await page.route('**/api/v1/projects?*',route=>
     route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
   await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+  await projectStageDialog(page,'Abgesagt').confirm.click();
   const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
   await expect(retry).toBeVisible();
   const remoteName=name+' aktualisiert';
@@ -229,6 +231,7 @@ test('Ein teilweise eingegebener Termin bleibt bei der Aktualisierung erhalten',
   await page.route('**/api/v1/projects?*',route=>
     route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
   await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+  await projectStageDialog(page,'Abgesagt').confirm.click();
   const refresh=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
   await expect(refresh).toBeVisible();
   const newerName=name+' aktualisiert';
@@ -277,6 +280,7 @@ for(const sameField of [false,true]) test(`Eine verspätete PATCH-Antwort erhäl
       const changed=await other.request.patch(path,{headers,data:{name:newerName}});
       expect(changed.ok()).toBeTruthy();
       await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+      await projectStageDialog(page,'Abgesagt').confirm.click();
       await expect(page.getByRole('heading',{name:newerName,exact:true})).toBeVisible();
       await page.route('**/api/v1/projects?*',route=>
         route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
@@ -296,6 +300,7 @@ test('Ein nachgeladener Vorgangslink bleibt bei einer offenen Kommunikationsnoti
   await page.route('**/api/v1/projects?*',route=>
     route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}}),{times:1});
   await page.getByRole('button',{name:'Abgesagt',exact:true}).click();
+  await projectStageDialog(page,'Abgesagt').confirm.click();
   const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
   await expect(retry).toBeVisible();
   const reread=holdRoute();
