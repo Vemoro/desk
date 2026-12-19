@@ -62,6 +62,33 @@ test('OpenAPI beschreibt den eindeutigen Belegschlüssel im Kostenimport',async(
   expect(description).toContain('U+FFFD');
 });
 
+test('OpenAPI beschreibt den optionalen erwarteten Zuordnungsstand für Kosten',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1costs~1{id}/patch/requestBody/content/application~1json/schema';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const validate=schemas.compile(byPath.get(path) as object);
+  const project_id=crypto.randomUUID();
+  expect(validate({project_id})).toBe(true);
+  expect(validate({project_id,expected_assignment:{project_id:null,auto_assignment_blocked:true}})).toBe(true);
+  expect(validate({project_id:null,expected_assignment:{project_id,auto_assignment_blocked:false}})).toBe(true);
+  expect(validate({project_id,expected_assignment:{project_id:null}})).toBe(false);
+  expect(validate({project_id,expected_assignment:{auto_assignment_blocked:false}})).toBe(false);
+  expect(validate({project_id,expected_assignment:{project_id:'kein UUID',auto_assignment_blocked:false}})).toBe(false);
+});
+
+test('OpenAPI beschreibt den aktuellen Zuordnungsstand bei einem Kostenkonflikt',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1costs~1{id}/patch/responses/409/content/application~1json/schema';
+  expect(byPath.has(path)).toBe(true);
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const validate=schemas.compile(byPath.get(path) as object);
+  const conflict={error:'Die Zuordnung hat sich geändert.',code:'cost_assignment_conflict'};
+  expect(validate({...conflict,current_assignment:{project_id:null,auto_assignment_blocked:true}})).toBe(true);
+  expect(validate({...conflict,current_assignment:{project_id:crypto.randomUUID(),auto_assignment_blocked:false}})).toBe(true);
+  expect(validate(conflict)).toBe(false);
+  expect(validate({error:'Unzulässige Zuordnung oder ungültiger Wert.'})).toBe(true);
+});
+
 test('OpenAPI beschreibt den optionalen Vorgangsschlüssel und die vollständige Antwort der Projektanlage',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const action='/paths/~1projects/post';
