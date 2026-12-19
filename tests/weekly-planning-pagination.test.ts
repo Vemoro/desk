@@ -14,7 +14,7 @@ const interval={from:'2088-07-12T02:00:00+02:00',to:'2088-07-19T02:00:00+02:00'}
 const bookingId=(index:number)=>`ffffffff-ffff-4fff-bfff-${String(index).padStart(12,'0')}`;
 
 test('Wochenplanung setzt nach einer Terminverschiebung am letzten Bezeichner fort',async()=>{
-  const account=required(await createAccount({role:'member',name:'Muster Disposition',
+  const account=required(await createAccount({role:'admin',name:'Muster Disposition',
     email:`${crypto.randomUUID()}@example.test`,password:'muster-test-passwort'}));
   const reader=await createToken(account,{label:'Woche lesen',scope:'read'});
   const writer=await createToken(account,{label:'Termin verschieben',scope:'write'});
