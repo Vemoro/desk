@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { all, api, ApiError, type Row } from './client';
+import { loadProjects } from './project-list-data';
 import type { Data } from './projects';
 import type { Person } from './navigation';
 import { applyConfirmedProjectFields, projectFieldWriter } from './project-field-write';
@@ -33,7 +34,7 @@ export function useDeskData(resetUi:()=>void) {
     try {
       const [integrations,...result]=await Promise.all([api('integrations'),...collections.map((collection)=>
         collection==='tasks'?api<Row[]>('tasks/kanban'):
-          collection==='users'||collection==='stock'?api<Row[]>(collection):all(collection),
+          collection==='projects'?loadProjects():collection==='users'||collection==='stock'?api<Row[]>(collection):all(collection),
       )]);
       if(!isCurrent()) return false;
       setFlags(integrations);

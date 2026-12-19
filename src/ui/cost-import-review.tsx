@@ -1,7 +1,8 @@
 import type { RefObject } from 'react';
 import type { z } from 'zod';
 import { costBatchLimit, type costImportConflictResponse, type CostImportDocument } from '../server/contracts';
-import { all, api, euros, type Row } from './client';
+import { api, euros, type Row } from './client';
+import { loadProjects } from './project-list-data';
 import type { CostPreviewRow } from './cost-csv';
 import { Table } from './widgets';
 
@@ -15,7 +16,7 @@ export async function loadCostImportPreview(rows:CostPreviewRow[]):Promise<CostI
   const entries=rows.flatMap(({entry})=>entry ? [{source:entry.source,reference:entry.reference}] : []);
   if(!entries.length || entries.length>costBatchLimit) return {rows,costs:new Map(),projects:[]};
   const [costs,projects]=await Promise.all([
-    api<Row[]>('costs/import/preview','POST',{entries}),all('projects'),
+    api<Row[]>('costs/import/preview','POST',{entries}),loadProjects(),
   ]);
   return {rows,costs:new Map(costs.map(cost=>[cost.reference,cost])),projects};
 }

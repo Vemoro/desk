@@ -27,6 +27,11 @@ export async function listCore(table: Collection, limit: number, offset: number)
   return rows(db, `SELECT ${selected[table]} FROM ${table} ORDER BY ${table === 'lines' ? 'kind,name' : 'name'},id LIMIT $1 OFFSET $2`, [limit, offset]);
 }
 
+export async function listProjectsById(limit: number, cursor: string) {
+  if(cursor==='start') return rows(db,'SELECT * FROM projects ORDER BY id LIMIT $1',[limit]);
+  return rows(db,'SELECT * FROM projects WHERE id>$1 ORDER BY id LIMIT $2',[cursor,limit]);
+}
+
 export async function getCore(table: Collection, id: string) {
   return required(await first<{id:string} & Record<string,unknown>>(db, `SELECT ${selected[table]} FROM ${table} WHERE id=$1`, [id]));
 }
