@@ -65,6 +65,21 @@ async function renameBetweenPages(page:Page,rename:()=>Promise<void>) {
   return {pages,stop:()=>page.unroute(projectList,route)};
 }
 
+async function checkReloadAfterFailedPage(page:Page,marker:string) {
+  const failFollowUp=(request:Route)=>firstPage(new URL(request.request().url()))
+    ? request.continue() : request.fulfill({status:503,json:{error:'Musterfehler auf Folgeseite'}});
+  await page.route(projectList,failFollowUp);
+  await page.reload();
+  await expect(page.getByRole('alert')).toHaveText('Desk-Daten konnten nicht geladen werden.');
+  await expect(page.getByRole('heading',{name:'Ist-Kosten',exact:true})).toBeHidden();
+  await page.unroute(projectList,failFollowUp);
+
+  await page.reload();
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projekte',exact:true}).click();
+  await page.getByRole('searchbox',{name:'Projekte suchen'}).fill(marker.trim());
+  await expect(page.getByRole('row').getByRole('button',{name:new RegExp(marker)})).toHaveCount(pageSize+1);
+}
+
 test('Projektliste, Suche, Auswahl und CSV-Vorschau finden Projekte trotz einer Umbenennung an der Seitengrenze',async({page})=>{
   const data=await fixture(page);
   const target=data.projects.at(-1)!;
@@ -113,5 +128,6 @@ test('Projektliste, Suche, Auswahl und CSV-Vorschau finden Projekte trotz einer 
     await expect(preview.getByRole('row').filter({hasText:'B-333'})).toContainText(target.name);
     await costPreview.stop();
     expect(costPreview.pages[0]).toHaveLength(pageSize);
+    await checkReloadAfterFailedPage(page,data.marker);
   } finally { await data.cleanup(); }
 });

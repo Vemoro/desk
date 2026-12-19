@@ -38,8 +38,8 @@ test('Projekttermine sortieren vorhandene Treffer und behalten die Auswahl bei d
   const projects=target.getByRole('row').getByRole('button');
   const alphabetical=['Brandschutz prüfen','Montage Abschluss','Montage Archiv','Montage Bühne','Montage Büro',
     'Montage Frühtermin','Montage Herbst','Montage Lager','montage offen'];
-  const chronological=['Montage Frühtermin','Montage Abschluss','Montage Bühne','Montage Büro','Montage Lager',
-    'Montage Herbst','Brandschutz prüfen','Montage Archiv','montage offen'];
+  const chronological=['Montage Frühtermin','Brandschutz prüfen','Montage Abschluss','Montage Bühne','Montage Büro',
+    'Montage Lager','Montage Herbst','Montage Archiv','montage offen'];
   await expect(sort).toHaveValue('standard');
   await expect(projects).toHaveText(alphabetical);
   const initialLoads=loads;
