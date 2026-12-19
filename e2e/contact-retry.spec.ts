@@ -162,6 +162,7 @@ for(const theme of ['light','dark'] as const) {
       const expected=[existing.id,calls[0].id].sort();
       expect(await savedContactIds(page,draft.name)).toEqual(expected);
 
+      await expect(retryButton(page)).toBeFocused();
       const detail=await reloadAndRetry(page,revised);
       await expect(detail.getByLabel('Notiz',{exact:true})).toHaveValue(revised.notes);
       expect(calls).toHaveLength(2);
