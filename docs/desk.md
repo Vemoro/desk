@@ -157,6 +157,8 @@ Die Artikel- und Lagerortauswahl beim Wareneingang sowie der Lagerortfilter folg
 
 Unter **Projektlager → Bestand je Lagerort** öffnet **Lagerort umbenennen** die Auswahl aller vorhandenen Lagerorte, auch solcher ohne Bestand. Wähle den Ort, korrigiere den Namen und bestätige mit **Namen speichern**. Desk zeigt den neuen Namen in Bestandslisten, Reservierungen, Lagerbewegungen und CSV-Dateien. Die bisherigen Mengen und Buchungen bleiben dem Ort zugeordnet. Ist der Name bereits vergeben, korrigiere die Eingabe am Feld **Neuer Name**.
 
+Bei einem Änderungskonflikt zeigt Desk den gespeicherten Namen und lässt deinen Entwurf im Feld stehen. Mit **Aktuellen Namen übernehmen** legst du den angezeigten Namen als neuen Ausgangsstand fest. Erst **Namen speichern** versucht die Änderung erneut. Mit **Schließen** oder Escape brichst du die Bearbeitung ab.
+
 ### Ist-Kosten filtern
 
 In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und zugleich nach Quelle und Projektzuordnung filtern. Wählst du unter **Zuordnung filtern** den Eintrag **Ohne Zuordnung** und weist einem Beleg ein Projekt zu, verschwindet er aus der gefilterten Liste. Die Filter bleiben gesetzt. **Filter zurücksetzen** zeigt wieder alle Belege. Die Spalte **Kostenstelle** zeigt den am Beleg gespeicherten Wert. Bei einem Beleg ohne Kostenstelle steht dort „–“. Eine manuelle Projektzuordnung ändert diesen Belegwert nicht.
@@ -382,6 +384,11 @@ Die Probe ergänzt ausschließlich in der temporären Kopie zwei SQL-Dateien. Na
 `PATCH /api/v1/projects/{id}/kanban/{taskId}` verschiebt eine Karte in den angegebenen `status`. Übergib in `before_task_id` die Karte in der Zielspalte, vor der sie stehen soll, oder `null` für das Spaltenende. Die Zielkarte muss eine andere Karte desselben Projekts in der Zielspalte sein. Ist sie dort inzwischen nicht mehr verfügbar, antwortet Desk mit HTTP 409. Eine erfolgreiche Antwort enthält Karten-ID, Status und gespeicherte Position. Bestehende Aufrufe zum Anlegen oder Ändern von Aufgaben bleiben gültig. Neue Karten und tatsächliche Statuswechsel ohne Positionsangabe gehen ans Spaltenende.
 
 Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bisher sichtbare Reihenfolge je Projekt und Status nach Name und ID. Die Positionen liegen in einer eigenen Tabelle. Ein Rückwechsel auf einen älteren Anwendungsstand erhält die Positionen von Karten mit unverändertem Status. Karten, die dort neu angelegt werden oder den Status wechseln, stehen nach der Rückkehr am Ende ihrer Spalte.
+
+### Lagerort umbenennen
+
+Bei `PATCH /api/v1/locations/{id}` kannst du zusammen mit `name` den zuvor gelesenen Namen in `expected_name` übergeben. Steht der gewünschte Name bereits in der Datenbank, liefert Desk HTTP 200 mit dem Lagerort, ohne ihn erneut zu ändern. Andernfalls liefert Desk HTTP 409 mit `code: "location_name_conflict"` und `current_name`, wenn der gespeicherte Name von `expected_name` abweicht. Ein Namensduplikat bleibt ein eigener HTTP-409-Fehler. Ohne `expected_name` gilt das bisherige Verhalten. Die Voraussetzung vergleicht den aktuellen Namenswert und erkennt keine zwischenzeitlichen Änderungen mit Rückkehr zu demselben Namen.
+
 ### Seitennavigation der REST-API
 
 `limit` bestimmt die Höchstzahl der Einträge pro Seite (1 bis 200, Standard 100). `offset` überspringt Einträge am Anfang der aktuellen sortierten Liste (0 bis 1.000.000, Standard 0). Diese Parameter gelten für die folgenden GET-Listen:

@@ -51,6 +51,8 @@ function renameControls(page:Page) {
     name:dialog.getByRole('textbox',{name:'Neuer Name',exact:true}),
     save:dialog.getByRole('button',{name:'Namen speichern',exact:true}),
     close:dialog.getByRole('button',{name:'Schließen',exact:true}),
+    accept:dialog.getByRole('button',{name:'Aktuellen Namen übernehmen',exact:true}),
+    conflict:dialog.getByRole('alert'),
   };
 }
 
@@ -63,6 +65,21 @@ function locationPatches(page:Page) {
     }
   });
   return calls;
+}
+
+function locationPatchResponse(page:Page,id:string) {
+  return page.waitForResponse(response=>response.request().method()==='PATCH'
+    && new URL(response.url()).pathname==='/api/v1/locations/'+id);
+}
+
+async function pressDialogButton(page:Page,button:Locator) {
+  await expect(button).toBeVisible();
+  for(let tab=0;tab<5;tab++) {
+    if(await button.evaluate(element=>element===document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(button).toBeFocused();
+  await page.keyboard.press('Enter');
 }
 
 async function locationRows(page:Page,resource:string,ids:string[]) {
@@ -162,7 +179,7 @@ test('Ein Teammitglied benennt einen Lagerort mit Bestand, Reservierung und Bewe
   expect(calls).toEqual([]);
 
   const path='/api/v1/locations/'+fixture.location.id;
-  const duplicate=page.waitForResponse(response=>response.request().method()==='PATCH' && new URL(response.url()).pathname===path);
+  const duplicate=locationPatchResponse(page,fixture.location.id);
   await fields.name.fill(fixture.empty.name);
   await fields.save.click();
   expect((await duplicate).status()).toBe(409);
@@ -174,7 +191,7 @@ test('Ein Teammitglied benennt einen Lagerort mit Bestand, Reservierung und Bewe
   expect(await warehouseApi(page,'locations/'+fixture.location.id)).toMatchObject(fixture.location);
 
   const newName='Musterlager Nord '+fixture.suffix;
-  const saved=page.waitForResponse(response=>response.request().method()==='PATCH' && new URL(response.url()).pathname===path);
+  const saved=locationPatchResponse(page,fixture.location.id);
   await fields.name.fill(newName);
   await expect(fields.name).not.toHaveAttribute('aria-invalid','true');
   await fields.name.press('Enter');
@@ -182,8 +199,8 @@ test('Ein Teammitglied benennt einen Lagerort mit Bestand, Reservierung und Bewe
   await expect(fields.dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   expect(calls).toEqual([
-    {path,data:{name:fixture.empty.name}},
-    {path,data:{name:newName}},
+    {path,data:{name:fixture.empty.name,expected_name:fixture.location.name}},
+    {path,data:{name:newName,expected_name:fixture.location.name}},
   ]);
   for(const filter of [stockFilter,movementFilter]) {
     await expect(filter).toHaveValue(fixture.location.id);
@@ -261,12 +278,126 @@ for(const {width,height,theme,phone} of [
       await fields.save.click();
       await expect(fields.dialog).toBeHidden();
       await expect(trigger).toBeFocused();
-      expect(calls).toEqual([{path:'/api/v1/locations/'+empty.id,data:{name:newName}}]);
+      expect(calls).toEqual([{path:'/api/v1/locations/'+empty.id,data:{name:newName,expected_name:empty.name}}]);
       await expect(filter).toHaveValue(empty.id);
       await expect(filter.locator('option:checked')).toHaveText(newName);
       await expect(stock.getByText('Kein Bestand für diese Filter.')).toBeVisible();
       expect(await warehouseApi(page,'locations/'+empty.id)).toMatchObject({id:empty.id,name:newName});
       expect(await locationData(page,empty.id)).toEqual({stock:[],reservations:[],movements:[]});
+    });
+
+    test('Zwei Konten entscheiden über einen Namenskonflikt im Lagerortdialog',async({page,browser,baseURL})=>{
+      await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
+      await signIn(page);
+      const suffix=crypto.randomUUID().slice(0,8);
+      const initial='Werkstatt '+suffix;
+      const west='Werkstatt Westflügel '+suffix;
+      const east='Werkstatt Ostflügel '+suffix;
+      const latest='Werkstatt Neubau '+suffix;
+      const draft='Werkstatt Erdgeschoss '+suffix;
+      const location=await warehouseApi<Location>(page,'locations','POST',{name:initial});
+      const resource='locations/'+location.id;
+      const path='/api/v1/'+resource;
+      const otherContext=await browser.newContext({baseURL});
+      const calls=locationPatches(page);
+      const activate=(button:Locator)=>phone ? button.tap() : pressDialogButton(page,button);
+      try {
+        const other=await otherContext.newPage();
+        await signIn(other,'noah@example.test');
+        const colleague=renameControls(other);
+        const colleagueTrigger=action((await openWarehouse(other)).stock);
+        const trigger=action((await openWarehouse(page)).stock);
+        const fields=renameControls(page);
+        await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+
+        async function open(current:string) {
+          if(phone) await trigger.tap();
+          else await trigger.press('Enter');
+          await fields.location.selectOption(location.id);
+          await expect(fields.name).toHaveValue(current);
+        }
+
+        async function chooseAsColleague(current:string) {
+          await colleagueTrigger.click();
+          await colleague.location.selectOption(location.id);
+          await expect(colleague.name).toHaveValue(current);
+        }
+
+        async function saveAsColleague(name:string) {
+          await colleague.name.fill(name);
+          const pending=locationPatchResponse(other,location.id);
+          await colleague.save.click();
+          expect((await pending).status()).toBe(200);
+          await expect(colleague.dialog).toBeHidden();
+        }
+
+        async function rejectDraft(expected:string,current:string,name:string) {
+          const pending=locationPatchResponse(page,location.id);
+          await activate(fields.save);
+          const response=await pending;
+          expect(await warehouseApi(other,resource),`Speichern aus älterem Dialog ergab HTTP ${response.status()}`)
+            .toMatchObject({id:location.id,name:current});
+          expect(response.status()).toBe(409);
+          expect(await response.json()).toMatchObject({code:'location_name_conflict',current_name:current});
+          expect(response.request().postDataJSON()).toEqual({name,expected_name:expected});
+          await expect(fields.dialog).toBeVisible();
+          await expect(fields.conflict).toContainText(current);
+          await expect(fields.accept).toBeFocused();
+          await expect(fields.accept).toHaveAccessibleDescription(`Der Lagerort heißt inzwischen „${current}“.`);
+          await expect(fields.save).toHaveAccessibleDescription(`Der Lagerort heißt inzwischen „${current}“.`);
+          await expect(fields.name).toHaveValue(name);
+          await expect(fields.name).not.toHaveAttribute('aria-invalid','true');
+        }
+
+        async function adoptDraft(name:string,current:string,count:number) {
+          await activate(fields.accept);
+          await expect(fields.conflict).toBeHidden();
+          await expect(fields.name).toHaveValue(name);
+          await expect(fields.save).toBeEnabled();
+          expect(await warehouseApi(other,resource)).toMatchObject({id:location.id,name:current});
+          expect(calls).toHaveLength(count);
+        }
+
+        await open(initial);
+        await fields.name.fill(draft);
+        await chooseAsColleague(initial);
+        await saveAsColleague(west);
+        await rejectDraft(initial,west,draft);
+        if(phone) await fields.close.tap();
+        else await page.keyboard.press('Escape');
+        await expect(fields.dialog).toBeHidden();
+        await expect(trigger).toBeFocused();
+        expect(calls).toHaveLength(1);
+        expect(await warehouseApi(other,resource)).toMatchObject({id:location.id,name:west});
+
+        await page.reload();
+        await open(west);
+        await fields.name.fill(draft);
+        await chooseAsColleague(west);
+        await saveAsColleague(east);
+        await rejectDraft(west,east,draft);
+        await adoptDraft(draft,east,2);
+
+        await fields.name.fill(west);
+        await chooseAsColleague(east);
+        await saveAsColleague(latest);
+        await rejectDraft(east,latest,west);
+        await adoptDraft(west,latest,3);
+        const saved=locationPatchResponse(page,location.id);
+        await activate(fields.save);
+        expect((await saved).status()).toBe(200);
+        await expect(fields.dialog).toBeHidden();
+        await expect(trigger).toBeFocused();
+        expect(calls).toEqual([
+          {path,data:{name:draft,expected_name:initial}},
+          {path,data:{name:draft,expected_name:west}},
+          {path,data:{name:west,expected_name:east}},
+          {path,data:{name:west,expected_name:latest}},
+        ]);
+        expect(await warehouseApi(other,resource)).toMatchObject({id:location.id,name:west});
+      } finally {
+        await otherContext.close();
+      }
     });
   });
 }

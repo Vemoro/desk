@@ -22,6 +22,8 @@ import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
 import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse } from './contracts';
 import { CostImportConflict, costImportPreview, importCheckedCosts } from './core';
+import { locationNameConflictResponse, locationPatch } from './contracts';
+import { LocationNameConflict, renameLocation } from './core';
 
 type Context = { actor: Actor; sessionId?:string; path: string[]; limit: number; offset: number; requestKey?:string; query: Query; searchParams:URLSearchParams; signal:AbortSignal };
 type Operation = {
@@ -92,8 +94,11 @@ for (const name of Object.keys(schemas) as Collection[]) {
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
   if(name!=='projects' && name!=='contacts') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input),taskWriteResponse);
-  action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]),taskWriteResponse);
+  if(name!=='locations') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]),taskWriteResponse);
 }
+action('PATCH','/locations/{id}','Lagerort umbenennen',locationPatch,({path},input)=>
+  renameLocation(path[1],input.name,input.expected_name),
+{conflictResponse:locationNameConflictResponse.or(z.strictObject({error:z.string()}))});
 action('POST','/projects','Projekt anlegen',schemas.projects,({actor,requestKey},input)=>
   createProject(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,response:projectResponse});
 action('POST','/contacts','Kontakt anlegen',schemas.contacts,({actor,requestKey},input)=>
@@ -284,6 +289,9 @@ export async function handle(request: Request) {
     },error.status);
     if(error instanceof CostAssignmentConflict) return json({
       error:error.message,code:error.code,current_assignment:error.current,
+    },error.status);
+    if(error instanceof LocationNameConflict) return json({
+      error:error.message,code:error.code,current_name:error.currentName,
     },error.status);
     if (error instanceof DeskError) return json({ error:error.message, ...(error.code ? {code:error.code} : {}) },error.status);
     if (error instanceof z.ZodError) return json({ error:error.issues.map((issue)=>`${issue.path.join('.') || 'Eingabe'}: ${issue.message}`).join('; '),code:'invalid_input' },400);

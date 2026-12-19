@@ -122,6 +122,26 @@ test('OpenAPI beschreibt den aktuellen Zuordnungsstand bei einem Kostenkonflikt'
   expect(validate({error:'Unzulässige Zuordnung oder ungültiger Wert.'})).toBe(true);
 });
 
+test('OpenAPI beschreibt die optionale Namensvoraussetzung und den aktuellen Lagerortnamen bei einem Konflikt',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1locations~1{id}/patch';
+  const requestSchema=byPath.get(path+'/requestBody/content/application~1json/schema');
+  const conflictSchema=byPath.get(path+'/responses/409/content/application~1json/schema');
+  const schemas=new Ajv2020();
+  const validateRequest=schemas.compile(requestSchema as object);
+  expect(validateRequest({name:'Werkstatt Westflügel'})).toBe(true);
+  expect(validateRequest({name:'Werkstatt Westflügel',expected_name:'Werkstatt'})).toBe(true);
+  expect(validateRequest({name:'Werkstatt Westflügel',expected_name:null})).toBe(false);
+  expect(validateRequest({expected_name:'Werkstatt'})).toBe(false);
+  expect(conflictSchema).toBeDefined();
+  const validateConflict=schemas.compile(conflictSchema as object);
+  const change={error:'Der Lagerortname wurde geändert.',code:'location_name_conflict'};
+  expect(validateConflict({...change,current_name:'Werkstatt Erdgeschoss'})).toBe(true);
+  expect(validateConflict(change)).toBe(false);
+  expect(validateConflict({...change,current_name:42})).toBe(false);
+  expect(validateConflict({error:'Dieser Wert oder diese Zuordnung ist bereits vorhanden.'})).toBe(true);
+});
+
 test('OpenAPI beschreibt den optionalen Vorgangsschlüssel und die vollständige Antwort der Projektanlage',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const action='/paths/~1projects/post';

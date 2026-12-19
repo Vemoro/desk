@@ -365,6 +365,7 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .communication-dialog-hint { margin-bottom:16px; }
 .form-dialog .form-grid { grid-template-columns:1fr; }
 .form-dialog .form-action { justify-self:end; }
+.location-rename :is(.inline-error,small) { overflow-wrap:anywhere; }
 .confirm-dialog { max-block-size:calc(100dvh - 32px); }
 .confirm-dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr); overflow:hidden; }
 .dialog-content { min-height:0; overflow:auto; overscroll-behavior:contain; padding:4px; margin:-4px; }
