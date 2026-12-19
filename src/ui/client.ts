@@ -1,4 +1,5 @@
 import { csvFile, csvText } from './csv';
+import { expectedAccountHeader, requestKeyHeader } from '../write-headers';
 
 export type Row = { id: string; [key: string]: any };
 
@@ -42,10 +43,11 @@ export class ApiError extends Error {
   constructor(public status:number,message:string,public code?:string) { super(message); }
 }
 
-export async function api<T = any>(path:string,method='GET',input?:unknown,requestKey?:string):Promise<T> {
+export async function api<T = any>(path:string,method='GET',input?:unknown,requestKey?:string,expectedAccount?:string):Promise<T> {
   const headers=new Headers();
   if(input!==undefined) headers.set('Content-Type','application/json');
-  if(requestKey!==undefined) headers.set('Idempotency-Key',requestKey);
+  if(requestKey!==undefined) headers.set(requestKeyHeader,requestKey);
+  if(expectedAccount!==undefined) headers.set(expectedAccountHeader,expectedAccount);
   const response = await fetch(`/api/v1/${path}`,{
     method, headers,
     body:input === undefined ? undefined : JSON.stringify(input),

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { ApiError } from './client';
 import { Field, fieldError, invalidFormFields } from './field';
 import { ObjectChoice, type ObjectOption } from './object-choice';
@@ -15,6 +15,7 @@ type Attempt = {key:string; values:Fields; prepared?:Fields};
 type ClearedAttempt = {storageKey:string; key:string};
 type FormControl = HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement;
 const attemptCleared='desk-write-attempt-cleared';
+const activeWrites=new Map<string,Promise<string>>();
 
 function isFields(value:unknown): value is Fields {
   return Boolean(value && typeof value==='object' && !Array.isArray(value) &&
@@ -143,12 +144,17 @@ function validateFormControl(control:FormControl,definition:FormFieldDefinition|
 function useFormErrorReveal(enabled:boolean,error:string,busy:boolean) {
   const errorRef=useRef<HTMLParagraphElement>(null);
   const actionRef=useRef<HTMLDivElement>(null);
+  const retryRef=useRef<HTMLButtonElement>(null);
   const focusedSubmit=useRef<HTMLButtonElement|null>(null);
   useEffect(()=>{
     if(!enabled || !error || busy) return;
     const alert=errorRef.current;
     const focused=document.activeElement;
     if(focused && focused!==document.body && !alert?.closest('form')?.contains(focused)) return;
+    if(retryRef.current) {
+      retryRef.current.focus();
+      return;
+    }
     actionRef.current?.scrollIntoView({block:'nearest'});
     alert?.scrollIntoView({block:'nearest'});
     if(focused===document.body) focusedSubmit.current?.focus({preventScroll:true});
@@ -159,13 +165,44 @@ function useFormErrorReveal(enabled:boolean,error:string,busy:boolean) {
     const focused=document.activeElement;
     focusedSubmit.current=focused instanceof HTMLButtonElement && actionRef.current?.contains(focused) ? focused : null;
   }
-  return {errorRef,actionRef,rememberSubmitFocus};
+  return {errorRef,actionRef,retryRef,rememberSubmitFocus};
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,revealError=false}:{
+function useObservedFormWrite(storageKey:string|undefined,submitting:RefObject<boolean>,
+  setBusy:(busy:boolean)=>void,setError:(error:string)=>void) {
+  useEffect(()=>{
+    const active=storageKey ? activeWrites.get(storageKey) : undefined;
+    if(!active) return;
+    let observing=true;
+    submitting.current=true;
+    setBusy(true);
+    void active.then(problem=>{
+      if(!observing) return;
+      submitting.current=false;
+      setBusy(false);
+      setError(problem);
+    });
+    return ()=>{observing=false;};
+  },[storageKey,submitting,setBusy,setError]);
+}
+
+function PendingWriteActions({busy,note,retryRef,retry,discard}:{
+  busy:boolean;note?:string;retryRef:Ref<HTMLButtonElement>;retry:()=>void;discard:()=>void;
+}) {
+  return <div className="wide">
+    <p role="status">{busy?'Der Vorgang läuft bereits.':<>Der letzte Vorgang kann bereits gespeichert sein. Sende dieselben Angaben erneut, um ihn zu prüfen.{note && <> {note}</>}</>}</p>
+    <div className="actions">
+      <button type="button" ref={retryRef} disabled={busy} onClick={retry}>Letzten Vorgang erneut senden</button>
+      <button type="button" disabled={busy} onClick={discard}>Neuen Vorgang beginnen</button>
+    </div>
+  </div>;
+}
+
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,revealError=false,deferSubmit,rejectionStatuses=[400,409]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean;
   submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
+  deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; rejectionStatuses?:readonly number[];
 }) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -174,12 +211,13 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   const [choices,setChoices]=useState<Fields>({});
   const submitting=useRef(false);
   const storageKey=retryScope && `desk-pending-write:${retryScope}`;
-  const {errorRef,actionRef,rememberSubmitFocus}=useFormErrorReveal(revealError,error,busy);
+  const {errorRef,actionRef,retryRef,rememberSubmitFocus}=useFormErrorReveal(revealError,error,busy);
 
   function saveChoice(name:string,value:string) {
     setChoices(current=>({...current,[name]:value}));
   }
   const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice);
+  useObservedFormWrite(storageKey,submitting,setBusy,setError);
   const fieldsLocked=disabled || Boolean(storageKey && (busy || pending));
   function validateField(control:FormControl,selected?:string) {
     return validateFormControl(control,fields.find(field=>field.name===control.name),selected);
@@ -200,17 +238,27 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       setError('Sende die bisherigen Angaben erneut oder beginne einen neuen Vorgang.');
       return;
     }
-    await send(values);
+    if(!deferSubmit?.(values,()=>send(values))) await send(values);
   }
 
   async function send(values:Fields) {
-    if(submitting.current) return;
+    if(submitting.current || (storageKey && activeWrites.has(storageKey))) return;
     rememberSubmitFocus();
     setError('');
-    const retrying=Boolean(attempt.current);
-    let key:string|undefined;
     submitting.current=true;
     setBusy(true);
+    const active=write(values);
+    if(storageKey) activeWrites.set(storageKey,active);
+    const problem=await active;
+    if(storageKey && activeWrites.get(storageKey)===active) activeWrites.delete(storageKey);
+    submitting.current=false;
+    setBusy(false);
+    setError(problem);
+  }
+
+  async function write(values:Fields) {
+    const retrying=Boolean(attempt.current);
+    let key:string|undefined;
     try {
       if(storageKey && !attempt.current) {
         attempt.current={key:crypto.randomUUID(),values,prepared:prepare?.(values)};
@@ -220,15 +268,12 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       const result=await submit(attempt.current?.prepared ?? values,key);
       if(key && result===true) clearAttempt(key);
       else if(key) setPending(true);
+      return '';
     }
     catch(error) {
-      if(key && !retrying && error instanceof ApiError && [400,409].includes(error.status)) clearAttempt(key);
+      if(key && !retrying && error instanceof ApiError && rejectionStatuses.includes(error.status)) clearAttempt(key);
       else if(key) setPending(true);
-      setError(error instanceof Error ? error.message : 'Die Eingabe konnte nicht gespeichert werden.');
-    }
-    finally {
-      submitting.current=false;
-      setBusy(false);
+      return error instanceof Error ? error.message : 'Die Eingabe konnte nicht gespeichert werden.';
     }
   }
   function recheck(control:FormControl,selected?:string) {
@@ -246,17 +291,9 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       recheck={recheck} choiceValue={choices[field.name]??String(field.value??'')} setChoice={value=>saveChoice(field.name,value)}/>)}
     {children}
     {error && <p ref={errorRef} id={errorId} role="alert" className="inline-error wide">{error}</p>}
-    {pending && <div className="wide">
-      <p role="status">Der letzte Vorgang kann bereits gespeichert sein. Sende dieselben Angaben erneut, um ihn zu prüfen.{retryNote && <> {retryNote}</>}</p>
-      <div className="actions">
-        <button type="button" disabled={busy} onClick={()=>{if(attempt.current) void send(attempt.current.values);}}>
-          Letzten Vorgang erneut senden
-        </button>
-        <button type="button" disabled={busy} onClick={()=>{if(attempt.current) clearAttempt(attempt.current.key);setError('');}}>
-          Neuen Vorgang beginnen
-        </button>
-      </div>
-    </div>}
+    {pending && <PendingWriteActions busy={busy} note={retryNote} retryRef={retryRef}
+      retry={()=>{if(attempt.current) void send(attempt.current.values);}}
+      discard={()=>{if(attempt.current) clearAttempt(attempt.current.key);setError('');}}/>}
     <div ref={actionRef} className="form-action"><button ref={submitButtonRef} className="primary" disabled={busy || fieldsLocked} aria-describedby={error?errorId:undefined}>{busy?busyCaption:caption}</button></div>
   </form>;
 }

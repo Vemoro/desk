@@ -74,6 +74,21 @@ test('OpenAPI beschreibt den optionalen Vorgangsschlüssel und die vollständige
   expect(byPath.has(action+'/responses/409')).toBe(true);
 });
 
+test('OpenAPI beschreibt den Vorgangsschlüssel und das erwartete Konto der Kontaktanlage',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const action='/paths/~1contacts/post';
+  expect(byPath.get(action+'/parameters')).toEqual([expect.objectContaining({
+    name:'Idempotency-Key',in:'header',required:false,
+    description:expect.stringMatching(/pro Konto und Endpunkt.*ursprüngliche Antwort.*HTTP 409/),
+  }),expect.objectContaining({
+    name:'Desk-Expected-Account',in:'header',required:false,
+    description:expect.stringMatching(/Konto.*HTTP 403/),
+  })]);
+  expect(byPath.has(action+'/responses/201')).toBe(true);
+  expect(byPath.has(action+'/responses/403')).toBe(true);
+  expect(byPath.has(action+'/responses/409')).toBe(true);
+});
+
 test('OpenAPI verlangt die angezeigte Haben-Adresse bei einer Konfliktentscheidung',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const action='/paths/~1contacts~1{id}~1haben/post';

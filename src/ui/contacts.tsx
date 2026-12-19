@@ -4,24 +4,22 @@ import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
-import { ConfirmDialog, Expand, Form, noWrite, Panel, Pill, Table, type Confirmation, type Run } from './widgets';
+import { Expand, Form, noWrite, Panel, Pill, Table, type Run } from './widgets';
+import { ContactCreation, contactFields } from './contact-creation';
 
 function focusContactDetail(panel:HTMLElement|null) {
   panel?.focus({preventScroll:true});
   panel?.querySelector(':scope > header')?.scrollIntoView({block:'nearest'});
 }
 
-export function Contacts({data,dataVersion,run,haben,selected,selectContact,openProject}:{data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
+export function Contacts({accountId,data,dataVersion,run,haben,selected,selectContact,openProject}:{accountId:string;data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
   const [comparisons,setComparisons]=useState(()=>new Map<string,any>());
-  const [duplicates,setDuplicates]=useState<{input:Record<string,string>;contacts:Row[]}>();
-  const [confirmation,setConfirmation]=useState<Confirmation>();
   const contactPanel=useRef<HTMLElement>(null);
   const contactSearch=useRef<HTMLInputElement>(null);
   const creation=useRef<HTMLDetailsElement>(null);
   const contactDetail=useRef<HTMLElement>(null);
-  const duplicateWarning=useRef<HTMLElement>(null);
   const isOpen=useRef(false);
   const comparisonRequests=useRef(new Map<string,number>());
   const contact=data.contacts.find((row)=>row.id===selected);
@@ -32,7 +30,6 @@ export function Contacts({data,dataVersion,run,haben,selected,selectContact,open
     return ()=>{isOpen.current=false;};
   },[]);
   useEffect(()=>{if(contact?.id) focusContactDetail(contactDetail.current);},[contact?.id]);
-  useEffect(()=>{if(duplicates) duplicateWarning.current?.focus();},[duplicates]);
 
   function openContact(id:string) {
     setComparisons(previous=>{
@@ -43,27 +40,6 @@ export function Contacts({data,dataVersion,run,haben,selected,selectContact,open
     });
     if(id===selected) focusContactDetail(contactDetail.current);
     else selectContact(id);
-  }
-
-  async function saveContact(input:Record<string,string>,isCurrent:()=>boolean) {
-    const result=await api('contacts','POST',input);
-    if(!isCurrent() || !isOpen.current) return;
-    selectContact(result.id);
-  }
-
-  async function createContact(fields:Record<string,string>) {
-    const input={...fields,name:fields.name.trim(),email:fields.email.trim()};
-    const contactName=input.name.toLowerCase();
-    const email=input.email.toLowerCase();
-    const matches=data.contacts.filter((row)=>row.name.trim().toLowerCase()===contactName
-      || (email && (row.email ?? '').trim().toLowerCase()===email));
-    const contacts=[...new Map(matches.map((row)=>[row.id,row])).values()];
-    if(contacts.length){
-      setDuplicates({input,contacts});
-      return;
-    }
-    setDuplicates(undefined);
-    await run(isCurrent=>saveContact(input,isCurrent),'Kontakt angelegt.');
   }
 
   async function sync(input:unknown) {
@@ -88,22 +64,13 @@ export function Contacts({data,dataVersion,run,haben,selected,selectContact,open
     <PageHeading title="Kontakte" action={<button type="button" className="primary" onClick={openCreation}>Neuer Kontakt</button>}/>
     <Panel title="Interessenten und Kontakte" focusRef={contactPanel} action={<ContactListActions visible={visible} importHaben={haben?()=>run(()=>api('haben/contacts/import','POST',{}),'Haben-Kontakte importiert.'):undefined}/>}>
       <div className="panel-body"><Field label="Kontakte suchen" className="filter">{props=><input {...props} ref={contactSearch} type="search" value={search} onChange={(event)=>setSearch(event.target.value)}/>}</Field>
-        <Expand title="Kontakt anlegen" detailsRef={creation}>
-          <div onInput={()=>setDuplicates(undefined)}>
-            <Form caption="Kontakt speichern" fields={fields()} submit={createContact}/>
-          </div>
-          {duplicates&&<Duplicates warningRef={duplicateWarning} duplicates={duplicates} openContact={openContact}
-            setConfirmation={setConfirmation} saveContact={saveContact}/>}
-        </Expand></div>
+        <ContactCreation key={accountId} accountId={accountId} contacts={data.contacts} details={creation}
+          run={run} openContact={openContact} onCreated={id=>{if(isOpen.current) selectContact(id);}}/></div>
       <ContactResults visible={visible} search={search} openContact={openContact} openCreation={openCreation}
         resetSearch={()=>{setSearch('');contactSearch.current?.focus();}}/>
     </Panel>
     {contact&&<div id="desk-contact-detail"><ContactDetail contact={contact} dataVersion={dataVersion} projects={projects} run={run} haben={haben}
       comparison={comparison} sync={sync} detailRef={contactDetail} openProject={openProject}/></div>}
-    {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} dismiss={(confirmed)=>{
-      setConfirmation(undefined);
-      if(confirmed) setDuplicates(undefined);
-    }} fallbackFocus={contactPanel}/>}
   </>;
 }
 
@@ -139,11 +106,6 @@ function ContactResults({visible,search,openContact,openCreation,resetSearch}:{
   </ListEmpty>;
 }
 
-function fields(record?:Row) {
-  return [{name:'name',label:'Name',value:record?.name,required:true},{name:'email',label:'E-Mail',value:record?.email},
-    {name:'phone',label:'Telefon',value:record?.phone,type:'tel'},{name:'notes',label:'Notiz',value:record?.notes,type:'textarea'}];
-}
-
 function ContactEditForm({contact,dataVersion,run}:{contact:Row;dataVersion:number;run:Run}) {
   const [saved,setSaved]=useState({contact,version:dataVersion,revision:0});
   const [saving,setSaving]=useState(false);
@@ -171,7 +133,7 @@ function ContactEditForm({contact,dataVersion,run}:{contact:Row;dataVersion:numb
     if(observedContact.current.contact===contact && observedContact.current.version===dataVersion) return;
     observedContact.current={contact,version:dataVersion};
     const form=button.current?.form;
-    if(saving || dataVersion<saved.version || !form || fields(contact).every(({name,value})=>value===saved.contact[name])) return;
+    if(saving || dataVersion<saved.version || !form || contactFields(contact).every(({name,value})=>value===saved.contact[name])) return;
     if([...new FormData(form)].some(([key,value])=>initialValues.current?.get(key)!==value)) return;
     rememberFocus();
     setSaved({contact,version:dataVersion,revision:saved.revision+1});
@@ -209,7 +171,7 @@ function ContactEditForm({contact,dataVersion,run}:{contact:Row;dataVersion:numb
     }
   }
 
-  return <Form key={saved.revision} caption="Änderungen speichern" fields={fields(saved.contact)} submit={save}
+  return <Form key={saved.revision} caption="Änderungen speichern" fields={contactFields(saved.contact)} submit={save}
     disabled={saving} submitButtonRef={button}/>;
 }
 
@@ -271,28 +233,4 @@ function ContactProjects({projects,openProject}:{projects:Row[];openProject:(id:
       calendarDate(project.due),
     ]}))}/>}
   </section>;
-}
-
-function Duplicates({warningRef,duplicates,openContact,setConfirmation,saveContact}:{
-  warningRef:RefObject<HTMLElement|null>; duplicates:{input:Record<string,string>;contacts:Row[]};
-  openContact:(id:string)=>void; setConfirmation:(value:Confirmation)=>void; saveContact:(input:Record<string,string>,isCurrent:()=>boolean)=>Promise<void>;
-}) {
-  return <section ref={warningRef} tabIndex={-1} className="notice duplicate-contacts" aria-label="Mögliche Dubletten">
-            <h3>Mögliche Dubletten</h3>
-            <p>Desk hat Kontakte mit gleichem Namen oder gleicher E-Mail-Adresse gefunden.</p>
-            <ul>{duplicates.contacts.map((row)=><li key={row.id}>
-              <button type="button" className="text-button" onClick={()=>openContact(row.id)}>
-                {row.email?`${row.name} · ${row.email}`:row.name}
-              </button>
-            </li>)}</ul>
-            <button type="button" onClick={(event)=>setConfirmation({
-              actionKey:`contact-create:${JSON.stringify(duplicates.input)}`,
-              title:'Neuen Kontakt anlegen',
-              description:`„${duplicates.input.name}“ wird als zusätzlicher Kontakt gespeichert.`,
-              actionLabel:'Kontakt anlegen',
-              trigger:event.currentTarget,
-              submit:isCurrent=>saveContact(duplicates.input,isCurrent),
-              feedback:'Kontakt angelegt.',
-            })}>Trotzdem anlegen</button>
-          </section>;
 }

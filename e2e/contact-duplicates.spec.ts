@@ -73,7 +73,7 @@ test('Dubletten aus allen geladenen Seiten anzeigen und bewusst einen Kontakt an
 });
 
 for(const outcome of ['Erfolg','Fehler'] as const) {
-  test(`Bei einer laufenden Dublettenbestätigung zeigt Desk nach einem Ansichtswechsel den ${outcome}`,async({page})=>{
+  test(`Bei der laufenden Anlage einer Dublette zeigt Desk nach einem Ansichtswechsel den ${outcome}`,async({page})=>{
     let posts=0;
     const contacts=existing.slice(-3);
     const release=Promise.withResolvers<void>();
@@ -88,35 +88,40 @@ for(const outcome of ['Erfolg','Fehler'] as const) {
       }
       await route.fulfill({status:409,json:{error:'Kontakt konnte nicht gespeichert werden.'}});
     });
-    async function openConfirmation() {
-      await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Kontakte',exact:true}).click();
-      await page.getByText('Kontakt anlegen',{exact:true}).click();
-      await page.getByRole('textbox',{name:'Name',exact:true}).fill('Mira Montage');
-      await page.getByRole('button',{name:'Kontakt speichern',exact:true}).click();
-      await page.getByRole('button',{name:'Trotzdem anlegen',exact:true}).click();
-      return page.getByRole('dialog',{name:'Neuen Kontakt anlegen'});
-    }
     try {
       await signIn(page);
-      await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Übersicht',exact:true}).click();
-      const first=await openConfirmation();
-      await first.getByRole('button',{name:'Kontakt anlegen',exact:true}).click();
+      const navigation=page.getByRole('navigation',{name:'Hauptnavigation'});
+      const openContacts=navigation.getByRole('button',{name:'Kontakte',exact:true});
+      await navigation.getByRole('button',{name:'Übersicht',exact:true}).click();
+      await openContacts.click();
+      await page.getByRole('button',{name:'Neuer Kontakt',exact:true}).click();
+      const name=page.getByRole('textbox',{name:'Name',exact:true});
+      const submit=page.getByRole('button',{name:'Kontakt speichern',exact:true});
+      await name.fill('Mira Montage');
+      await submit.click();
+      await page.getByRole('button',{name:'Trotzdem anlegen',exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'Neuen Kontakt anlegen',exact:true});
+      await dialog.getByRole('button',{name:'Kontakt anlegen',exact:true}).click();
       await expect.poll(()=>posts).toBe(1);
       await page.goBack();
       await expect(page.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
-      const reopened=await openConfirmation();
-      await expect(reopened.getByRole('alert')).toHaveText('Diese Aktion läuft bereits.');
-      await expect(reopened.getByRole('button',{name:'Kontakt anlegen',exact:true})).toBeDisabled();
+      await openContacts.click();
+      const retry=page.getByRole('button',{name:'Letzten Vorgang erneut senden',exact:true});
+      await expect(name).toHaveValue('Mira Montage');
+      await expect(name).toBeDisabled();
+      await expect(retry).toBeVisible();
+      await expect(retry).toBeDisabled();
       release.resolve();
       if(outcome==='Erfolg') {
-        await expect(reopened).toBeHidden();
         await expect(page.getByRole('region',{name:'Mögliche Dubletten',exact:true})).toBeHidden();
         await expect(page.getByRole('button',{name:'Mira Montage Neu',exact:true})).toBeVisible();
       } else {
-        await expect(reopened.getByRole('alert')).toHaveText('Kontakt konnte nicht gespeichert werden.');
-        await reopened.getByRole('button',{name:'Schließen',exact:true}).click();
-        await expect(page.getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Mira Montage');
+        await expect(page.getByRole('alert')).toHaveText('Kontakt konnte nicht gespeichert werden.');
+        await expect(name).toHaveValue('Mira Montage');
+        await expect(name).toBeEditable();
+        await expect(submit).toBeEnabled();
       }
+      await expect(retry).toHaveCount(0);
       expect(posts).toBe(1);
     } finally {
       release.resolve();
