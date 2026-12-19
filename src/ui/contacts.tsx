@@ -7,13 +7,15 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { Expand, Form, noWrite, Panel, Pill, Table, type Run } from './widgets';
 import { ContactCreation } from './contact-creation';
 import { ContactEditForm } from './contact-edit';
+import type { RequestContactSwitch } from './contact-draft-navigation';
 
 function focusContactDetail(panel:HTMLElement|null) {
   panel?.focus({preventScroll:true});
   panel?.querySelector(':scope > header')?.scrollIntoView({block:'nearest'});
 }
 
-export function Contacts({accountId,data,dataVersion,run,haben,selected,selectContact,openProject}:{accountId:string;data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
+export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNavigation,selectContact,openProject}:{accountId:string;data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
+  draftNavigation:RefObject<RequestContactSwitch|null>;
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
   const [comparisons,setComparisons]=useState(()=>new Map<string,any>());
@@ -43,6 +45,12 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,selectCo
     else selectContact(id);
   }
 
+  function chooseContact(row:Row,trigger:HTMLButtonElement) {
+    const open=()=>openContact(row.id);
+    if(row.id!==selected && draftNavigation.current?.({name:row.name,open,trigger})) return;
+    open();
+  }
+
   async function sync(input:unknown) {
     if(!contact)return;
     const contactId=contact.id;
@@ -67,11 +75,11 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,selectCo
       <div className="panel-body"><Field label="Kontakte suchen" className="filter">{props=><input {...props} ref={contactSearch} type="search" value={search} onChange={(event)=>setSearch(event.target.value)}/>}</Field>
         <ContactCreation key={accountId} accountId={accountId} contacts={data.contacts} details={creation}
           run={run} openContact={openContact} onCreated={id=>{if(isOpen.current) selectContact(id);}}/></div>
-      <ContactResults visible={visible} search={search} openContact={openContact} openCreation={openCreation}
+      <ContactResults visible={visible} search={search} openContact={chooseContact} openCreation={openCreation}
         resetSearch={()=>{setSearch('');contactSearch.current?.focus();}}/>
     </Panel>
     {contact&&<div id="desk-contact-detail"><ContactDetail contact={contact} dataVersion={dataVersion} projects={projects} run={run} haben={haben}
-      comparison={comparison} sync={sync} detailRef={contactDetail} openProject={openProject}/></div>}
+      comparison={comparison} sync={sync} detailRef={contactDetail} draftNavigation={draftNavigation} openProject={openProject}/></div>}
   </>;
 }
 
@@ -94,10 +102,10 @@ function filterContacts(contacts:Row[],search:string) {
 }
 
 function ContactResults({visible,search,openContact,openCreation,resetSearch}:{
-  visible:Row[];search:string;openContact:(id:string)=>void;openCreation:()=>void;resetSearch:()=>void;
+  visible:Row[];search:string;openContact:(contact:Row,trigger:HTMLButtonElement)=>void;openCreation:()=>void;resetSearch:()=>void;
 }) {
   if(visible.length) return <Table headers={['Name','E-Mail','Telefon']} rows={visible.map(row=>({key:row.id,cells:[
-    <button type="button" className="text-button" onClick={()=>openContact(row.id)}>{row.name}</button>,row.email||'–',row.phone||'–',
+    <button type="button" className="text-button" onClick={event=>openContact(row,event.currentTarget)}>{row.name}</button>,row.email||'–',row.phone||'–',
   ]}))}/>;
   if(search.trim()) return <ListEmpty action={<button type="button" onClick={resetSearch}>Suche leeren</button>}>
     Keine Kontakte entsprechen der Suche.
@@ -107,12 +115,13 @@ function ContactResults({visible,search,openContact,openCreation,resetSearch}:{
   </ListEmpty>;
 }
 
-function ContactDetail({contact,dataVersion,projects,run,haben,comparison,sync,detailRef,openProject}:{
+function ContactDetail({contact,dataVersion,projects,run,haben,comparison,sync,detailRef,draftNavigation,openProject}:{
   contact:Row; dataVersion:number; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
-  sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>; openProject:(id:string)=>void;
+  sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>;
+  draftNavigation:RefObject<RequestContactSwitch|null>; openProject:(id:string)=>void;
 }) {
   return <Panel title={contact.name} focusRef={detailRef}><div className="panel-body">
-      <ContactEditForm key={contact.id} contact={contact} dataVersion={dataVersion} run={run}/>
+      <ContactEditForm key={contact.id} contact={contact} dataVersion={dataVersion} run={run} draftNavigation={draftNavigation}/>
       {haben&&<Expand title="Haben-Kontakt">
         <Form key={contact.id} caption="Abgleichen" fields={[{name:'link_id',label:'Vorhandene Haben-Kontakt-ID',value:contact.haben_id ?? ''}]}
           submit={({link_id})=>sync(link_id?{link_id}:{})}/>

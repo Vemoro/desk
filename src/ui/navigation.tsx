@@ -125,7 +125,7 @@ function useNavigationPreferences() {
 
 export function Navigation({person,section,themeButton,onNavigate,onLogout,onSearch,projects,contacts,stale}:{
   person:Person;section:Section;themeButton:ReactNode;
-  onNavigate:(section:Section)=>void;onLogout:()=>Promise<void>;onSearch:(target:SearchTarget)=>void;
+  onNavigate:(section:Section)=>void;onLogout:()=>Promise<void>;onSearch:(target:SearchTarget,trigger:HTMLButtonElement|null)=>void;
   projects:Row[];contacts:Row[];stale:boolean;
 }) {
   const {open,setOpen,toggle,panel}=useMobileNavigation(section);
@@ -180,6 +180,6 @@ export function Navigation({person,section,themeButton,onNavigate,onLogout,onSea
     </div>
     {searching && createPortal(<GlobalSearch projects={projects} contacts={contacts} stale={stale} allowed={allowed}
       dismiss={()=>{setSearching(false);searchTrigger.current?.focus();}}
-      select={target=>{setSearching(false);setOpen(false);onSearch(target);}}/>,document.body)}
+      select={target=>{setSearching(false);setOpen(false);onSearch(target,searchTrigger.current);}}/>,document.body)}
   </aside>;
 }

@@ -134,7 +134,7 @@ export type Confirmation = {
   feedback?:string;
 };
 
-function cycleConfirmationFocus(event:KeyboardEvent<HTMLDialogElement>,content:HTMLElement|null,actions:(HTMLElement|null)[]) {
+export function cycleConfirmationFocus(event:KeyboardEvent<HTMLDialogElement>,content:HTMLElement|null,actions:(HTMLElement|null)[]) {
   if(event.key!=='Tab') return;
   const scrollable=content && content.scrollHeight>content.clientHeight ? content : null;
   const stops=[scrollable,...actions].filter(element=>element!==null);

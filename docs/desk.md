@@ -47,6 +47,8 @@ Unter **Kontakte suchen** findest du Namen, E-Mail-Adressen und Rufnummern. Für
 
 Bei einem Änderungskonflikt zeigt Desk die aktuell gespeicherten Werte der betroffenen Kontaktfelder. Deine Eingaben bleiben im Formular. **Aktuelle Werte übernehmen** verwendet die angezeigten Werte als neuen Ausgangsstand. Prüfe deinen Entwurf und wähle **Änderungen speichern**, um die Änderungen erneut zu versuchen.
 
+Öffnest du aus der Kontaktliste oder der Desk-Suche einen anderen Kontakt, fragt Desk bei einem offenen Entwurf nach. Mit **Weiter bearbeiten** oder Escape bleibst du beim bisherigen Kontakt. **Entwurf verwerfen und wechseln** öffnet den gewählten Kontakt und verwirft die Eingaben. Während Desk speichert, wartet der Wechsel auf das Ergebnis.
+
 Unter **Interessenten und Kontakte** lädt **Sichtbare Kontakte als CSV herunterladen** die angezeigten Treffer in Tabellenreihenfolge herunter. Die Datei enthält Name, E-Mail und Telefon. Fehlende Angaben bleiben leer. Gibt es keine sichtbaren Kontakte, ist der Download deaktiviert.
 
 Unter **Projekte** öffnet **Neues Projekt** das Projektformular. Ist noch kein Kontakt vorhanden, führt **Zu den Kontakten** zur Kontaktliste, wo du zuerst einen Kontakt anlegst.
