@@ -476,6 +476,8 @@ describe('API und Integrationen',()=>{
         expect((await request('/lines?cursor=start',{headers})).status).toBe(200);
         expect((await request('/costs',{headers})).status).toBe(200);
         expect((await request('/costs?cursor=start',{headers})).status).toBe(200);
+        expect((await request('/reservations',{headers})).status).toBe(200);
+        expect((await request('/reservations?cursor=start',{headers})).status).toBe(200);
         const week='/planning/reservations?from=2088-07-12T00:00:00Z&to=2088-07-19T00:00:00Z';
         expect((await request(week,{headers})).status).toBe(200);
         expect((await request(week+'&cursor=start',{headers})).status).toBe(200);

@@ -143,8 +143,11 @@ get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async
   await getProject(path[1]);
   return rows(db,"SELECT name,quantity,unit_cents FROM lines WHERE project_id=$1 AND kind='sell' ORDER BY id",[path[1]]);
 });
-get('/reservations','Reservierungen auflisten',({limit,offset})=>listReservations(limit,offset),
-  {pageOrder:'Startzeit, bei gleichem Start Personal vor Geräten und Material, ID',response:reservationListResponse});
+get('/reservations','Reservierungen auflisten',context=>listReservations(context.limit,context.offset,readListCursor(context)),{
+  pageOrder:'Startzeit, bei gleichem Start Personal vor Geräten und Material, ID ohne cursor',
+  queryParameters:{cursor:listCursor},
+  response:reservationListResponse,
+});
 get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',context=>{
   const {searchParams,limit,offset}=context;
   const {from,to}=planningRange.parse(Object.fromEntries(searchParams));

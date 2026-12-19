@@ -385,7 +385,7 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 | `/tasks`, `/locations`, `/items` | Name, ID |
 | `/contacts`, `/projects` | Name, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/lines` | Art, Name, ID im Offset-Modus. ID im Cursor-Modus. |
-| `/reservations` | Startzeit, bei gleichem Start Personal vor Geräten und Material, ID |
+| `/reservations` | Im Offset-Modus Startzeit, bei gleichem Start Personal vor Geräten und Material, dann ID. Im Cursor-Modus ID. |
 | `/planning/reservations` | Startzeit, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/projects/{id}/history` | Zeitpunkt absteigend, Ereignisart, ID |
 | `/movements` | Zeitpunkt absteigend, ID |
@@ -396,6 +396,8 @@ Für die Projektliste des fiktiven Muster Auftragsservice öffnet `GET /api/v1/p
 Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`, `/lines` oder `/costs` mit `limit=200&cursor=start`, etwa `GET /api/v1/costs?limit=200&cursor=start`. Verwende nach einer vollen Seite die letzte Eintrags-ID als `cursor`. Lass `offset` dabei weg oder setze ihn auf 0. Beide Modi liefern dasselbe Antwortformat. Umbenennungen, Änderungen der Kalkulationsart und Belegzuordnungen verschieben im Cursor-Modus keine Seitengrenze. Neuanlagen, Löschungen und Änderungen an bereits geladenen Einträgen können sich zwischen Abfragen auswirken. Desk nutzt diesen Abruf für Kontakte, Projekte einschließlich der CSV-Kostenvorschau, Kalkulationspositionen und Ist-Kosten. Für die Anzeige sortiert Desk nach deutscher Namensreihenfolge und bei gleichem Namen nach ID. Kalkulationspositionen stehen zuerst nach Art gruppiert, Einkauf vor Verkauf. Bei Ist-Kosten stehen offene Zuordnungen zuerst.
 
 Für die Wochenplanung gilt dieselbe Fortsetzung. Starte zum Beispiel mit `GET /api/v1/planning/reservations?from=2028-05-15T00:00:00Z&to=2028-05-22T00:00:00Z&limit=200&cursor=start` und verwende bei allen Folgeseiten dasselbe `from` und `to`. Terminänderungen innerhalb des Fensters verschieben die ID-Seitengrenze nicht. Ein neuer vollständiger Abruf berücksichtigt auch inzwischen verschobene Buchungen und Änderungen an der Zugehörigkeit zum Fenster. Desk sortiert die fertige Wochenliste nach Startzeit mit Sekundenbruchteilen und bei gleichem Start nach ID.
+
+Für den Reservierungsbestand in Ressourcenplanung und Projektlager beginne mit `GET /api/v1/reservations?limit=200&cursor=start` und setze nach jeder vollen Seite mit der letzten Reservierungs-ID fort. Terminänderungen verschieben in diesem Modus keine Seitengrenze. Beide Modi liefern offene und buchbare Mengen zum jeweiligen Abruf sowie die genauen Zeitangaben. Desk stellt nach dem vollständigen Laden die Reihenfolge nach Startzeit mit Sekundenbruchteilen wieder her. Bei gleichem Start steht Personal vor Geräten und Material, danach entscheidet die ID.
 
 ## Ansichten
 
