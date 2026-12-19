@@ -168,7 +168,7 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
     {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId}/>}
     {tab==='finance' && <Controlling project={project} data={data} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
-    {tab==='history' && <ProjectHistory projectId={project.id}/>}
+    {tab==='history' && <ProjectHistory key={project.id} projectId={project.id}/>}
   </>;
 }
 

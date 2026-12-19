@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProjectTimelineEntry } from '../server/contracts';
 import { api, moment, movementStages, projectStages, reservationStages } from './client';
 import { Panel, Table } from './widgets';
 import { reservationPeriodMoment } from './reservation-period-time';
 
 const pageSize=50;
-const lastOffset=1_000_000;
 const sourceLabel={desk:'',haben:'Haben-Abgleich',project:'Automatische Freigabe'};
 
 function eventLabel(event:ProjectTimelineEntry) {
@@ -31,41 +30,46 @@ function details(event:ProjectTimelineEntry) {
 }
 
 export function ProjectHistory({projectId}:{projectId:string}) {
-  const [offset,setOffset]=useState(0);
+  const [anchors,setAnchors]=useState(['start']);
   const [attempt,setAttempt]=useState(0);
   const [entries,setEntries]=useState<ProjectTimelineEntry[]>();
   const [problem,setProblem]=useState('');
+  const heading=useRef<HTMLHeadingElement>(null);
+  const anchor=anchors[anchors.length-1];
 
   useEffect(()=>{
     let current=true;
-    void api<ProjectTimelineEntry[]>(`projects/${projectId}/timeline?limit=${pageSize+1}&offset=${offset}`).then(
+    const query=new URLSearchParams({limit:String(pageSize+1),cursor:anchor});
+    void api<ProjectTimelineEntry[]>(`projects/${projectId}/timeline?${query}`).then(
       result=>{if (current) setEntries(result);},
       error=>{if (current) setProblem(error instanceof Error ? error.message : 'Der Projektverlauf konnte nicht geladen werden.');},
     );
     return ()=>{current=false;};
-  },[projectId,offset,attempt]);
+  },[projectId,anchor,attempt]);
 
-  function turnPage(next:number) {
+  function turnPage(next:string[]) {
+    heading.current?.focus();
     setEntries(undefined);
     setProblem('');
-    if (offset===next) setAttempt(value=>value+1);
-    else setOffset(next);
+    if (anchors===next) setAttempt(value=>value+1);
+    else setAnchors(next);
   }
 
-  const more=(entries?.length ?? 0)>pageSize;
-  return <Panel title="Projektverlauf">
+  const last=entries && entries.length>pageSize ? entries[pageSize-1] : undefined;
+  const hasNewer=anchors.length>1;
+  return <Panel title="Projektverlauf" headingRef={heading}>
     {problem ? <div className="panel-body">
       <p className="inline-error" role="alert">{problem}</p>
-      <div className="actions"><button type="button" onClick={()=>turnPage(offset)}>Erneut laden</button></div>
+      <div className="actions"><button type="button" onClick={()=>turnPage(anchors)}>Erneut laden</button></div>
     </div> : entries ? <Table headers={['Zeitpunkt','Ereignis','Details','Ausgelöst von']} rows={entries.slice(0,pageSize).map(event=>({
       key:`${event.kind}:${event.id}`,
       cells:[<time dateTime={event.created_at}>{moment(event.created_at)}</time>, eventLabel(event),
         <span className="booking-details">{details(event)}</span>,
         [event.actor_name ?? 'Ohne Zuordnung',sourceLabel[event.source]].filter(Boolean).join(' · ')],
     }))}/> : <p className="empty" role="status">Projektverlauf wird geladen …</p>}
-    {(offset>0 || more) && <div className="panel-body"><div className="actions">
-      <button type="button" disabled={offset===0} onClick={()=>turnPage(offset-pageSize)}>Neuere Ereignisse</button>
-      <button type="button" disabled={!more || offset>=lastOffset} onClick={()=>turnPage(offset+pageSize)}>Ältere Ereignisse</button>
+    {(hasNewer || last) && <div className="panel-body"><div className="actions">
+      <button type="button" disabled={!hasNewer} onClick={()=>turnPage(anchors.slice(0,-1))}>Neuere Ereignisse</button>
+      <button type="button" disabled={!last} onClick={()=>{if(last) turnPage([...anchors,`${last.kind}:${last.id}`]);}}>Ältere Ereignisse</button>
     </div></div>}
   </Panel>;
 }

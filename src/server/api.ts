@@ -50,6 +50,12 @@ const listCursor=z.union([z.literal('start'),id]).describe(
 const movementCursor=listCursor.describe(
   'Optionale Fortsetzung nach Buchungszeitpunkt absteigend und ID aufsteigend. Mit start beginnen, dann die letzte Bewegungs-ID als cursor senden. offset muss 0 bleiben. Unbekannte Bewegungs-IDs ergeben HTTP 400.',
 );
+const timelineCursor=z.union([
+  z.literal('start'),
+  z.templateLiteral([z.enum(['stage','reservation','reservation_period','movement']),':',id]),
+]).optional().describe(
+  'Optionale Fortsetzung im Projektverlauf. Mit start beginnen, dann Ereignisart und UUID der letzten Zeile als kind:UUID senden. offset muss 0 bleiben. Unbekannte oder projektfremde Anker ergeben HTTP 400.',
+);
 
 function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
@@ -59,8 +65,8 @@ function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input:
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
-function readListCursor({offset,searchParams}:Context) {
-  const cursor=listCursor.parse(searchParams.get('cursor') ?? undefined);
+function readListCursor({offset,searchParams}:Context,schema:z.ZodType<string|undefined>=listCursor) {
+  const cursor=schema.parse(searchParams.get('cursor') ?? undefined);
   if(cursor!==undefined && offset!==0) throw new DeskError(400,'Mit einem Cursor muss der Offset 0 sein.');
   return cursor;
 }
@@ -134,11 +140,12 @@ get('/projects/{id}/history','Projektverlauf abrufen',async ({path,limit,offset}
   await getProject(path[1]);
   return listProjectHistory(path[1],limit,offset);
 },{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',response:projectHistoryResponse});
-get('/projects/{id}/timeline','Projektverlauf einschließlich Terminänderungen abrufen',async ({path,limit,offset})=>{
-  const projectId=id.parse(path[1]);
+get('/projects/{id}/timeline','Projektverlauf einschließlich Terminänderungen abrufen',async context=>{
+  const projectId=id.parse(context.path[1]);
+  const cursor=readListCursor(context,timelineCursor);
   await getProject(projectId);
-  return listProjectHistory(projectId,limit,offset,true);
-},{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',response:projectTimelineResponse});
+  return listProjectHistory(projectId,context.limit,context.offset,true,cursor);
+},{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',queryParameters:{cursor:timelineCursor},response:projectTimelineResponse});
 get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
 action('POST','/projects/{id}/costs','Manuelle Ist-Kosten im Projekt speichern',projectCostInput,
   ({path},input)=>saveManualCost(id.parse(path[1]),input));

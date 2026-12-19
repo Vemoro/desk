@@ -119,9 +119,13 @@ Für denselben Datensatz liefert `GET /api/v1/planning/reservations` die offenen
 
 Öffne im Projekt **Verlauf**. Desk zeigt Statuswechsel, feste Reservierungen, Freigaben, Zeitänderungen und projektbezogene Lagerbewegungen. Die neuesten Ereignisse stehen oben. Die Ansicht nennt Zeitpunkt und ausführende Person, soweit sie gespeichert sind. Statuswechsel durch den Haben-Angebotsabgleich und automatische Freigaben beim Wechsel auf **Abgesagt** oder **Abgerechnet** sind gekennzeichnet.
 
+Mit **Ältere Ereignisse** liest du nach dem letzten sichtbaren Ereignis weiter, auch wenn zwischenzeitlich ein neuer Eintrag hinzukommt. **Neuere Ereignisse** führt zurück. Bei der Rückkehr zur jüngsten Seite lädt Desk die inzwischen hinzugekommenen Einträge.
+
 Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_project_history.sql` sowie Zeitänderungen ab `012_reservation_periods.sql` auf. Vorhandene projektbezogene Lagerbewegungen erscheinen mit ihren ursprünglichen Buchungszeiten. Führe die Migration mit dem Befehl für deinen Installationsweg aus, bevor du die neue Version startest.
 
-Über die API liefert `GET /api/v1/projects/{id}/timeline` denselben Verlauf. `GET /api/v1/projects/{id}/history` liefert die bisher unterstützten Ereignisarten. Mit `limit` und `offset` kannst du seitenweise lesen. Im Feld `source` kennzeichnet `haben` den manuellen Haben-Abgleich und `project` die automatische Freigabe durch Statuswechsel. `desk` steht für die übrigen Ereignisse.
+Über die API liefert `GET /api/v1/projects/{id}/timeline` denselben Verlauf. `GET /api/v1/projects/{id}/history` liefert die bisher unterstützten Ereignisarten. Mit `limit` und `offset` kannst du beide Listen seitenweise lesen. Im Feld `source` kennzeichnet `haben` den manuellen Haben-Abgleich und `project` die automatische Freigabe durch Statuswechsel. `desk` steht für die übrigen Ereignisse.
+
+Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/timeline?limit=50&cursor=start`. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
 
 ### Wareneingang mit Lieferscheinreferenz
 
@@ -388,6 +392,7 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 | `/reservations` | Im Offset-Modus Startzeit, bei gleichem Start Personal vor Geräten und Material, dann ID. Im Cursor-Modus ID. |
 | `/planning/reservations` | Startzeit, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/projects/{id}/history` | Zeitpunkt absteigend, Ereignisart, ID |
+| `/projects/{id}/timeline` | Zeitpunkt absteigend, Ereignisart aufsteigend, ID aufsteigend in beiden Modi. |
 | `/movements` | Buchungszeitpunkt absteigend, bei gleicher Zeit ID aufsteigend in beiden Modi. |
 | `/costs` | Nicht zugeordnete Kosten zuerst, Name, ID im Offset-Modus. ID im Cursor-Modus. |
 
