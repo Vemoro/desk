@@ -51,6 +51,16 @@ export const schemas = {
     inventory_number: title.nullable().optional(),
   }),
 };
+export const locationPatch=schemas.locations.partial().extend({
+  expected_name:z.string().min(1).max(160).optional().describe(
+    'Zuletzt gelesener Name im Original. Mit name senden. Ist name bereits aktuell, liefert Desk den Lagerort zurück, ohne ihn erneut zu ändern.',
+  ),
+}).refine(value=>value.expected_name===undefined || value.name!==undefined,{
+  path:['name'],message:'Mit dem erwarteten Namen muss der neue Name angegeben werden.',
+});
+export const locationNameConflictResponse=z.strictObject({
+  error:z.string(),code:z.literal('location_name_conflict'),current_name:z.string(),
+});
 export const stages = ['inquiry','planning','offered','confirmed','running','complete','cancelled'] as const;
 export const projectStage = z.strictObject({ stage: z.enum(stages) });
 export const habenOfferStatus = z.enum(['entwurf','offen','abgelaufen','angenommen','abgelehnt','abgerechnet']);

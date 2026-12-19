@@ -59,6 +59,23 @@ export function createContact(data:z.infer<typeof schemas.contacts>,request?:Cre
   return request ? writeCreationOnce('contact_create_requests',request,data,write) : write(db);
 }
 
+export class LocationNameConflict extends DeskError {
+  constructor(public currentName:string) {
+    super(409,'Der Lagerortname wurde inzwischen geändert.','location_name_conflict');
+  }
+}
+
+export async function renameLocation(id:string,name:string|undefined,expectedName:string|undefined) {
+  if(expectedName===undefined || name===undefined) return saveCore('locations',name===undefined?{}:{name},id);
+  return db.begin(async transaction=>{
+    const location=required(await first<{id:string;name:string}>(transaction,
+      'SELECT id,name FROM locations WHERE id=$1 FOR UPDATE',[id]));
+    if(location.name===name) return location;
+    if(location.name!==expectedName) throw new LocationNameConflict(location.name);
+    return saveCoreRow(transaction,'locations',{name},id);
+  });
+}
+
 export async function saveCore(table: Collection, data: Record<string, unknown>, id?: string) {
   if (table === 'items' && data.kind === 'consumable' && data.inventory_number) {
     throw new DeskError(400, 'Eine Inventarnummer ist für einzeln verfolgte Geräte vorgesehen.');
