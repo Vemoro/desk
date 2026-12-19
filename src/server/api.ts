@@ -20,6 +20,8 @@ import { readJson } from './request-body';
 import { listProjectHistory } from './project-history';
 import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
+import { checkedCostBatch, costImportConflictResponse, costImportResponse } from './contracts';
+import { CostImportConflict, importCheckedCosts } from './core';
 
 type Context = { actor: Actor; sessionId?:string; path: string[]; limit: number; offset: number; requestKey?:string; query: Query; searchParams:URLSearchParams; signal:AbortSignal };
 type Operation = {
@@ -140,6 +142,9 @@ action('POST','/movements/{id}/corrections','Wareneingang oder Verbrauch korrigi
 get('/costs','Ist-Kosten und offene Zuordnungen',({limit,offset})=>listCosts(limit,offset),
   {pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID'});
 action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>importCosts(input.entries));
+action('POST','/costs/import/checked','Geprüfte Ist-Kosten übernehmen',checkedCostBatch,
+  (context,input)=>importCheckedCosts(input.entries),
+  {response:costImportResponse,conflictResponse:costImportConflictResponse.or(z.strictObject({error:z.string()}))});
 action('POST','/costs/manual','Manuellen Ist-Kosten-Beleg speichern',manualCostInput,
   (_,input)=>saveManualCost(input.project_id,input,
     'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ändere die Projektzuordnung in der Zeile des vorhandenen Belegs.'));
@@ -230,6 +235,9 @@ export async function handle(request: Request) {
     const body = await readJson(request).then(value=>()=>value, error=>()=>{throw error;});
     return await withAccountAccess(route.accountAccess, query=>dispatch(query,body));
   } catch (error) {
+    if(error instanceof CostImportConflict) return json({
+      error:error.message,code:error.code,source:error.source,reference:error.reference,current_document:error.current,
+    },error.status);
     if(error instanceof CostAssignmentConflict) return json({
       error:error.message,code:error.code,current_assignment:error.current,
     },error.status);

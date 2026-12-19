@@ -3,7 +3,7 @@ import { missingStageReference } from '../project-references';
 import { db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
-import { schemas, type CostAssignmentState, type costInput, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
+import { schemas, type CheckedCostEntry, type CostAssignmentState, type CostEntry, type CostImportDocument, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
@@ -124,25 +124,75 @@ export async function changeStage(id: string, stage: z.infer<typeof projectStage
   });
 }
 
-export async function importCosts(entries: z.infer<typeof costInput>[]) {
-  return db.begin(async (transaction) => {
-    const result = [];
-    for (const entry of entries) {
-      const project = entry.project_id === undefined && entry.cost_center
-        ? await first<{ id: string }>(transaction, 'SELECT id FROM projects WHERE cost_center=$1', [entry.cost_center]) : undefined;
-      result.push(await first<{id:string} & Record<string,unknown>>(transaction, `INSERT INTO costs(project_id,source,reference,cost_center,name,cents,auto_assignment_blocked)
-        VALUES($1,$2,$3,$4,$5,$6,$7::boolean AND $1::uuid IS NULL)
-        ON CONFLICT(source,reference) DO UPDATE SET cost_center=excluded.cost_center,name=excluded.name,cents=excluded.cents,
-          project_id=CASE
-            WHEN $7::boolean THEN excluded.project_id
-            WHEN costs.auto_assignment_blocked THEN NULL
-            ELSE coalesce(costs.project_id,excluded.project_id)
-          END,
-          auto_assignment_blocked=CASE WHEN $7::boolean THEN excluded.auto_assignment_blocked ELSE costs.auto_assignment_blocked END
-        RETURNING *`, [entry.project_id ?? project?.id ?? null, entry.source, entry.reference, entry.cost_center ?? '', entry.name, entry.cents, entry.project_id !== undefined]));
-    }
+async function writeCostImportEntry(query:Query,entry:CostEntry,insertOnly=false) {
+  const project = entry.project_id === undefined && entry.cost_center
+    ? await first<{id:string}>(query,'SELECT id FROM projects WHERE cost_center=$1',[entry.cost_center]) : undefined;
+  const onConflict=insertOnly ? 'DO NOTHING' : `DO UPDATE SET cost_center=excluded.cost_center,name=excluded.name,cents=excluded.cents,
+    project_id=CASE
+      WHEN $7::boolean THEN excluded.project_id
+      WHEN costs.auto_assignment_blocked THEN NULL
+      ELSE coalesce(costs.project_id,excluded.project_id)
+    END,
+    auto_assignment_blocked=CASE WHEN $7::boolean THEN excluded.auto_assignment_blocked ELSE costs.auto_assignment_blocked END`;
+  return first<{id:string} & Record<string,unknown>>(query,`INSERT INTO costs(project_id,source,reference,cost_center,name,cents,auto_assignment_blocked)
+    VALUES($1,$2,$3,$4,$5,$6,$7::boolean AND $1::uuid IS NULL)
+    ON CONFLICT(source,reference) ${onConflict}
+    RETURNING *`,[entry.project_id ?? project?.id ?? null,entry.source,entry.reference,entry.cost_center ?? '',entry.name,entry.cents,entry.project_id !== undefined]);
+}
+
+export async function importCosts(entries:CostEntry[]) {
+  return db.begin(async transaction=>{
+    const result=[];
+    for(const entry of entries) result.push(await writeCostImportEntry(transaction,entry));
     return result;
   });
+}
+
+export class CostImportConflict extends DeskError {
+  constructor(
+    public readonly source:string,public readonly reference:string,
+    public readonly current:CostImportDocument|null,
+  ) {
+    super(409,'Der Beleg wurde inzwischen geändert. Prüfe den Import erneut.','cost_import_conflict');
+  }
+}
+
+async function readCostImportDocument(query:Query,{source,reference}:CostEntry) {
+  return first<CostImportDocument>(query,`
+    SELECT name,cents,cost_center FROM costs WHERE source=$1 AND reference=$2 FOR UPDATE
+  `,[source,reference]);
+}
+
+async function writeCheckedCostImportEntry(query:Query,entry:CheckedCostEntry) {
+  const expected=entry.expected_document;
+  if(expected===null) {
+    const inserted=await writeCostImportEntry(query,entry,true);
+    if(inserted) return inserted;
+    // Nach einem konkurrierenden INSERT ist dessen Beleg im nächsten Statement sichtbar.
+  }
+  const current=await readCostImportDocument(query,entry);
+  if(expected===null || !current || current.name!==expected.name
+    || current.cents!==expected.cents || current.cost_center!==expected.cost_center) {
+    throw new CostImportConflict(entry.source.toWellFormed(),entry.reference.toWellFormed(),current ?? null);
+  }
+  return writeCostImportEntry(query,entry);
+}
+
+export async function importCheckedCosts(entries:CheckedCostEntry[]) {
+  const write=()=>db.begin(async transaction=>{
+    const result=[];
+    for(const entry of entries) result.push(await writeCheckedCostImportEntry(transaction,entry));
+    return result;
+  });
+  try {
+    return await write();
+  } catch(error) {
+    const databaseError=error as {errno?:string;code?:string};
+    if((databaseError.errno ?? databaseError.code)!=='40P01') throw error;
+    // Überlappende Batches können dieselben Belege in verschiedener Reihenfolge sperren.
+    // PostgreSQL hat den Vorgang zurückgerollt. Prüfe die Vorschau erneut in einer frischen Transaktion.
+    return write();
+  }
 }
 
 export async function saveManualCost(
