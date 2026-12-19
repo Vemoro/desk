@@ -20,6 +20,16 @@ Die Anwendungs-CI führt mit dem Playwright-Projekt `core` beide Musteraufträge
 
 Die [Betriebsdoku](desk.md#betrieb) beschreibt Start, Migration und Sicherung. Die [Entwicklungsdoku](entwicklung.md#befehle-und-screenshot-workflow) nennt die Befehle für Build, Tests und Bilder. Die [Release-Notizen](../CHANGELOG.md) fassen die Änderungen für Nutzende zusammen.
 
+## Roadmap nach der Veröffentlichung
+
+Gleiche die öffentliche Desk Roadmap unmittelbar nach der freigegebenen Veröffentlichung mit dem veröffentlichten Release ab.
+
+1. Ermittle auf GitHub den veröffentlichten Tag und lade ihn in einen Checkout mit vollständiger Historie. Prüfe, dass der Tag auf den freigegebenen Stand zeigt.
+2. Ermittle für jede betroffene Issue-Karte die vollständigen Merge-Commits aller PRs, die den vereinbarten Umfang abschließen. Prüfe für jeden Merge mit `git merge-base --is-ancestor <merge-commit> <release-tag>`, ob der Merge im Tag enthalten ist. Nur wenn alle Prüfungen 0 zurückgeben, ist der vollständige Umfang enthalten. Fehlt ein Merge im Tag (Rückgabewert 1), bleibt die gemergte Produktänderung **Im nächsten Release**. Bei einem Fehler oder unklarem Beleg bleibt die Karte bis zur Klärung unverändert.
+3. Prüfe vor jedem Wechsel zu **Erledigt**, dass das Issue geschlossen ist und den Schließgrund **abgeschlossen** hat. Ordne dann die nachweislich ausgelieferten Karten einzeln zu. Vermerke bei Statuskorrekturen Issue, PRs, Merge-Commits und Release-Tag. Lies den neuen Status jeder geänderten Karte im Board zurück.
+
+Der [Board-Skill](../.agents/skills/desk-board-pflegen/SKILL.md#abschluss-und-veröffentlichung) beschreibt den Umgang mit reiner Repository-Dokumentation, nicht geplanten Issues und Duplikaten.
+
 ## Quellpaket des Kandidaten
 
 Für Desk 0.1.0.0 stehen das geprüfte Quellarchiv und `SHA256SUMS` unter **Assets** bereit. Erzeuge neue Kandidaten im öffentlichen Repository lokal wie unten beschrieben. Der Workflow **Desk-Quellpaket prüfen** ist auf private Repositories und Commits aus der Historie von `main` beschränkt. [Desk 0.1.0.0](https://github.com/Vemoro/desk/releases/tag/v0.1.0.0)
