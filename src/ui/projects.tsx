@@ -18,6 +18,7 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { emptyReservationFilters, matchesReservationQuery, ReservationFilters } from './reservation-filters';
 import { ReservationExport } from './reservation-export';
 import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
+import { localTimeProblem, parseLocalMinute } from './reservation-period-time';
 import { WorkStatus } from './work-status';
 import { contactChoices } from './object-choice';
 import { ProjectCreation } from './project-creation';
@@ -28,8 +29,8 @@ export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reserva
 type Flags = { haben:boolean; zammad:boolean };
 
 function reservationTimes(values:Record<string,string>) {
-  const start=new Date(values.starts_at);
-  const end=new Date(values.ends_at);
+  const start=parseLocalMinute(values.starts_at);
+  const end=parseLocalMinute(values.ends_at);
   if(!(end>start)) throw new Error('Das Ende muss nach dem Beginn liegen.');
   return {...values,starts_at:start.toISOString(),ends_at:end.toISOString()};
 }
@@ -192,7 +193,10 @@ function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;ru
       <ProjectStageActions project={project} run={run} fallbackFocus={stageHeading}/>
       {haben && <Expand title="Haben-Angebot">
         {project.haben_offer && <p><a href={project.haben_offer.url} target="_blank" rel="noreferrer">Angebot öffnen</a> · {project.haben_offer.status}</p>}
-        <Form caption="Angebot abgleichen" fields={[{name:'id',label:'Haben-Angebots-ID',value:project.haben_offer_id ?? ''}]} submit={({id})=>run(()=>api(`projects/${project.id}/haben-offer`,'POST',id?{id}:{}),'Angebot abgeglichen.')}/>
+        <Form caption="Angebot abgleichen" revealError
+          fields={[{name:'id',label:'Haben-Angebots-ID',value:project.haben_offer_id ?? ''}]}
+          submit={({id})=>run(()=>api(`projects/${project.id}/haben-offer`,'POST',id?{id}:{}),
+            'Angebot abgeglichen.',{reportInlineError:true})}/>
       </Expand>}
     </div></Panel>
   </div>;
@@ -259,13 +263,13 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
   const timeZoneHint=`Die Zeitzone für neue Eingaben ist ${timeZone}.`;
   const retryNote='Die Wiederholung verwendet die ursprünglich bestätigten Zeitpunkte.';
   const timeFields=(describedBy:string)=>[
-    {name:'starts_at',label:'Von',type:'datetime-local',required:true,describedBy},
-    {name:'ends_at',label:'Bis',type:'datetime-local',required:true,describedBy},
+    {name:'starts_at',label:'Von',type:'datetime-local',required:true,describedBy,validate:localTimeProblem},
+    {name:'ends_at',label:'Bis',type:'datetime-local',required:true,describedBy,validate:localTimeProblem},
   ];
   return <Panel title="Ressourcenplanung" action={<ReservationExport rows={visibleReservations} data={data}/>}>
       <ReservationFilters filters={filters} onChange={setFilters} resourceSelector={resourceSelector}
         locations={data.locations} count={visibleReservations.length} timeZone={timeZone}/>
-      <div className="panel-body compact-actions">
+      <div className="panel-body compact-actions reservation-forms">
       <Expand title="Personal vormerken"><Form caption="Person vormerken" retryScope={`reservations:${accountId}:${project.id}:person`} prepare={reservationTimes} retryNote={retryNote} fields={[
         {name:'user_id',label:'Person',choices:activePeople,required:true},...timeFields(personTimeZoneId),
       ]} submit={(v,key)=>run(()=>api('reservations','POST',{...v,project_id:project.id,quantity:1},key),'Person vorgemerkt.',{reportWriteRejection:true})}>

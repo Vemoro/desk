@@ -107,3 +107,37 @@ test('Erklärt die fremde Kontaktzuordnung in der Vorschau und erhält die CSV',
   await expect(dialog.getByRole('button',{name:'Entwurf in Haben anlegen'})).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'CSV herunterladen'})).toBeVisible();
 });
+
+test('Zeigt die fremde Angebotsadresse am Formular auf dem Smartphone',async({page})=>{
+  const id=crypto.randomUUID();
+  const message='Dieses Angebot gehört zu einer anderen Haben-Adresse. Stelle die ursprüngliche Haben-Verbindung wieder her.';
+  await page.setViewportSize({width:375,height:812});
+  await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
+  await page.route('**/api/v1/projects/*/haben-offer',route=>{
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON()).toEqual({id});
+    return route.fulfill({status:409,json:{error:message}});
+  });
+  await signIn(page);
+  await page.getByRole('button',{name:'Menü',exact:true}).click();
+  await project(page,'Büroinstallation Westflügel');
+  await page.locator('summary').getByText('Haben-Angebot',{exact:true}).click();
+  const submit=page.getByRole('button',{name:'Angebot abgleichen',exact:true});
+  const form=page.locator('form').filter({has:submit});
+  const input=form.getByLabel('Haben-Angebots-ID');
+  await input.fill(id);
+  await page.keyboard.press('Tab');
+  await expect(submit).toBeFocused();
+  await submit.evaluate(button=>{
+    button.scrollIntoView({block:'end'});
+    window.scrollBy(0,4);
+  });
+  await page.keyboard.press('Enter');
+  const alert=form.getByRole('alert');
+  await expect(alert).toHaveText(message);
+  await expect(alert).toBeInViewport({ratio:1});
+  await expect(submit).toBeInViewport({ratio:0.99});
+  await expect(submit).toBeFocused();
+  await expect(submit).toHaveAccessibleDescription(message);
+  await expect(input).toHaveValue(id);
+});

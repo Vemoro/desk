@@ -87,6 +87,10 @@ Nach der Auswahl zeigt **Noch … buchbar** die Obergrenze für die gewählte Be
 
 Unter **Zeitraum** steht die verstrichene Dauer in Stunden und Minuten. Desk rundet auf volle Minuten ab. Mehr als 24 Stunden bleiben als Stunden sichtbar. Die Dauer ist unabhängig von der Browser-Zeitzone und berücksichtigt Zeitumstellungen. `GET /api/v1/reservations` liefert sie als ganze Minuten im Zahlenfeld `duration_minutes`.
 
+### Uhrzeiten für Vormerkungen eingeben
+
+Bei **Personal vormerken** und **Inventar vormerken** gelten **Von** und **Bis** in der angezeigten Browser-Zeitzone. Wird eine Ortszeit bei der Zeitumstellung übersprungen oder kommt sie zweimal vor, zeigt Desk einen Hinweis am betroffenen Feld. Wähle eine eindeutige Uhrzeit, um die Vormerkung zu speichern.
+
 ### Reservierungszeitraum ändern
 
 Wähle unter **Ressourcen & Kalkulation** bei einer künftigen Buchung **Zeitraum ändern**. Passe **Von** oder **Bis** an und speichere. Desk verwendet die angezeigte Browser-Zeitzone. Kommt eine neu eingegebene Uhrzeit bei der Zeitumstellung zweimal vor, wähle eine eindeutige Uhrzeit. Bereits gespeicherte Zeitpunkte bleiben für unveränderte Felder genau erhalten.
@@ -163,6 +167,10 @@ Unter **Ist-Kosten → Kosten einzeln erfassen** kannst du neue manuelle Belege 
 
 `HABEN_URL` und `HABEN_TOKEN` auf dem Desk-Server setzen. Angebote benötigen Leserechte für Angebote. Für Kontakte stehen die benötigten Rechte, der erste Import, das Verknüpfen und die Wiederholung nach Fehlern im [Kontaktabgleich zwischen Desk und Haben](haben-kontaktabgleich.md).
 
+Im Projektüberblick unter **Auftrag und Abrechnung → Haben-Angebot** gehört die gespeicherte Angebots-ID zu der Adresse, an der sie verknüpft wurde. Meldet **Angebot abgleichen** am Formular, dass das Angebot zu einer anderen Haben-Adresse gehört, bitte die Administration, die ursprüngliche Verbindung wiederherzustellen. Gleiche es anschließend erneut ab. Meldet Desk eine nicht eindeutig gespeicherte Herkunft, kläre die Angebotszuordnung zuerst mit der Administration. Ein Tokenwechsel unter derselben Adresse lässt die Zuordnung bestehen.
+
+Um bewusst ein anderes Angebot zu verknüpfen, prüfe es in der konfigurierten Haben-Instanz. Trage unter **Auftrag und Abrechnung → Haben-Angebot** dessen andere ID ein und wähle **Angebot abgleichen**.
+
 Unter **Ressourcen & Kalkulation → Angebotspositionen exportieren** kannst du die Verkaufspositionen als CSV herunterladen oder einen Angebotsentwurf in Haben anlegen. Für den Entwurf muss der Projektkontakt bereits mit einem Haben-Kunden verknüpft sein. Prüfe den Kunden sowie Einheit und Steuersatz jeder Position. **Entwurf in Haben anlegen** übergibt die bestätigten Verkaufspositionen und verknüpft die passende Angebots-ID. Der Projektstatus bleibt dabei gleich. Festschreiben, Versand und Abrechnung erfolgen in Haben. [Haben-API für Angebotsentwürfe](https://haben.app/api.html#angebotsentw%C3%BCrfe)
 
 Die Administration legt ein Token mit `angebote:entwuerfe` an. Es enthält `angebote:lesen`. Setze auf dem Desk-Server `HABEN_OFFER_TAX_ORIGIN` auf die bestätigte Haben-Basisadresse und `HABEN_OFFER_TAX_TREATMENT` passend zu deren Firmeneinstellung auf `regulaer` oder `kleinunternehmer`. Bei Kleinunternehmern ist je Position nur 0 % zulässig. Desk prüft vor der Übergabe den OpenAPI-Vertrag der konfigurierten Instanz. Der unterstützte Vertrag ist in Haben v0.16.1 enthalten. Die CSV-Vorschau funktioniert auch bei deaktiviertem Schreibzugriff.
@@ -221,7 +229,8 @@ API-Clients lesen `ticket.revision` aus dem Kommunikationsverlauf und übermitte
 - Bei offener Projektanlage, Lagerbuchung oder Vormerkung behält die Oberfläche den Vorgang im Browser-Tab über das Neuladen hinweg. Bei unklarer Antwort im selben Formular **Letzten Vorgang erneut senden** wählen. Nach bestätigter Projektanlage wechselt Desk zum Projekt. Kann Desk dessen Daten nicht laden, rufe die Ansicht mit **Ansicht aktualisieren** erneut ab. [Hinweise zur Aktualisierung](#ein-auftrag) Bei Vormerkungen bleiben die ursprünglich bestätigten Zeitpunkte auch nach einem Wechsel der Browser-Zeitzone erhalten. **Neuen Vorgang beginnen** startet einen separaten Vorgang.
 - Vor einem Update PostgreSQL sichern und die Wiederherstellung in einer getrennten Instanz prüfen. [PostgreSQL sichern und Wiederherstellung prüfen](sicherung.md)
 - Für Desktop und Smartphone dieselbe HTTPS-Adresse verwenden.
-- `curl -i http://127.0.0.1:3000/api/v1/ready` prüft die Bereitschaft ohne Anmeldung. Desk antwortet mit HTTP 200 und `{"ready":true}`, wenn PostgreSQL erreichbar ist und alle vom Build erwarteten Migrationen angewendet wurden. Bei fehlender Migration, einem Datenbankfehler oder nach Ablauf des Zeitbudgets von zwei Sekunden lautet die Antwort HTTP 503 mit `{"ready":false}`. Fehlt `DATABASE_URL`, bricht der Start ab. Wende nötige Migrationen vor dem Dienststart an. Verwende bei Bedarf einen anderen Port. Die Prüfung ist unabhängig von Haben und Zammad.
+- `curl -i http://127.0.0.1:3000/api/v1/ready` prüft die Bereitschaft ohne Anmeldung. Desk antwortet mit HTTP 200 und `{"ready":true}`, wenn PostgreSQL erreichbar ist und die protokollierten Migrationsnamen genau zum Build passen. Bei fehlenden oder zusätzlichen Einträgen, einem Datenbankfehler oder nach Ablauf des Zeitbudgets von zwei Sekunden lautet die Antwort HTTP 503 mit `{"ready":false}`. Fehlt `DATABASE_URL`, bricht der Start ab. Wende nötige Migrationen vor dem Dienststart an. Stelle für einen Wiederanlauf nach einem migrierten Update den früheren Build mit seiner passenden Vorab-Sicherung wieder her. Verwende bei Bedarf einen anderen Port. Die Prüfung ist unabhängig von Haben und Zammad. [Upgrade und Wiederanlauf](sicherung.md#upgrade-und-wiederanlauf-proben)
+  Builds aus veröffentlichten Desk-Ständen bis einschließlich 0.3.0.0 prüfen, ob alle erwarteten Einträge vorhanden sind.
 - Vor der ersten Veröffentlichung den vorgesehenen Stand mit dem [Prüfleitfaden zur Release-Abnahme](release-abnahme.md) protokollieren.
 
 ### Update für Lieferscheinreferenzen

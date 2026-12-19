@@ -1,34 +1,11 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { microsecondsWithinMillisecond } from '../time';
 import { api } from './client';
-import { reservationPeriodMoment } from './reservation-period-time';
+import { localMinute, localTimeProblem, parseLocalMinute, reservationPeriodMoment } from './reservation-period-time';
 import { Form, FormDialog, type Run } from './widgets';
 
 type Period = { revision:string; starts_at:string; ends_at:string };
 export type PeriodEdit = { id:string; resource:string; trigger:HTMLButtonElement };
-
-function localMinute(date:Date) {
-  const [day,time]=new Date(date.getTime()-date.getTimezoneOffset()*60_000).toISOString().split('T');
-  return `${day.replace(/^\+0+/, '')}T${time.slice(0,5)}`;
-}
-
-function parseLocalMinute(value:string) {
-  return new Date(value.replace(/^(\d{5,6})-/,(_,year:string)=>`+${year.padStart(6,'0')}-`));
-}
-
-function localTimeProblem(value:string) {
-  const instant=parseLocalMinute(value);
-  if(!Number.isFinite(+instant) || localMinute(instant)!==value) {
-    return 'Diese Ortszeit gibt es in der Browser-Zeitzone nicht. Wähle eine andere Uhrzeit.';
-  }
-  for(const hours of [-24,24]) {
-    const nearby=new Date(+instant+hours*3_600_000);
-    const difference=nearby.getTimezoneOffset()-instant.getTimezoneOffset();
-    if(difference!==0 && localMinute(new Date(+instant+difference*60_000))===value) {
-      return 'Diese Ortszeit kommt am Tag der Zeitumstellung zweimal vor. Wähle eine eindeutige Uhrzeit.';
-    }
-  }
-}
 
 function exactTime(value:string,initial:string,stored:string) {
   return value===initial?stored:parseLocalMinute(value).toISOString();
