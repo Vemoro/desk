@@ -447,6 +447,96 @@ describe('API und Integrationen',()=>{
     }
   });
 
+  for (const table of ['items','locations'] as const) {
+    test(`Stammdaten /${table}: ID-Seiten bleiben bei Änderung vollständig, Offset folgt Name und ID`,async()=>{
+      type Entry = {id:string;name:string} & Record<string,unknown>;
+      const suffix=crypto.randomUUID();
+      const names=['Teil 2','Änderung','Teil 2','Teil 10'];
+      const fixtureIds=names.map((_,index)=>'00000000-0000-4000-8000-'+String(index+1).padStart(12,'0'));
+      const read=await createToken(actor,{label:'Stammdaten lesen',scope:'read'});
+      const editor=await createAccount({email:suffix+'@example.test',name:'Muster Lagerteam',role:'admin',password:'muster-test-passwort'});
+      if(!editor) throw new Error('Zweites Testkonto konnte nicht angelegt werden.');
+      const write=await createToken(editor,{label:'Stammdaten bearbeiten',scope:'write'});
+      const path='http://desk.local/api/v1/'+table;
+      const request=(query:string)=>handle(new Request(path+query,{headers:{Authorization:`Bearer ${read.token}`}}));
+      const change=(entryPath:string,method:'PATCH'|'POST',body:unknown)=>handle(new Request(path+entryPath,{
+        method,headers:{Authorization:`Bearer ${write.token}`,'Content-Type':'application/json'},body:JSON.stringify(body),
+      }));
+      async function page(query:string):Promise<Entry[]> {
+        const response=await request(query);
+        expect(response.status,query).toBe(200);
+        return response.json();
+      }
+      const idsToDelete:string[]=[];
+      try {
+        for(const [index,name] of names.entries()){
+          const id=fixtureIds[index];
+          if(table==='items'){
+            await db.unsafe('INSERT INTO items (id,name,code,kind,inventory_number) VALUES ($1,$2,$3,$4,$5)',
+              [id,`${name} ${suffix}`,`ART-${suffix}-${index}`,'equipment',`INV-${suffix}-${index}`]);
+          }else{
+            await db.unsafe('INSERT INTO locations (id,name) VALUES ($1,$2)',[id,`${name} ${suffix} ${index}`]);
+          }
+          idsToDelete.push(id);
+        }
+
+        const byName=await db.unsafe<Entry[]>(`SELECT * FROM ${table} ORDER BY name,id`);
+        expect(await page('?limit=2&offset=1')).toEqual(byName.slice(1,3));
+        expect(await page('?limit=2&offset=1000000')).toEqual([]);
+
+        const byId=await db.unsafe<Entry[]>(`SELECT * FROM ${table} ORDER BY id`);
+        const firstPage=await page('?cursor=start&limit=2&offset=0');
+        const newName=`Zubehör ${suffix}`;
+        const renamed=await change('/'+fixtureIds[1],'PATCH',{name:newName});
+        expect(renamed.status).toBe(200);
+        expect(await renamed.json()).toEqual({...byId[1],name:newName});
+        const nextPage=await page(`?cursor=${firstPage[1].id}&limit=2`);
+        expect(nextPage).toEqual(byId.slice(2,4));
+        expect(firstPage).toEqual(byId.slice(0,2));
+        expect([...firstPage,...nextPage].map(entry=>entry.id)).toEqual(fixtureIds);
+
+        const lastFullPage=await page(`?cursor=${byId.at(-3)!.id}&limit=2`);
+        expect(lastFullPage).toEqual(byId.slice(-2));
+        expect(await page(`?cursor=${lastFullPage[1].id}&limit=2`)).toEqual([]);
+        expect(await page('?cursor=00000000-0000-4000-8000-000000000000&limit=2'))
+          .toEqual([byId[0],{...byId[1],name:newName}]);
+
+        const newEntry={name:`Neuanlage ${suffix}`};
+        const createdResponse=await change('','POST',table==='items' ?
+          {...newEntry,code:`NEU-${suffix}`,kind:'consumable'} : newEntry);
+        expect(createdResponse.status).toBe(201);
+        const created=await createdResponse.json() as Entry;
+        idsToDelete.push(created.id);
+        const refreshed=await db.unsafe<Entry[]>(`SELECT * FROM ${table} ORDER BY id`);
+        expect(refreshed.find(entry=>entry.id===fixtureIds[1])?.name).toBe(newName);
+        expect(refreshed).toContainEqual(created);
+        let cursor='start';
+        for(let index=0;index<refreshed.length;index+=200){
+          const expected=refreshed.slice(index,index+200);
+          expect(await page(`?cursor=${cursor}&limit=200`)).toEqual(expected);
+          cursor=expected.at(-1)!.id;
+        }
+      } finally {
+        for(const id of idsToDelete) await db.unsafe(`DELETE FROM ${table} WHERE id=$1`,[id]);
+        await db.unsafe('DELETE FROM api_tokens WHERE id IN ($1,$2)',[read.id,write.id]);
+        await db.unsafe('DELETE FROM users WHERE id=$1',[editor.id]);
+      }
+    });
+    test(`Stammdaten /${table}: ungültige Cursor und positive Offsets ergeben HTTP 400`,async()=>{
+      const read=await createToken(actor,{label:'Stammdatenparameter prüfen',scope:'read'});
+      const path='http://desk.local/api/v1/'+table;
+      try {
+        for(const query of ['cursor=', 'cursor=unbekannt', 'cursor=start&offset=1',
+          `cursor=${crypto.randomUUID()}&offset=1`]){
+          const response=await handle(new Request(path+'?'+query,{headers:{Authorization:`Bearer ${read.token}`}}));
+          expect(response.status,query).toBe(400);
+        }
+      } finally {
+        await db.unsafe('DELETE FROM api_tokens WHERE id=$1',[read.id]);
+      }
+    });
+  }
+
   test('Sitzungen und Token entsprechen den dokumentierten API-Berechtigungen',async()=>{
     const origin=process.env.DESK_ORIGIN ?? 'http://127.0.0.1';
     const password='muster-test-passwort';
@@ -468,6 +558,10 @@ describe('API und Integrationen',()=>{
     const readToken={Authorization:`Bearer ${read.token}`};
     const writeToken={Authorization:`Bearer ${write.token}`};
     try {
+      const stockMasterData=['/items','/locations'].flatMap(path=>[
+        path+'?limit=1&offset=1',path+'?cursor=start&limit=1',
+      ]);
+      for(const path of stockMasterData) expect((await request(path)).status).toBe(401);
       for(const headers of [member,readToken,writeToken]){
         expect((await request('/contacts',{headers})).status).toBe(200);
           expect((await request('/contacts?cursor=start',{headers})).status).toBe(200);
@@ -478,6 +572,7 @@ describe('API und Integrationen',()=>{
         expect((await request('/costs?cursor=start',{headers})).status).toBe(200);
         expect((await request('/reservations',{headers})).status).toBe(200);
         expect((await request('/reservations?cursor=start',{headers})).status).toBe(200);
+        for(const path of stockMasterData) expect((await request(path,{headers})).status).toBe(200);
         const week='/planning/reservations?from=2088-07-12T00:00:00Z&to=2088-07-19T00:00:00Z';
         expect((await request(week,{headers})).status).toBe(200);
         expect((await request(week+'&cursor=start',{headers})).status).toBe(200);
