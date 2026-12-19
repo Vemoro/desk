@@ -23,6 +23,7 @@ export function Desk() {
   const [planningWeek,setPlanningWeek]=useState<string>();
   const [theme,setTheme]=useState('light');
   const contactDraft=useRef<RequestContactSwitch>(null);
+  const closeSearch=useRef<()=>void>(null);
   const {person,data,dataVersion,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,run,writeFieldsForProject}=useDeskData(()=>{
     setProjectFilters(defaultProjectFilters);
     setMovementFilters(defaultMovementFilters);
@@ -39,10 +40,13 @@ export function Desk() {
 
   useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('desk-theme',theme);},[theme]);
 
+  const requestContactSwitch:RequestContactSwitch=destination=>
+    contactDraft.current?.({...destination,closeSearch:()=>closeSearch.current?.()}) ?? false;
+
   function openSearchResult(target:SearchTarget,trigger:HTMLButtonElement|null) {
     if(section==='contacts' && target.section==='contacts' && target.id && target.id!==detailId) {
       const contact=data.contacts.find(({id})=>id===target.id);
-      if(contact && contactDraft.current?.({name:contact.name,open:()=>searchNavigate(target),trigger})) return;
+      if(contact && requestContactSwitch({name:contact.name,open:()=>searchNavigate(target),trigger})) return;
     }
     searchNavigate(target);
   }
@@ -59,7 +63,7 @@ export function Desk() {
       document.getElementById('desk-main')?.focus();
     }}>Zum Inhalt</a>
     <Navigation person={person} section={section} themeButton={themeButton} onNavigate={navigate} onLogout={logout}
-      projects={data.projects} contacts={data.contacts} stale={refreshRequired} onSearch={openSearchResult}/>
+      projects={data.projects} contacts={data.contacts} stale={refreshRequired} onSearch={openSearchResult} closeSearch={closeSearch}/>
     <main id="desk-main" tabIndex={-1} className="main">
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
       {alert}
@@ -83,7 +87,7 @@ export function Desk() {
         if(!data.projects.some(plan=>plan.id===id)) void run(async()=>{},undefined,{kind:'read'});
       }}/>}
       {section==='contacts' && <Contacts accountId={person.id} data={data} dataVersion={dataVersion} run={run} haben={flags.haben} selected={detailId} draftNavigation={contactDraft}
-        selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
+        requestContactSwitch={requestContactSwitch} selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
       {section==='warehouse' && <Warehouse data={data} run={run} accountId={person.id}
         filters={movementFilters} onFilter={setMovementFilters}/>}
       {section==='costs' && <Costs data={data} run={run}/>}

@@ -134,7 +134,7 @@ export type Confirmation = {
   feedback?:string;
 };
 
-export function cycleConfirmationFocus(event:KeyboardEvent<HTMLDialogElement>,content:HTMLElement|null,actions:(HTMLElement|null)[]) {
+function cycleConfirmationFocus(event:KeyboardEvent<HTMLDialogElement>,content:HTMLElement|null,actions:(HTMLElement|null)[]) {
   if(event.key!=='Tab') return;
   const scrollable=content && content.scrollHeight>content.clientHeight ? content : null;
   const stops=[scrollable,...actions].filter(element=>element!==null);
@@ -146,31 +146,52 @@ export function cycleConfirmationFocus(event:KeyboardEvent<HTMLDialogElement>,co
   stops[next]?.focus();
 }
 
-export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
-  confirmation:Confirmation;
-  run:Run;
-  dismiss:(confirmed:boolean)=>void;
-  fallbackFocus:RefObject<HTMLElement|null>;
+export function ConfirmationFrame({dialogRef,cancelRef,title,description,cancelLabel,actionLabel,danger,pending,blocked,message,cancel,confirm}:{
+  dialogRef:RefObject<HTMLDialogElement|null>;cancelRef:RefObject<HTMLButtonElement|null>;
+  title:string;description:string;cancelLabel:string;actionLabel:string;danger?:boolean;
+  pending?:boolean;blocked?:boolean;message?:string;cancel:()=>void;confirm:()=>void;
 }) {
   const titleId=useId();
   const descriptionId=useId();
-  const dialogRef=useRef<HTMLDialogElement>(null);
   const contentRef=useRef<HTMLDivElement>(null);
-  const cancelRef=useRef<HTMLButtonElement>(null);
   const confirmRef=useRef<HTMLButtonElement>(null);
-  const submitting=useRef(false);
-  const requests=useContext(ConfirmationRequests);
-  const [request,setRequest]=useState(()=>requests.get(confirmation.actionKey));
-  const [problem,setProblem]=useState('');
-  const pending=Boolean(request) && submitting.current;
-  const message=problem || (request && !pending ? alreadyRunning : '');
 
   useEffect(()=>{
     const dialog=dialogRef.current;
     dialog?.showModal();
     cancelRef.current?.focus();
     return ()=>dialog?.close();
-  },[]);
+  },[dialogRef,cancelRef]);
+
+  return <dialog ref={dialogRef} className="confirm-dialog action-confirmation" aria-labelledby={titleId} aria-describedby={descriptionId}
+    onCancel={event=>{event.preventDefault();cancel();}}
+    onKeyDown={event=>cycleConfirmationFocus(event,contentRef.current,[cancelRef.current,blocked?null:confirmRef.current])}>
+    <header className="confirm-dialog-title"><h2 id={titleId}>{title}</h2></header>
+    <div className="dialog-content" ref={contentRef} role="region" aria-label="Folgen der Aktion" tabIndex={-1}>
+      <p id={descriptionId}>{description}</p>
+      {message && <p className="inline-error" role="alert">{message}</p>}
+    </div>
+    <div className="actions">
+      <button type="button" ref={cancelRef} aria-disabled={pending || undefined} onClick={cancel}>{cancelLabel}</button>
+      <button type="button" ref={confirmRef} className={danger?'primary destructive':'primary'} onClick={confirm} disabled={blocked}>{actionLabel}</button>
+    </div>
+  </dialog>;
+}
+
+export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
+  confirmation:Confirmation;
+  run:Run;
+  dismiss:(confirmed:boolean)=>void;
+  fallbackFocus:RefObject<HTMLElement|null>;
+}) {
+  const dialogRef=useRef<HTMLDialogElement>(null);
+  const cancelRef=useRef<HTMLButtonElement>(null);
+  const submitting=useRef(false);
+  const requests=useContext(ConfirmationRequests);
+  const [request,setRequest]=useState(()=>requests.get(confirmation.actionKey));
+  const [problem,setProblem]=useState('');
+  const pending=Boolean(request) && submitting.current;
+  const message=problem || (request && !pending ? alreadyRunning : '');
 
   function close(confirmed=false) {
     if(submitting.current) return;
@@ -217,19 +238,7 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
     cancelRef.current?.focus();
   }
 
-  return <dialog ref={dialogRef} className="confirm-dialog action-confirmation" aria-labelledby={titleId} aria-describedby={descriptionId}
-    onCancel={(event)=>{event.preventDefault();close();}}
-    onKeyDown={event=>cycleConfirmationFocus(event,contentRef.current,[cancelRef.current,request || problem ? null : confirmRef.current])}>
-    <header className="confirm-dialog-title"><h2 id={titleId}>{confirmation.title}</h2></header>
-    <div className="dialog-content" ref={contentRef} role="region" aria-label="Folgen der Aktion" tabIndex={-1}>
-      <p id={descriptionId}>{confirmation.description}</p>
-      {message && <p className="inline-error" role="alert">{message}</p>}
-    </div>
-    <div className="actions">
-      <button type="button" ref={cancelRef} aria-disabled={pending || undefined} onClick={()=>close()}>{message?'Schließen':'Abbrechen'}</button>
-      <button type="button" ref={confirmRef} className={confirmation.danger?'primary destructive':'primary'} onClick={confirm} disabled={Boolean(request || problem)}>
-        {pending?'Wird ausgeführt …':confirmation.actionLabel}
-      </button>
-    </div>
-  </dialog>;
+  return <ConfirmationFrame dialogRef={dialogRef} cancelRef={cancelRef} title={confirmation.title} description={confirmation.description}
+    cancelLabel={message?'Schließen':'Abbrechen'} actionLabel={pending?'Wird ausgeführt …':confirmation.actionLabel}
+    danger={confirmation.danger} pending={pending} blocked={Boolean(request || problem)} message={message} cancel={()=>close()} confirm={confirm}/>;
 }

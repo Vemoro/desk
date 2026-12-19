@@ -14,8 +14,9 @@ function focusContactDetail(panel:HTMLElement|null) {
   panel?.querySelector(':scope > header')?.scrollIntoView({block:'nearest'});
 }
 
-export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNavigation,selectContact,openProject}:{accountId:string;data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
+export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNavigation,requestContactSwitch,selectContact,openProject}:{accountId:string;data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
   draftNavigation:RefObject<RequestContactSwitch|null>;
+  requestContactSwitch:RequestContactSwitch;
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
   const [comparisons,setComparisons]=useState(()=>new Map<string,any>());
@@ -47,7 +48,7 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
 
   function chooseContact(row:Row,trigger:HTMLButtonElement) {
     const open=()=>openContact(row.id);
-    if(row.id!==selected && draftNavigation.current?.({name:row.name,open,trigger})) return;
+    if(row.id!==selected && requestContactSwitch({name:row.name,open,trigger})) return;
     open();
   }
 

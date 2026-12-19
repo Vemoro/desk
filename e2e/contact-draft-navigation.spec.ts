@@ -264,7 +264,7 @@ for(const refreshFails of [false,true]) {
     const patches=watchContactPatches(page);
     const request=await delaySave(page,kontor);
     await row(page,werkraum.name).press('Enter');
-    await expect(savingStatus(page)).toBeVisible();
+    await expect(savingStatus(page)).toBeInViewport();
     await expect(detail(page,kontor.name)).toBeVisible();
     await expect(dialog(page)).toBeHidden();
     await selectSearchContact(page,lager!);
@@ -275,11 +275,14 @@ for(const refreshFails of [false,true]) {
     expect((await storedContact(page,kontor)).notes).toBe(storedNote);
 
     if(refreshFails) {
+      await searchTrigger(page).click();
+      await expect(page.getByRole('dialog',{name:'Desk durchsuchen'})).toBeVisible();
       await page.route('**/api/v1/contacts?*',route=>route.fulfill({status:503,json:{error:'Listenabruf fehlgeschlagen.'}}),{times:1});
     }
     const refreshed=contactRefresh(page);
     await request.continue();
     expect((await refreshed).status()).toBe(refreshFails?503:200);
+    await expect(page.getByRole('dialog',{name:'Desk durchsuchen'})).toBeHidden();
     await expectSelectedContact(page,werkraum,'list');
     await expect(savingStatus(page)).toBeHidden();
     await expect(dialog(page)).toBeHidden();
@@ -305,6 +308,7 @@ for(const outcome of ['Fehler','Konflikt','Sitzungsablauf'] as const) {
       await expect(dialog(page)).toBeHidden();
       await expect(savingStatus(page)).toBeHidden();
       await expect(page).not.toHaveURL(new RegExp('#contacts/'+werkraum.id+'$'));
+      await page.context().clearCookies();
       await signIn(page);
       await expect(detail(page,werkraum.name)).toBeHidden();
     } else {
@@ -318,9 +322,12 @@ for(const outcome of ['Fehler','Konflikt','Sitzungsablauf'] as const) {
         expect(remote.status()).toBe(200);
         await request.continue();
       } else {
+        await searchTrigger(page).click();
+        await expect(page.getByRole('dialog',{name:'Desk durchsuchen'})).toBeVisible();
         await settleResponse(page,request,{error:message},400);
       }
       const modal=await expectDraftDialog(page,werkraum);
+      await expect(page.getByRole('dialog',{name:'Desk durchsuchen'})).toBeHidden();
       await expect(savingStatus(page)).toBeHidden();
       await expect(page).toHaveURL(new RegExp('#contacts/'+kontor.id+'$'));
       await modal.getByRole('button',{name:'Weiter bearbeiten',exact:true}).press('Enter');
