@@ -17,7 +17,13 @@ const email = z.union([z.email().max(254), z.literal('')]);
 const link = z.union([z.url({ protocol: /^https?$/ }).max(500), z.literal('')]);
 export const taskStatus = z.enum(['todo','doing','review','done']);
 export type TaskStatus = z.infer<typeof taskStatus>;
-export const kanbanMove = z.strictObject({status:taskStatus,before_task_id:id.nullable()});
+export const kanbanMove = z.strictObject({
+  status:taskStatus,before_task_id:id.nullable(),
+  expected_status:taskStatus.optional().describe('Status der Karte beim Öffnen des Verschiebedialogs oder beim Start des Ziehens.'),
+});
+export const kanbanMoveConflictResponse=z.strictObject({
+  error:z.string(),code:z.literal('kanban_source_changed'),
+}).or(z.strictObject({error:z.string()}));
 const kanbanPosition=z.number().int().positive();
 export const kanbanMoveResponse=z.strictObject({id,status:taskStatus,kanban_position:kanbanPosition});
 export const taskResponse=z.strictObject({
