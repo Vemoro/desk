@@ -44,13 +44,12 @@ export function ContactCreation({accountId,contacts,details,fallbackFocus,run,op
   async function saveContact(input:ContactFields,key?:string) {
     let expired:ApiError|undefined;
     const saved=await run(async(isCurrent)=>{
-      try {
-        const contact=await api('contacts','POST',input,key);
-        if(isCurrent()) onCreated(contact.id);
-      } catch(error) {
+      const contact=await api<Row>('contacts','POST',input,key).catch(error=>{
         if(error instanceof ApiError && error.status===401) expired=error;
+        if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
         throw error;
-      }
+      });
+      if(isCurrent()) onCreated(contact.id);
     },'Kontakt angelegt.',{reportInlineError:true});
     if(expired) throw expired;
     return saved;
