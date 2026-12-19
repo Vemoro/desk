@@ -11,7 +11,9 @@ if(!new URL(process.env.DATABASE_URL!).pathname.endsWith('_test')) {
 const endpoint='http://desk.local/api/v1';
 
 type Movement = {
-  id:string; item_id:string; created_at:string; action:string; quantity:number; corrects_movement_id:string|null;
+  id:string; item_id:string; location_id:string; actor_id:string; action:string; quantity:number; created_at:string;
+  project_id:string|null; reservation_id:string|null; corrects_movement_id:string|null; correction_reason:string|null;
+  delivery_reference:string|null;
 };
 
 function request(path:string,token?:string,input?:object) {
@@ -63,11 +65,14 @@ test('Bewegungsseiten behalten Reihenfolge und Teilkorrektur bei neuem Wareneing
     const legacyFirst=await page('limit=200&offset=0');
     const legacyLast=await page('limit=1&offset=200');
     expect([...legacyFirst,...legacyLast].map(row=>row.id)).toEqual(expectedOrder);
-    expect(legacyFirst.slice(-2).every(row=>row.created_at===legacyLast[0].created_at)).toBe(true);
-    expect(legacyFirst.at(-1)).toMatchObject({id:partial,action:'correct_receive',quantity:1,corrects_movement_id:original});
-    expect(legacyLast[0]).toEqual({
+    const legacyPartial=required(legacyFirst.at(-1));
+    const legacyOriginal=required(legacyLast[0]);
+    expect(legacyFirst.slice(-2).every(row=>row.created_at===legacyOriginal.created_at)).toBe(true);
+    expect(legacyPartial).toMatchObject({id:partial,action:'correct_receive',quantity:1,corrects_movement_id:original});
+    expect(legacyOriginal.created_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+    expect(legacyOriginal).toEqual({
       id:original,item_id:item,location_id:location,actor_id:account.id,action:'receive',quantity:2,
-      created_at:expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+      created_at:legacyOriginal.created_at,
       project_id:null,reservation_id:null,corrects_movement_id:null,correction_reason:null,delivery_reference:null,
     });
 
@@ -79,12 +84,12 @@ test('Bewegungsseiten behalten Reihenfolge und Teilkorrektur bei neuem Wareneing
     expect(added.status).toBe(201);
     const addedRow=await added.json();
 
-    expect(await page('limit=1&offset=200')).toEqual([legacyFirst.at(-1)]);
+    expect(await page('limit=1&offset=200')).toEqual([legacyPartial]);
     const continued=await page('limit=200&cursor='+initial.at(-1)!.id);
     expect(continued[0]?.id).toBe(original);
     const originalRows=[...initial,...continued].filter(row=>row.item_id===item);
     expect(originalRows).toEqual([...legacyFirst,...legacyLast]);
-    expect(await page('limit=1&cursor='+movementId(3))).toEqual([legacyFirst.at(-1)]);
+    expect(await page('limit=1&cursor='+movementId(3))).toEqual([legacyPartial]);
     expect(await page('limit=1&cursor=start')).toEqual([addedRow]);
 
     if(!previousLast) expect(continued).toEqual(legacyLast);

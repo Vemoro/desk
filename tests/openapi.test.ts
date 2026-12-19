@@ -195,11 +195,11 @@ test('OpenAPI beschreibt Bewegungsreihenfolge und Fortsetzung mit derselben Reih
   const byPath=new Map(entries(await servedSpecification()));
   const operation='/paths/~1movements/get';
   expect(byPath.get(operation+'/description')).toMatch(/Reihenfolge \(Zeitpunkt absteigend, ID[\s)]/);
-  const parameters=byPath.get(operation+'/parameters') as {name:string;in:string;required?:boolean;schema:object}[];
+  const parameters=byPath.get(operation+'/parameters') as {name:string;in:string;required?:boolean;schema:{description?:string}}[];
   const cursor=parameters.find(parameter=>parameter.name==='cursor');
-  expect(cursor).toMatchObject({in:'query',required:false,schema:{
-    description:expect.stringMatching(/zeitpunkt absteigend.*ID aufsteigend.*letzte Bewegungs-ID.*offset muss 0/i),
-  }});
+  expect(cursor?.in).toBe('query');
+  expect(cursor?.required).toBe(false);
+  expect(cursor?.schema.description).toMatch(/zeitpunkt absteigend.*ID aufsteigend.*letzte Bewegungs-ID.*offset muss 0/i);
   const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
   const valid=schemas.compile(cursor!.schema);
   expect(valid('start')).toBe(true);
