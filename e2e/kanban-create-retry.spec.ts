@@ -103,3 +103,39 @@ test('Ein Kontowechsel im zweiten Tab legt keine Karte unter dem neuen Konto an'
   await signIn(other);
   await recover(page,saved);
 });
+
+test('Zurückgekehrte Schnellerfassung räumt den bestätigten Entwurf auf',async({page})=>{
+  await signIn(page);
+  await openKanban(page);
+  const title=`Ansichtswechsel ${crypto.randomUUID().slice(0,8)}`;
+  await column(page).getByText('Karte hinzufügen',{exact:true}).click();
+  await titleField(page).fill(title);
+  let requestSaved!:(task:Task)=>void;
+  let releaseReply!:()=>void;
+  const stored=new Promise<Task>(resolve=>{requestSaved=resolve;});
+  const reply=new Promise<void>(resolve=>{releaseReply=resolve;});
+  await page.route(isTaskPath,async route=>{
+    if(route.request().method()!=='POST') return route.continue();
+    const response=await route.fetch();
+    expect(response.status()).toBe(201);
+    requestSaved(await response.json() as Task);
+    await reply;
+    await route.fulfill({response});
+  },{times:1});
+  await titleField(page).press('Enter');
+  try {
+    const saved=await stored;
+    await page.getByRole('link',{name:'Überblick',exact:true}).click();
+    await expect(titleField(page)).toHaveCount(0);
+    await page.getByRole('link',{name:'Kanban',exact:true}).click();
+    await expect(titleField(page)).toHaveValue(title);
+    await expect(titleField(page)).toBeDisabled();
+    releaseReply();
+    await expect(titleField(page)).toBeEnabled();
+    await expect(titleField(page)).toBeEmpty();
+    await expect(titleField(page)).toBeFocused();
+    expect(await taskMatches(page,title)).toMatchObject([{id:saved.id}]);
+    await titleField(page).press('Enter');
+    expect(await taskMatches(page,title)).toMatchObject([{id:saved.id}]);
+  } finally { releaseReply(); }
+});
