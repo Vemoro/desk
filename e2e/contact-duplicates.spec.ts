@@ -2,23 +2,25 @@ import { test, expect } from '@playwright/test';
 import { signIn } from './session';
 
 const existing=[
-  ...Array.from({length:200},(_,index)=>({id:'sample-'+index,name:'Beispiel '+index,email:''})),
-  {id:'name-only',name:'Mira Montage',email:'alt@example.test'},
-  {id:'email-only',name:'Mira Service',email:'montage@example.test'},
-  {id:'both',name:'Mira Montage',email:'montage@example.test'},
+  ...Array.from({length:200},(_,index)=>({id:'sample-'+String(index).padStart(3,'0'),name:'Beispiel '+index,email:''})),
+  {id:'sample-200',name:'Mira Montage',email:'alt@example.test'},
+  {id:'sample-201',name:'Mira Service',email:'montage@example.test'},
+  {id:'sample-202',name:'Mira Montage',email:'montage@example.test'},
 ];
 
 test('Dubletten aus allen geladenen Seiten anzeigen und bewusst einen Kontakt anlegen',async({page})=>{
   const posts:unknown[]=[];
   const contacts=[...existing];
   await page.route('**/api/v1/contacts?*',route=>{
-    const offset=Number(new URL(route.request().url()).searchParams.get('offset'));
-    return route.fulfill({json:contacts.slice(offset,offset+200)});
+    const cursor=new URL(route.request().url()).searchParams.get('cursor');
+    expect(['start',existing[199].id]).toContain(cursor);
+    const start=cursor==='start'?0:200;
+    return route.fulfill({json:contacts.slice(start,start+200)});
   });
   await page.route('**/api/v1/contacts',route=>{
     const input=route.request().postDataJSON();
     posts.push(input);
-    const created={id:'created-'+posts.length,...input};
+    const created={id:'saved-'+posts.length,...input};
     contacts.push(created);
     return route.fulfill({status:201,json:created});
   });

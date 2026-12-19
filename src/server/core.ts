@@ -9,6 +9,7 @@ import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
 
 export type Collection = keyof typeof schemas;
+export type CursorCollection = Extract<Collection,'contacts'|'projects'>;
 type Stage = typeof stages[number];
 export type Project = {
   id: string; name: string; stage: Stage; offer_ref: string; invoice_ref: string;
@@ -27,9 +28,10 @@ export async function listCore(table: Collection, limit: number, offset: number)
   return rows(db, `SELECT ${selected[table]} FROM ${table} ORDER BY ${table === 'lines' ? 'kind,name' : 'name'},id LIMIT $1 OFFSET $2`, [limit, offset]);
 }
 
-export async function listProjectsById(limit: number, cursor: string) {
-  if(cursor==='start') return rows(db,'SELECT * FROM projects ORDER BY id LIMIT $1',[limit]);
-  return rows(db,'SELECT * FROM projects WHERE id>$1 ORDER BY id LIMIT $2',[cursor,limit]);
+export async function listCoreById(table:CursorCollection,limit:number,cursor:string) {
+  const selection=`SELECT ${selected[table]} FROM ${table}`;
+  if(cursor==='start') return rows(db,`${selection} ORDER BY id LIMIT $1`,[limit]);
+  return rows(db,`${selection} WHERE id>$1 ORDER BY id LIMIT $2`,[cursor,limit]);
 }
 
 export async function getCore(table: Collection, id: string) {

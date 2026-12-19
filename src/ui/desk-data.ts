@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { all, api, ApiError, type Row } from './client';
-import { loadProjects } from './project-list-data';
+import { loadNamedList } from './named-list-data';
 import type { Data } from './projects';
 import type { Person } from './navigation';
 import { applyConfirmedProjectFields, projectFieldWriter } from './project-field-write';
@@ -8,6 +8,13 @@ import { noWrite, type Run } from './widgets';
 
 const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','movements','costs','stock'] as const;
 const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknown as Data;
+
+function loadCollection(collection:typeof collections[number]) {
+  if(collection==='contacts' || collection==='projects') return loadNamedList(collection);
+  if(collection==='tasks') return api<Row[]>('tasks/kanban');
+  if(collection==='users' || collection==='stock') return api<Row[]>(collection);
+  return all(collection);
+}
 
 export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
@@ -32,10 +39,7 @@ export function useDeskData(resetUi:()=>void) {
     const saved=savedVersion.current;
     const isCurrent=()=>session===sessionVersion.current && request===loadVersion.current && saved===savedVersion.current;
     try {
-      const [integrations,...result]=await Promise.all([api('integrations'),...collections.map((collection)=>
-        collection==='tasks'?api<Row[]>('tasks/kanban'):
-          collection==='projects'?loadProjects():collection==='users'||collection==='stock'?api<Row[]>(collection):all(collection),
-      )]);
+      const [integrations,...result]=await Promise.all([api('integrations'),...collections.map(loadCollection)]);
       if(!isCurrent()) return false;
       setFlags(integrations);
       const data=Object.fromEntries(collections.map((key,index)=>[key,result[index]])) as unknown as Data;
