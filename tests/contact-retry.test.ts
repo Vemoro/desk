@@ -22,7 +22,9 @@ function send(token:string,input:object,key?:string) {
 
 async function created(response:Response) {
   expect(response.status).toBe(201);
-  return await response.json() as {id:string};
+  return await response.json() as {
+    id:string; name:string; email:string; phone:string; notes:string; haben_id:string|null;
+  };
 }
 
 async function contactsNamed(name:string) {
