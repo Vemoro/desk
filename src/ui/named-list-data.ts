@@ -2,7 +2,8 @@ import { api, type Row } from './client';
 
 type NamedRow = Row & { name: string };
 type CalculationLine = NamedRow & { kind: 'buy' | 'sell' };
-const listLabels={contacts:'Kontaktliste',projects:'Projektliste',lines:'Kalkulationspositionen'} as const;
+type ActualCost = NamedRow & { project_id: string | null };
+const listLabels={contacts:'Kontaktliste',projects:'Projektliste',lines:'Kalkulationspositionen',costs:'Ist-Kosten'} as const;
 const pageSize=200;
 const nameOrder=new Intl.Collator('de-DE');
 
@@ -33,4 +34,9 @@ export async function loadNamedList(resource:'contacts'|'projects') {
 export async function loadCalculationLines() {
   return (await loadCursorList<CalculationLine>('lines')).sort((left,right)=>
     left.kind.localeCompare(right.kind,'de-DE') || compareNames(left,right));
+}
+
+export async function loadActualCosts() {
+  return (await loadCursorList<ActualCost>('costs')).sort((left,right)=>
+    Number(Boolean(left.project_id))-Number(Boolean(right.project_id)) || compareNames(left,right));
 }

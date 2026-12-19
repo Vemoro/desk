@@ -81,8 +81,8 @@ test('Kostenquelle filtert nur Belege des offenen Projekts und lässt Projektken
   await expect(filter).toHaveValue('');
   await expect(filter.locator('option')).toHaveText(['Alle Quellen','manual','partner']);
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('RE-03');
-  await expect(rows.nth(1)).toContainText('RE-04');
+  await expect(rows.nth(0)).toContainText('RE-04');
+  await expect(rows.nth(1)).toContainText('RE-03');
   await open(projects[2].name);
   await expect(filter).toHaveValue('');
   await expect(panel.getByText('Noch keine Einträge.')).toBeVisible();

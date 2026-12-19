@@ -58,7 +58,7 @@ function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input:
 
 function listWithCursor(name:CursorCollection,{limit,offset,searchParams}:Context) {
   const cursor=listCursor.parse(searchParams.get('cursor') ?? undefined);
-  if(cursor===undefined) return listCore(name,limit,offset);
+  if(cursor===undefined) return name==='costs' ? listCosts(limit,offset) : listCore(name,limit,offset);
   if(offset!==0) throw new DeskError(400,'Mit einem Cursor muss der Offset 0 sein.');
   return listCoreById(name,limit,cursor);
 }
@@ -155,8 +155,11 @@ get('/movements','Lagerbewegungen',({limit,offset})=>listMovements(limit,offset)
 action('POST','/movements','Lagerbewegung erfassen',movementInput,({actor,requestKey},input)=>createMovement(input,actor.id,requestKey),{keyed:true});
 action('POST','/movements/{id}/corrections','Wareneingang oder Verbrauch korrigieren',movementCorrection,({path,actor,requestKey},input)=>
   correctMovement(path[1],input,actor.id,requestKey),{keyed:true});
-get('/costs','Ist-Kosten und offene Zuordnungen',({limit,offset})=>listCosts(limit,offset),
-  {pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID'});
+get('/costs','Ist-Kosten und offene Zuordnungen',context=>listWithCursor('costs',context),{
+  pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID ohne cursor',
+  queryParameters:{cursor:listCursor},
+  response:costImportResponse,
+});
 action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>importCosts(input.entries));
 action('POST','/costs/import/preview','Belegstand für die Importvorschau lesen',costImportPreviewInput,
   ({query},input)=>costImportPreview(query,input.entries),{response:costImportResponse,successStatus:200});

@@ -9,15 +9,15 @@ import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
 
 export type Collection = keyof typeof schemas;
-export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'>;
+export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'> | 'costs';
 type Stage = typeof stages[number];
 export type Project = {
   id: string; name: string; stage: Stage; offer_ref: string; invoice_ref: string;
   haben_offer_id: string | null; haben_offer: unknown; cost_center: string; zammad_ticket_id: number | null;
 };
-const selected: Record<Collection, string> = {
+const selected: Record<Collection|'costs', string> = {
   contacts: 'id,name,email,phone,notes,haben_id',
-  projects: '*', tasks: '*', lines: '*', locations: '*', items: '*',
+  projects: '*', tasks: '*', lines: '*', locations: '*', items: '*', costs: '*',
 };
 
 export async function getProject(id: string, query: Query = db) {
@@ -240,7 +240,7 @@ export async function assignCost(id:string,project:string|null,expected?:CostAss
 }
 
 export async function listCosts(limit: number, offset: number) {
-  return rows(db, 'SELECT * FROM costs ORDER BY (project_id IS NULL) DESC,name,id LIMIT $1 OFFSET $2', [limit, offset]);
+  return rows(db, `SELECT ${selected.costs} FROM costs ORDER BY (project_id IS NULL) DESC,name,id LIMIT $1 OFFSET $2`, [limit, offset]);
 }
 
 export async function costImportPreview(query:Query,entries:CostImportKey[]) {

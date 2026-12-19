@@ -35,8 +35,9 @@ async function start(page:Page) {
   ];
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[office,other,empty]}));
   await page.route('**/api/v1/costs?*',route=>{
-    const offset=new URL(route.request().url()).searchParams.get('offset');
-    return route.fulfill({json:offset==='200'?pages[1]:pages[0]});
+    const cursor=new URL(route.request().url()).searchParams.get('cursor');
+    expect(['start','other-196']).toContain(cursor);
+    return route.fulfill({json:cursor==='start'?pages[0]:pages[1]});
   });
   await signIn(page);
   const menu=page.getByRole('button',{name:'Menü',exact:true});
@@ -67,10 +68,10 @@ test('Beleg-CSV erhält Projektgrenze, Treffer, Reihenfolge und negative Centbet
 
   await search.clear();
   await source.selectOption('');
-  await expect(references).toHaveText(['GS-M-24','RE-26','RE-27','RE-M-25']);
+  await expect(references).toHaveText(['GS-M-24','RE-M-25','RE-26','RE-27']);
   const fullDownload=page.waitForEvent('download');
   await button.click();
-  expect(await readFile((await (await fullDownload).path())!,'utf8')).toBe('\uFEFF'+[heading,credit,transport,service,material].join('\r\n'));
+  expect(await readFile((await (await fullDownload).path())!,'utf8')).toBe('\uFEFF'+[heading,credit,material,transport,service].join('\r\n'));
 
   await search.fill('unbekannter Beleg');
   await expect(panel.getByText('Keine Belege für diese Filter.')).toBeVisible();
@@ -92,7 +93,7 @@ for (const theme of ['light','dark'] as const) {
       await expect(button).toBeInViewport({ratio:1});
       const download=page.waitForEvent('download');
       await button.tap();
-      expect(await readFile((await (await download).path())!,'utf8')).toBe('\uFEFF'+[heading,credit,transport,service,material].join('\r\n'));
+      expect(await readFile((await (await download).path())!,'utf8')).toBe('\uFEFF'+[heading,credit,material,transport,service].join('\r\n'));
     });
   });
 }

@@ -49,7 +49,7 @@ test('Belegsuche im Projekt kombiniert Quelle und Suchbegriff und summiert nur T
   await expect(refs).toHaveCount(4);
   await expect(subtotal).toHaveCount(0);
   await search.fill('  m-24  ');
-  await expect(refs).toHaveText(['RE-M-24','GS-M-24']);
+  await expect(refs).toHaveText(['GS-M-24','RE-M-24']);
   await expect(subtotalAmount).toHaveText('0,00 €');
   await expect(metrics).toHaveText(totals);
   await source.selectOption('manual');
@@ -97,7 +97,7 @@ test('Gemeinsamer Reset entfernt beide Belegfilter und gibt den Fokus an die Suc
   const filteredEmpty=target.getByRole('status').filter({hasText:'Keine Belege für diese Filter.'});
   const metrics=page.locator('.metrics .metric strong');
   const totals=['25,00 €','17,00 €','-8,00 €','60,00 €'];
-  const allRefs=['RE-M-24','GS-M-24','RE-25','RE-26'];
+  const allRefs=['GS-M-24','RE-M-24','RE-25','RE-26'];
   await expect(refs).toHaveText(allRefs);
   await expect(metrics).toHaveText(totals);
   await expect(reset).toBeVisible();

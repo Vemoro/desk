@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','lines'].includes(operation[1]) ? [
+        ...(['contacts','projects','lines','costs'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -212,6 +212,32 @@ test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Kalkulatio
   expect(valid([line,{...line,kind:'sell',unit_cents:0}])).toBe(true);
   expect(valid([{...line,kind:'unbekannt'}])).toBe(false);
   expect(valid([{...line,project_id:undefined}])).toBe(false);
+});
+
+test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Ist-Kosten-Liste',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const operation='/paths/~1costs/get';
+  const path=operation+'/responses/200/content/application~1json/schema';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const parameters=byPath.get(operation+'/parameters') as {name:string;required?:boolean;schema:object}[];
+  const cursor=parameters.find(parameter=>parameter.name==='cursor');
+  expect(cursor?.required).toBe(false);
+  const validCursor=schemas.compile(cursor!.schema);
+  expect(validCursor('start')).toBe(true);
+  expect(validCursor(crypto.randomUUID())).toBe(true);
+  expect(validCursor('unbekannt')).toBe(false);
+
+  const properties=byPath.get(path+'/items/properties') as Record<string,unknown>;
+  expect(Object.keys(properties ?? {}).sort()).toEqual([
+    'auto_assignment_blocked','cents','cost_center','id','name','project_id','reference','source',
+  ]);
+  const valid=schemas.compile(byPath.get(path) as object);
+  const cost={id:crypto.randomUUID(),project_id:null,source:'haben-export',reference:'M-001',cost_center:'',
+    name:'Muster Gutschrift',cents:-500,auto_assignment_blocked:true};
+  expect(valid([])).toBe(true);
+  expect(valid([cost,{...cost,project_id:crypto.randomUUID(),cents:50000,auto_assignment_blocked:false}])).toBe(true);
+  expect(valid([{...cost,cents:'500'}])).toBe(false);
+  expect(valid([{...cost,auto_assignment_blocked:undefined}])).toBe(false);
 });
 
 test('OpenAPI veröffentlicht für Kontaktlisten nur die öffentlichen Felder',async()=>{
