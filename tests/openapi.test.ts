@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','lines','costs'].includes(operation[1]) ? [
+        ...(['contacts','projects','lines','costs','planning~1reservations'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -317,8 +317,14 @@ test('Der API-Vertrag unterscheidet Sitzungen, Token und die Administrationsroll
 
 test('OpenAPI veröffentlicht die gültigen Jahres-, Offset- und Präzisionsgrenzen der Wochenplanung',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
-  const parameters=byPath.get('/paths/~1planning~1reservations/get/parameters') as {name:string; schema:object}[];
-  const ajv=new Ajv2020({formats:{'date-time':true}});
+  const parameters=byPath.get('/paths/~1planning~1reservations/get/parameters') as {name:string;required?:boolean;schema:object}[];
+  const ajv=new Ajv2020({formats:{'date-time':true,uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const cursor=parameters.find(parameter=>parameter.name==='cursor');
+  expect(cursor?.required).toBe(false);
+  const validCursor=ajv.compile(cursor!.schema);
+  expect(validCursor('start')).toBe(true);
+  expect(validCursor(crypto.randomUUID())).toBe(true);
+  expect(validCursor('unbekannt')).toBe(false);
   for (const name of ['from','to']) {
     const valid=ajv.compile(parameters.find(parameter=>parameter.name===name)!.schema);
     expect(valid('0001-01-01T00:00:00Z')).toBe(true);
