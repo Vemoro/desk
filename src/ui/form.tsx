@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import { ApiError } from './client';
 import { Field, fieldError, invalidFormFields } from './field';
 import { ObjectChoice, type ObjectOption } from './object-choice';
@@ -52,19 +52,20 @@ function FormField({field,disabled,error,recheck,choiceValue,setChoice}:{
   return <Field label={field.label} describedBy={field.describedBy} hint={field.hint} error={error} className={field.type==='textarea'?'wide':undefined}>
     {labels=>{
       const common={...labels,name:field.name,disabled,required:field.required};
-      if(field.choices) return <select {...common} value={field.onChange ? field.value ?? '' : undefined}
-        defaultValue={field.onChange ? undefined : field.value ?? ''} onChange={event=>{
-          field.onChange?.(event.currentTarget.value);
-          recheck(event.currentTarget);
-        }}>
+      const value=field.onChange ? {value:field.value??''} : {defaultValue:field.value};
+      const onChange=(event:ChangeEvent<FormControl>)=>{
+        field.onChange?.(event.currentTarget.value);
+        recheck(event.currentTarget);
+      };
+      if(field.choices) return <select {...common} {...value} onChange={onChange}>
         <option value="">Auswählen</option>
         {field.choices.map(choice=><option value={choice.value} key={choice.value}>{choice.label}</option>)}
       </select>;
-      if(field.type==='textarea') return <textarea {...common} defaultValue={field.value}
-        minLength={field.minLength} maxLength={field.maxLength} placeholder={field.placeholder} onChange={event=>recheck(event.currentTarget)}/>;
-      return <input {...common} ref={inputRef} type={field.type ?? 'text'} defaultValue={field.value} placeholder={field.placeholder}
+      if(field.type==='textarea') return <textarea {...common} {...value}
+        minLength={field.minLength} maxLength={field.maxLength} placeholder={field.placeholder} onChange={onChange}/>;
+      return <input {...common} {...value} ref={inputRef} type={field.type ?? 'text'} placeholder={field.placeholder}
         min={field.min} max={field.max} minLength={field.minLength} maxLength={field.maxLength}
-        autoComplete={field.autoComplete} onChange={event=>recheck(event.currentTarget)}/>;
+        autoComplete={field.autoComplete} onChange={onChange}/>;
     }}
   </Field>;
 }
