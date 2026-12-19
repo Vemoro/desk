@@ -382,7 +382,8 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 
 | Routen unter `/api/v1` | Reihenfolge |
 | --- | --- |
-| `/contacts`, `/projects`, `/tasks`, `/locations`, `/items` | Name, ID |
+| `/contacts`, `/tasks`, `/locations`, `/items` | Name, ID |
+| `/projects` | Name, ID im Offset-Modus. Projekt-ID im Cursor-Modus. |
 | `/lines` | Art, Name, ID |
 | `/reservations` | Startzeit, bei gleichem Start Personal vor Geräten und Material, ID |
 | `/planning/reservations` | Startzeit, ID |

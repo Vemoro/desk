@@ -290,7 +290,7 @@ function openApi() {
       security:op.adminSession || op.browserSession ? sessions : [...sessions,{token:[]}],
       ...(op.adminSession ? {description:'Diese Aktion erfordert eine Sitzung mit der Rolle Administration.'} : {}),
       ...(op.browserSession ? {description:'Diese Aktion erfordert eine Browsersitzung und betrifft nur das eigene Konto.'} : {}),
-      ...(op.pageOrder ? {description:`Reihenfolge (${op.pageOrder}). Eine Seite mit weniger Einträgen als limit oder eine leere Seite beendet die Abfrage. Liegt der nächste offset über der Obergrenze, endet der Abruf möglicherweise vor dem Listenende. Änderungen zwischen Seiten können Einträge verschieben.`} : {}),
+      ...(op.pageOrder ? {description:`Reihenfolge (${op.pageOrder}). Eine Seite mit weniger Einträgen als limit oder eine leere Seite beendet die Abfrage. Liegt der nächste offset über der Obergrenze, endet der Offset-Abruf möglicherweise vor dem Listenende. Änderungen zwischen Seiten können beim Offset-Abruf Einträge verschieben.`} : {}),
       parameters:[
         ...pathParameters,
         ...Object.entries(op.queryParameters ?? {}).map(([name,schema])=>({
