@@ -9,7 +9,7 @@ import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
 
 export type Collection = keyof typeof schemas;
-export type CursorCollection = Extract<Collection,'contacts'|'projects'>;
+export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'>;
 type Stage = typeof stages[number];
 export type Project = {
   id: string; name: string; stage: Stage; offer_ref: string; invoice_ref: string;

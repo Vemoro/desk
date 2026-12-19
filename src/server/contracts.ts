@@ -29,6 +29,10 @@ export const kanbanTaskResponse=taskResponse.extend({
 export const contactListEntry=z.strictObject({
   id,name:z.string(),email:z.string(),phone:z.string(),notes:z.string(),haben_id:id.nullable(),
 });
+const calculationKind=z.enum(['buy','sell']);
+export const calculationLineListEntry=z.strictObject({
+  id,project_id:id,kind:calculationKind,name:z.string(),quantity:z.number().int().positive(),unit_cents:z.number().int().nonnegative(),
+});
 
 export const schemas = {
   contacts: z.strictObject({ name: title, email: email.optional(), phone: short.optional(), notes: memo.optional() }),
@@ -40,7 +44,7 @@ export const schemas = {
     project_id: id, name: title, status: taskStatus.optional(),
     assignee_id: id.nullable().optional(), due: optionalDate.optional(), description:taskDescriptionInput.optional(),
   }),
-  lines: z.strictObject({ project_id: id, kind: z.enum(['buy','sell']), name: title, quantity, unit_cents: cents.nonnegative() }),
+  lines: z.strictObject({ project_id: id, kind: calculationKind, name: title, quantity, unit_cents: cents.nonnegative() }),
   locations: z.strictObject({ name: title }),
   items: z.strictObject({
     name: title, code: title, kind: z.enum(['equipment','consumable']),
