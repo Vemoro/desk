@@ -84,7 +84,7 @@ for (const name of Object.keys(schemas) as Collection[]) {
   const response = name==='projects' ? projectResponse : name==='tasks' ? taskResponse : undefined;
   const listEntry = name==='contacts' ? contactListEntry : name==='lines' ? calculationLineListEntry : response;
   const taskWriteResponse = name==='tasks' ? {response:taskResponse} : undefined;
-  const supportsCursor=name==='contacts' || name==='projects' || name==='lines';
+  const supportsCursor=name==='contacts' || name==='projects' || name==='lines' || name==='items' || name==='locations';
   get(path,'Einträge auflisten',context=>supportsCursor ? listWithCursor(name,context) : listCore(name,context.limit,context.offset),{
     pageOrder:name==='lines' ? 'Art, Name, ID ohne cursor' : supportsCursor ? 'Name, ID ohne cursor' : 'Name, ID',
     response:listEntry ? z.array(listEntry) : undefined,

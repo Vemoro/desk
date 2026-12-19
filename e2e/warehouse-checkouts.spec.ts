@@ -280,7 +280,7 @@ test('Offene Ausgaben nach Artikel filtern, ohne Bestand und Lagerbewegungen mit
   await expect(rows).toHaveCount(4);
   await expect(rows.filter({has:page.getByRole('cell',{name:'3',exact:true})}).getByRole('cell').nth(1)).toHaveText('–');
   await expect(rows.getByRole('cell',{name:'7',exact:true})).toHaveCount(0);
-  await expect(articles.locator('option')).toHaveText(['Alle Artikel','Montagekoffer · MK-01','Montagekoffer (INV-02) · MK-02','Messgerät']);
+  await expect(articles.locator('option')).toHaveText(['Alle Artikel','Messgerät','Montagekoffer · MK-01','Montagekoffer (INV-02) · MK-02']);
   await stock.getByLabel('Bestand suchen').fill('MK-01');
   await expect(stockRows).toHaveCount(1);
   await expect(stockRows).toContainText('Musterlager Ost');

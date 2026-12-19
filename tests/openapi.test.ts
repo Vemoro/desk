@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','projects~1{id}~1timeline','lines','costs','reservations','planning~1reservations','movements'].includes(operation[1]) ? [
+        ...(['contacts','projects','projects~1{id}~1timeline','lines','costs','reservations','planning~1reservations','movements','items','locations'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -206,6 +206,25 @@ test('OpenAPI beschreibt Bewegungsreihenfolge und Fortsetzung mit derselben Reih
   expect(valid(crypto.randomUUID())).toBe(true);
   expect(valid('unbekannt')).toBe(false);
   expect(byPath.has(operation+'/responses/400')).toBe(true);
+});
+
+test('OpenAPI beschreibt die optionale Fortsetzung für Artikel und Lagerorte',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  for(const collection of ['items','locations']){
+    const operation=`/paths/~1${collection}/get`;
+    const parameters=byPath.get(operation+'/parameters') as {name:string;in:string;required?:boolean;schema:{description?:string}}[];
+    const cursor=parameters.find(parameter=>parameter.name==='cursor');
+    expect(cursor,collection).toMatchObject({in:'query',required:false});
+    expect(cursor?.schema.description).toMatch(/eintrags-id.*start.*letzte ID.*offset.*0/i);
+    expect(byPath.get(operation+'/description')).toMatch(/Name, ID ohne cursor/);
+    const validate=schemas.compile(cursor!.schema);
+    expect(validate('start')).toBe(true);
+    expect(validate(crypto.randomUUID())).toBe(true);
+    expect(validate('')).toBe(false);
+    expect(validate('unbekannt')).toBe(false);
+    expect(byPath.has(operation+'/responses/400')).toBe(true);
+  }
 });
 
 test('OpenAPI beschreibt Projektverlaufscursor und behält die bisherigen Listenverträge bei',async()=>{

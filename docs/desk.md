@@ -153,6 +153,8 @@ Unter **Bestand je Lagerort** sucht **Bestand suchen** nach Teilen des Artikelna
 
 Ohne aktive Filter zeigt ein leerer Bestand den nächsten Schritt. **Wareneingang erfassen** öffnet das Buchungsformular. Fehlen die Stammdaten, öffnet **Neuer Artikel** oder **Neuer Lagerort** das passende Formular.
 
+Die Artikel- und Lagerortauswahl beim Wareneingang sowie der Lagerortfilter folgen der deutschen Namensreihenfolge. Bei gleichem Namen entscheidet die ID. Ein vollständiger Neuabruf übernimmt neue Namen und neu angelegte Stammdaten.
+
 Unter **Projektlager → Bestand je Lagerort** öffnet **Lagerort umbenennen** die Auswahl aller vorhandenen Lagerorte, auch solcher ohne Bestand. Wähle den Ort, korrigiere den Namen und bestätige mit **Namen speichern**. Desk zeigt den neuen Namen in Bestandslisten, Reservierungen, Lagerbewegungen und CSV-Dateien. Die bisherigen Mengen und Buchungen bleiben dem Ort zugeordnet. Ist der Name bereits vergeben, korrigiere die Eingabe am Feld **Neuer Name**.
 
 ### Ist-Kosten filtern
@@ -386,8 +388,8 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 
 | Routen unter `/api/v1` | Reihenfolge |
 | --- | --- |
-| `/tasks`, `/locations`, `/items` | Name, ID |
-| `/contacts`, `/projects` | Name, ID im Offset-Modus. ID im Cursor-Modus. |
+| `/tasks` | Name, ID |
+| `/contacts`, `/projects`, `/locations`, `/items` | Name, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/lines` | Art, Name, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/reservations` | Im Offset-Modus Startzeit, bei gleichem Start Personal vor Geräten und Material, dann ID. Im Cursor-Modus ID. |
 | `/planning/reservations` | Startzeit, ID im Offset-Modus. ID im Cursor-Modus. |
@@ -398,7 +400,7 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 
 Für die Projektliste des fiktiven Muster Auftragsservice öffnet `GET /api/v1/projects?limit=100&offset=0` die ersten 100 Projekte. `GET /api/v1/projects?limit=100&offset=100` liest die nächste Seite, etwa ab „Musterauftrag 101“, wenn die synthetischen Projekte entsprechend benannt sind. Erhöhe den Offset nach jeder vollen Seite um das Limit. Eine kürzere oder leere Seite beendet die Abfrage. Liegt der nächste Offset über 1.000.000, endet der Abruf möglicherweise vor dem Listenende. Änderungen zwischen den Abfragen können Einträge verschieben und dadurch doppelt erscheinen oder übersprungen werden.
 
-Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`, `/lines` oder `/costs` mit `limit=200&cursor=start`, etwa `GET /api/v1/costs?limit=200&cursor=start`. Verwende nach einer vollen Seite die letzte Eintrags-ID als `cursor`. Lass `offset` dabei weg oder setze ihn auf 0. Beide Modi liefern dasselbe Antwortformat. Umbenennungen, Änderungen der Kalkulationsart und Belegzuordnungen verschieben im Cursor-Modus keine Seitengrenze. Neuanlagen, Löschungen und Änderungen an bereits geladenen Einträgen können sich zwischen Abfragen auswirken. Desk nutzt diesen Abruf für Kontakte, Projekte einschließlich der CSV-Kostenvorschau, Kalkulationspositionen und Ist-Kosten. Für die Anzeige sortiert Desk nach deutscher Namensreihenfolge und bei gleichem Namen nach ID. Kalkulationspositionen stehen zuerst nach Art gruppiert, Einkauf vor Verkauf. Bei Ist-Kosten stehen offene Zuordnungen zuerst.
+Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`, `/items`, `/locations`, `/lines` oder `/costs` mit `limit=200&cursor=start`, etwa `GET /api/v1/items?limit=200&cursor=start`. Verwende nach einer vollen Seite die letzte Eintrags-ID als `cursor`. Lass `offset` dabei weg oder setze ihn auf 0. Beide Modi liefern dasselbe Antwortformat. Umbenennungen, Änderungen der Kalkulationsart und Belegzuordnungen verschieben im Cursor-Modus keine Seitengrenze. Neuanlagen, Löschungen und Änderungen an bereits geladenen Einträgen können sich zwischen Abfragen auswirken. Desk nutzt diesen Abruf für Kontakte, Projekte einschließlich der CSV-Kostenvorschau, Artikel, Lagerorte, Kalkulationspositionen und Ist-Kosten. Für die Anzeige sortiert Desk nach deutscher Namensreihenfolge und bei gleichem Namen nach ID. Kalkulationspositionen stehen zuerst nach Art gruppiert, Einkauf vor Verkauf. Bei Ist-Kosten stehen offene Zuordnungen zuerst.
 
 Für die Wochenplanung gilt dieselbe Fortsetzung. Starte zum Beispiel mit `GET /api/v1/planning/reservations?from=2028-05-15T00:00:00Z&to=2028-05-22T00:00:00Z&limit=200&cursor=start` und verwende bei allen Folgeseiten dasselbe `from` und `to`. Terminänderungen innerhalb des Fensters verschieben die ID-Seitengrenze nicht. Ein neuer vollständiger Abruf berücksichtigt auch inzwischen verschobene Buchungen und Änderungen an der Zugehörigkeit zum Fenster. Desk sortiert die fertige Wochenliste nach Startzeit mit Sekundenbruchteilen und bei gleichem Start nach ID.
 

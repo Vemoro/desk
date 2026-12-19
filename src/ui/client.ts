@@ -68,16 +68,6 @@ export async function api<T = any>(path:string,method='GET',input?:unknown,reque
   return result as T;
 }
 
-export async function all<T extends Row=Row>(path:string):Promise<T[]> {
-  const result:T[] = [];
-  const separator=path.includes('?')?'&':'?';
-  for(let offset=0; ; offset+=200) {
-    const page=await api<T[]>(`${path}${separator}limit=200&offset=${offset}`);
-    result.push(...page);
-    if (page.length < 200) return result;
-  }
-}
-
 export function money(value:string) {
   const normalized=value.trim().replace(',','.');
   if (!/^-?\d+(?:\.\d{1,2})?$/.test(normalized)) throw new Error('Betrag mit höchstens zwei Nachkommastellen eingeben.');
