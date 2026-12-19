@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects'].includes(operation[1]) ? [
+        ...(['contacts','projects','lines'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -189,6 +189,29 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
     }
   }
   expect(paginated.size).toBe(0);
+});
+
+test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Kalkulationsliste',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const operation='/paths/~1lines/get';
+  const path=operation+'/responses/200/content/application~1json/schema';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const parameters=byPath.get(operation+'/parameters') as {name:string;required?:boolean;schema:object}[];
+  const cursor=parameters.find(parameter=>parameter.name==='cursor');
+  expect(cursor?.required).toBe(false);
+  const validCursor=schemas.compile(cursor!.schema);
+  expect(validCursor('start')).toBe(true);
+  expect(validCursor(crypto.randomUUID())).toBe(true);
+  expect(validCursor('unbekannt')).toBe(false);
+
+  const properties=byPath.get(path+'/items/properties') as Record<string,unknown>;
+  expect(Object.keys(properties ?? {}).sort()).toEqual(['id','kind','name','project_id','quantity','unit_cents']);
+  const valid=schemas.compile(byPath.get(path) as object);
+  const line={id:crypto.randomUUID(),project_id:crypto.randomUUID(),kind:'buy',name:'Muster Einkauf',quantity:2,unit_cents:50000};
+  expect(valid([])).toBe(true);
+  expect(valid([line,{...line,kind:'sell',unit_cents:0}])).toBe(true);
+  expect(valid([{...line,kind:'unbekannt'}])).toBe(false);
+  expect(valid([{...line,project_id:undefined}])).toBe(false);
 });
 
 test('OpenAPI veröffentlicht für Kontaktlisten nur die öffentlichen Felder',async()=>{
