@@ -226,6 +226,63 @@ for(const {width,height,theme,mobile} of [
   });
 }
 
+test('Bewusst korrigierte Telefonnummer bleibt nach Übernahme eines gleich angezeigten Altwerts speicherbar',async({page,browser,baseURL})=>{
+  await signIn(page);
+  const name=original.name+' '+crypto.randomUUID().slice(0,8);
+  const path=await createContact(page,{...original,name,phone:legacyPhone});
+  await page.reload();
+  const detail=await openContact(page,name);
+  const phone=detail.getByLabel('Telefon');
+  const patches=watchPatches(page,path);
+  await expect(phone).toHaveValue(original.phone);
+  await saveButton(detail).press('Enter');
+  expect(patches).toEqual([]);
+  expect(await storedContact(page,path)).toMatchObject({phone:legacyPhone});
+
+  const draft='030 555 0199';
+  const remote='030\n 555 0199';
+  await phone.fill(draft);
+  const otherContext=await browser.newContext({baseURL});
+  try {
+    const other=await otherContext.newPage();
+    await signIn(other,'noah@example.test');
+    const saved=await other.request.patch(path,{
+      headers:{origin:new URL(other.url()).origin},
+      data:{phone:remote,expected_fields:{phone:legacyPhone}},
+    });
+    expect(saved.status()).toBe(200);
+    expect(await saved.json()).toMatchObject({phone:remote});
+
+    await other.reload();
+    const otherDetail=await openContact(other,name);
+    const otherPatches=watchPatches(other,path);
+    await expect(otherDetail.getByLabel('Telefon')).toHaveValue(draft);
+    await saveButton(otherDetail).press('Enter');
+    expect(otherPatches).toEqual([]);
+
+    const rejected=contactPatchResponse(page,path);
+    await saveButton(detail).press('Enter');
+    const conflict=await rejected;
+    expect(conflict.status()).toBe(409);
+    expect(await conflict.json()).toMatchObject({code:'contact_fields_conflict',current_fields:{phone:remote}});
+    await expect(phone).toHaveValue(draft);
+    await adoptButton(detail).press('Enter');
+    await expect(detail.getByRole('alert')).toBeHidden();
+    await expect(phone).toHaveValue(draft);
+    expect(await storedContact(other,path)).toMatchObject({phone:remote});
+    expect(patches).toEqual([{phone:draft,expected_fields:{phone:legacyPhone}}]);
+
+    await saveButton(detail).press('Enter');
+    await expect.poll(()=>patches.length,{message:'Die bewusst korrigierte Telefonnummer bleibt speicherbar'}).toBe(2);
+    await expect(page.getByText('Kontakt gespeichert.',{exact:true})).toBeVisible();
+    expect(patches.at(-1)).toEqual({phone:draft,expected_fields:{phone:remote}});
+    expect(await storedContact(other,path)).toMatchObject({phone:draft});
+    expect(otherPatches).toEqual([]);
+  } finally {
+    await otherContext.close();
+  }
+});
+
 test('Kontaktentwurf übersteht Ablehnung und fehlgeschlagene sowie spätere Listenaktualisierung',async({page})=>{
   await signIn(page);
   const oldName=original.name+' '+crypto.randomUUID().slice(0,8);
