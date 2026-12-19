@@ -155,6 +155,7 @@ export const checkedManualCostResponse = z.discriminatedUnion('status',[
 export type CheckedManualCost = z.infer<typeof checkedManualCostInput>;
 export type CheckedManualCostResult = z.infer<typeof checkedManualCostResponse>;
 export type CostEntry = z.infer<typeof costInput>;
+export type CostImportKey = Pick<CostEntry,'source'|'reference'>;
 export const costImportDocument = z.strictObject({name:z.string(),cents:z.int32(),cost_center:z.string()});
 export type CostImportDocument = z.infer<typeof costImportDocument>;
 const expectedCostImportDocument = costImportDocument.nullable()
@@ -169,7 +170,7 @@ export const costImportResponse = z.array(costImportDocument.extend({
   id,source:z.string(),reference:z.string(),project_id:id.nullable(),auto_assignment_blocked:z.boolean(),
 }));
 export const costBatchLimit = 500;
-function costEntries<T extends z.ZodType<CostEntry>>(entry:T) {
+function costEntries<T extends z.ZodType<CostImportKey>>(entry:T) {
   return z.array(entry).min(1).max(costBatchLimit).superRefine((entries,ctx)=>{
     const rowsByKey=new Map<string,number[]>();
     for (const [index,entry] of entries.entries()) {
@@ -189,6 +190,11 @@ function costEntries<T extends z.ZodType<CostEntry>>(entry:T) {
 }
 export const costBatch = z.strictObject({entries:costEntries(costInput)});
 export const checkedCostBatch = z.strictObject({entries:costEntries(checkedCostInput)});
+const costImportKey=costInput.pick({source:true,reference:true}).refine(
+  ({source,reference})=>!source.includes('\0') && !reference.includes('\0'),
+  'Quelle und Belegreferenz enthalten ein ungültiges Zeichen.',
+);
+export const costImportPreviewInput=z.strictObject({entries:costEntries(costImportKey)});
 export const costAssignmentState=z.strictObject({project_id:id.nullable(),auto_assignment_blocked:z.boolean()});
 export type CostAssignmentState=z.infer<typeof costAssignmentState>;
 export const costAssignmentConflictResponse=z.strictObject({

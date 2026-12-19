@@ -171,7 +171,7 @@ Unter **Ist-Kosten → Kosten einzeln erfassen** kannst du neue manuelle Belege 
 
 Beim Bestätigen prüft Desk jeden gültigen Beleg gegen den Stand der Vorschau. Haben sich Bezeichnung, Nettobetrag oder Kostenstelle geändert oder wurde der Beleg inzwischen angelegt, bleibt der gesamte Import unverändert. **Import erneut prüfen** zeigt die CSV-Zeile und stellt die gespeicherten den vorgeschlagenen Werten gegenüber. Der CSV-Inhalt bleibt erhalten. Wähle **CSV erneut prüfen**, vergleiche die aktuellen Werte und bestätige anschließend die neue Vorschau.
 
-Für eine Übernahme mit geprüftem Ausgangsstand verwendet Desk `POST /api/v1/costs/import/checked`. Jede Zeile enthält `expected_document` mit `name`, `cents` und `cost_center` aus dem gelesenen Beleg oder `null` für einen neuen Beleg. Bei einer Abweichung liefert die API HTTP 409 mit `cost_import_conflict`, Belegquelle, Referenz und `current_document`. `POST /api/v1/costs` bleibt für Importe ohne Vorschau verfügbar.
+`POST /api/v1/costs/import/preview` liest vorhandene Belege für bis zu 500 Kombinationen aus `source` und `reference` in `entries`. Die Antwort enthält die gefundenen Belege in HTTP 200. Für eine Übernahme mit geprüftem Ausgangsstand verwendet Desk `POST /api/v1/costs/import/checked`. Jede Zeile enthält `expected_document` mit `name`, `cents` und `cost_center` aus dem gelesenen Beleg oder `null` für einen neuen Beleg. Bei einer Abweichung liefert die API HTTP 409 mit `cost_import_conflict`, Belegquelle, Referenz und `current_document`. `POST /api/v1/costs` bleibt für Importe ohne Vorschau verfügbar.
 
 ## Haben
 

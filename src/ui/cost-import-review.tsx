@@ -1,8 +1,8 @@
 import type { RefObject } from 'react';
 import type { z } from 'zod';
-import type { costImportConflictResponse, CostImportDocument } from '../server/contracts';
-import { all, euros, type Row } from './client';
-import { csvCostSource, type CostPreviewRow } from './cost-csv';
+import { costBatchLimit, type costImportConflictResponse, type CostImportDocument } from '../server/contracts';
+import { all, api, euros, type Row } from './client';
+import type { CostPreviewRow } from './cost-csv';
 import { Table } from './widgets';
 
 type CostImportConflict=z.infer<typeof costImportConflictResponse>;
@@ -12,9 +12,12 @@ type ChangedDocument={line:number;reference:string;current:CostImportDocument|nu
 export type CostImportReview={needsCheck:boolean;changes:ChangedDocument[]};
 
 export async function loadCostImportPreview(rows:CostPreviewRow[]):Promise<CostImportPreview> {
-  if(!rows.some(row=>row.entry)) return {rows,costs:new Map(),projects:[]};
-  const [costs,projects]=await Promise.all([all('costs'),all('projects')]);
-  return {rows,costs:new Map(costs.filter(cost=>cost.source===csvCostSource).map(cost=>[cost.reference,cost])),projects};
+  const entries=rows.flatMap(({entry})=>entry ? [{source:entry.source,reference:entry.reference}] : []);
+  if(!entries.length || entries.length>costBatchLimit) return {rows,costs:new Map(),projects:[]};
+  const [costs,projects]=await Promise.all([
+    api<Row[]>('costs/import/preview','POST',{entries}),all('projects'),
+  ]);
+  return {rows,costs:new Map(costs.map(cost=>[cost.reference,cost])),projects};
 }
 
 function documentValues(cost:{name:string;cents:number;cost_center?:string}):CostImportDocument {

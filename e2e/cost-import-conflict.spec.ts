@@ -54,6 +54,35 @@ function comparisonCells(page:Page,preview:Locator,reference:string) {
   return {line:cells.nth(0),saved:cells.nth(2),proposed:cells.nth(3)};
 }
 
+test('Eine neue CSV-Vorschau findet den Beleg trotz einer verschobenen Kostenseite',async({page})=>{
+  await signIn(page);
+  const reference='CSV-SEITE-'+crypto.randomUUID();
+  const initial={reference,name:'Beleg an der Seitengrenze',cents:1200,cost_center:''};
+  await writeCosts(page,initial);
+  const {csvInput,inspect,preview,inspectAgain}=await openImport(page);
+  await csvInput.fill('reference;name;amount\n'+reference+';Vorschlag;20,00');
+  await inspect.click();
+  await expect(preview.getByRole('row').filter({hasText:reference})).toContainText('Aktualisierung');
+  await writeCosts(page,{...initial,cents:3000});
+  await preview.getByRole('button',{name:'1 gültige Zeile übernehmen',exact:true}).click();
+  const comparison=comparisonCells(page,preview,reference);
+  await expect(comparison.saved).toContainText('30,00');
+  const globalCosts=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Projektzuordnung',exact:true})});
+  await expect(globalCosts.getByRole('row').filter({hasText:reference})).toContainText('30,00');
+  await writeCosts(page,{...initial,cents:4500});
+
+  // Simuliert eine Verschiebung zwischen zwei OFFSET-Seiten. Der Beleg bleibt in der Datenbank.
+  const beforeShift=Array.from({length:200},(_,index)=>({id:String(index),source:'demo',reference:'SEITE-'+index,
+    name:'Vorsortierter Musterbeleg '+index,cents:100,cost_center:'',project_id:null}));
+  await page.route(url=>url.pathname===legacyPath && url.searchParams.has('offset'),route=>route.fulfill({
+    json:new URL(route.request().url()).searchParams.get('offset')==='0' ? beforeShift : [],
+  }));
+  await inspectAgain.click();
+  await expect(preview.getByRole('heading',{name:'Importvorschau aktualisiert',exact:true})).toBeVisible();
+  await expect(comparison.saved).toContainText('45,00');
+  await expect(comparison.proposed).toContainText('20,00');
+});
+
 test('Eine veraltete CSV-Vorschau überschreibt keinen Beleg und lässt sich per Tastatur neu prüfen',async({page,browser,baseURL})=>{
   await signIn(page);
   const otherContext=await browser.newContext({baseURL});

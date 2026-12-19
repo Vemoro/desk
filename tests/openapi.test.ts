@@ -62,6 +62,17 @@ test('OpenAPI beschreibt den eindeutigen Belegschlüssel im Kostenimport',async(
   expect(description).toContain('U+FFFD');
 });
 
+test('OpenAPI beschreibt die gezielte Belegabfrage für die Importvorschau',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1costs~1import~1preview/post';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const request=schemas.compile(byPath.get(path+'/requestBody/content/application~1json/schema') as object);
+  expect(request({entries:[{source:'haben-export',reference:'B-1'}]})).toBe(true);
+  expect(request({entries:[{reference:'B-1'}]})).toBe(false);
+  expect(byPath.get(path+'/responses/200/content/application~1json/schema/type')).toBe('array');
+  expect(byPath.has(path+'/responses/201/description')).toBe(false);
+});
+
 test('OpenAPI beschreibt Anfrage, Ergebnis und Konflikt des geprüften Kostenimports',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const path='/paths/~1costs~1import~1checked/post';

@@ -132,14 +132,14 @@ export function CostImport({run}:{run:Run}) {
         {validCount>0&&<p className="subtle">Desk prüft die Belegdaten beim Übernehmen erneut und berücksichtigt die aktuelle Projektzuordnung.</p>}
         {review&&<CostImportReviewNotice review={review} titleRef={reviewHeading}/>}
         {review&&actions}
-        <PreviewTable preview={preview}/>
+        <PreviewTable preview={preview} overLimit={overLimit}/>
         {!review&&actions}
       </section>}
     </Expand>
   </div>;
 }
 
-function PreviewTable({preview}:{preview:CostImportPreview}) {
+function PreviewTable({preview,overLimit}:{preview:CostImportPreview;overLimit:boolean}) {
   const projectById=new Map(preview.projects.map(project=>[project.id,project]));
   const projectByCenter=new Map(preview.projects.filter(project=>project.cost_center).map(project=>[project.cost_center,project]));
   return <Table numeric={[3]} headers={['Zeile','Beleg','Bezeichnung','Netto','Status','Voraussichtliches Projekt']} rows={preview.rows.map(row=>{
@@ -151,8 +151,8 @@ function PreviewTable({preview}:{preview:CostImportPreview}) {
     const centerHint=!center?'Kostenstelle fehlt.':!matchedProject?'Kostenstelle „'+center+'“ unbekannt.':undefined;
     return {key:String(row.line),cells:[
       row.line,row.reference||'–',row.name||'–',row.entry?euros(row.entry.cents):'–',
-      row.entry?(existing?'Aktualisierung':'Neu'):<><strong>Fehlerhaft</strong>{row.problems.map(problem=><small key={problem}>{problem}</small>)}</>,
-      row.entry?<>{project?.name ?? 'Ohne Zuordnung'}
+      row.entry?(overLimit?'Prüfung ausstehend':existing?'Aktualisierung':'Neu'):<><strong>Fehlerhaft</strong>{row.problems.map(problem=><small key={problem}>{problem}</small>)}</>,
+      row.entry&&!overLimit?<>{project?.name ?? 'Ohne Zuordnung'}
         {assignmentBlocked&&<small>Zuordnung bewusst aufgehoben.</small>}
         {centerHint&&<small>{centerHint}</small>}
       </>:'–',

@@ -61,6 +61,24 @@ test('REST-Kostenimport ohne Vorschau übernimmt Belegdaten in Eingabereihenfolg
   expect(await stored(source,'B-1')).toMatchObject({...original,cents:2000});
 }));
 
+test('Die Importvorschau liest nur die vorhandenen Belege der angeforderten Schlüssel',()=>withWriter(async ({source,writer})=>{
+  const first=entry(source,'B-1');
+  const partner=entry(source+'-partner','B-1');
+  const unrequested=entry(source,'B-2');
+  expect((await unchecked([first,partner,unrequested],writer)).status).toBe(201);
+  expect((await unchecked([{...partner,cents:4200}],writer)).status).toBe(201);
+
+  const keys=[{source,reference:'B-1'},{source:partner.source,reference:'B-1'},{source,reference:'B-3'}];
+  const preview=await write('/costs/import/preview',{entries:keys},writer);
+  expect(preview.status,await preview.clone().text()).toBe(200);
+  const found=await preview.json() as {source:string;cents:number;reference:string}[];
+  expect(found).toHaveLength(2);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining(first),expect.objectContaining({...partner,cents:4200}),
+  ]));
+  expect(await stored(source,'B-3')).toBeUndefined();
+}));
+
 test.each([
   ['geändertem Betrag',{cents:3000}],
   ['geänderter Bezeichnung',{name:'Korrigiertes Material'}],

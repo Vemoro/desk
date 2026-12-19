@@ -3,7 +3,7 @@ import { missingStageReference } from '../project-references';
 import { db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
-import { schemas, type CheckedCostEntry, type CostAssignmentState, type CostEntry, type CostImportDocument, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
+import { schemas, type CheckedCostEntry, type CostAssignmentState, type CostEntry, type CostImportDocument, type CostImportKey, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
@@ -234,6 +234,13 @@ export async function assignCost(id:string,project:string|null,expected?:CostAss
 
 export async function listCosts(limit: number, offset: number) {
   return rows(db, 'SELECT * FROM costs ORDER BY (project_id IS NULL) DESC,name,id LIMIT $1 OFFSET $2', [limit, offset]);
+}
+
+export async function costImportPreview(query:Query,entries:CostImportKey[]) {
+  const keys=entries.map(({source,reference})=>({source:source.toWellFormed(),reference:reference.toWellFormed()}));
+  return rows(query, `SELECT costs.*
+    FROM jsonb_to_recordset($1::jsonb) AS wanted(source text,reference text)
+    JOIN costs USING (source,reference)`,[JSON.stringify(keys)]);
 }
 
 export async function controlling(projectId: string) {

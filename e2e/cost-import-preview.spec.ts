@@ -19,6 +19,10 @@ test('Kosten-CSV lokal prüfen und nur gültige Zeilen ausdrücklich übernehmen
     {id:'p1',name:'Musterinstallation',cost_center:'K-1'},{id:'p2',name:'Werkstatt',cost_center:'K-2'},
   ]}));
   await page.route('**/api/v1/costs?*',route=>route.fulfill({json:entries}));
+  await page.route('**/api/v1/costs/import/preview',route=>{
+    const request=route.request().postDataJSON().entries as {source:string;reference:string}[];
+    return route.fulfill({json:entries.filter(entry=>request.some(key=>key.source===entry.source&&key.reference===entry.reference))});
+  });
   await page.route('**/api/v1/costs/import/checked',route=>{
     const body=route.request().postDataJSON().entries;
     posts.push(body);
