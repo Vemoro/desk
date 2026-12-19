@@ -4,11 +4,11 @@ import { holdRoute, signIn } from './session';
 test('Bewegungssuche findet Artikel und Lieferscheine auch auf einer späteren API-Seite',async({page})=>{
   const entry={item_id:'kit',location_id:'lager',quantity:1,created_at:'2028-05-17T12:00:00Z'};
   const distractors=Array.from({length:198},(_,index)=>({...entry,id:`other-${index}`,item_id:'other',action:'issue'}));
-  const offsets:number[]=[];
+  const cursors:(string|null)[]=[];
   await page.route('**/api/v1/movements?*',route=>{
-    const offset=Number(new URL(route.request().url()).searchParams.get('offset'));
-    offsets.push(offset);
-    return route.fulfill({json:offset===0?[
+    const cursor=new URL(route.request().url()).searchParams.get('cursor');
+    cursors.push(cursor);
+    return route.fulfill({json:cursor==='start'?[
       {...entry,id:'one',project_id:'muster',action:'receive',delivery_reference:'LS-MUSTER-1'},
       {...entry,id:'two',project_id:'kunde',action:'issue'},
       ...distractors,
@@ -27,7 +27,7 @@ test('Bewegungssuche findet Artikel und Lieferscheine auch auf einer späteren A
   ]}));
   await signIn(page);
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
-  expect(offsets).toEqual([0,200]);
+  expect(cursors).toEqual(['start','other-197']);
   const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Lagerbewegungen',exact:true})});
   const query=panel.getByRole('searchbox',{name:'Lagerbewegungen suchen'});
   const checkout=page.locator('section').filter({has:page.getByRole('heading',{name:'Offene Ausgaben',exact:true})});

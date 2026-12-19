@@ -3,11 +3,11 @@ import { signIn } from './session';
 
 test('Lagerort beschränkt Bewegungen über alle API-Seiten unabhängig von offenen Ausgaben',async({page})=>{
   const movement={item_id:'kit',project_id:'muster',quantity:1,action:'issue',created_at:'2028-05-17T22:15:00Z'};
-  const offsets:number[]=[];
+  const cursors:(string|null)[]=[];
   await page.route('**/api/v1/movements?*',route=>{
-    const offset=Number(new URL(route.request().url()).searchParams.get('offset'));
-    offsets.push(offset);
-    return route.fulfill({json:offset===0?[
+    const cursor=new URL(route.request().url()).searchParams.get('cursor');
+    cursors.push(cursor);
+    return route.fulfill({json:cursor==='start'?[
       {...movement,id:'west',location_id:'west',delivery_reference:'LS-MUSTER-WEST'},
       ...Array.from({length:199},(_,index)=>({...movement,id:`other-${index}`,location_id:'west',action:'receive'})),
     ]:[{...movement,id:'east',location_id:'east',delivery_reference:'LS-MUSTER-OST'}]});
@@ -26,7 +26,7 @@ test('Lagerort beschränkt Bewegungen über alle API-Seiten unabhängig von offe
   const movements=page.locator('section').filter({has:page.getByRole('heading',{name:'Lagerbewegungen',exact:true})});
   const checkouts=page.locator('section').filter({has:page.getByRole('heading',{name:'Offene Ausgaben',exact:true})});
   await expect(movements.getByText('201 von 201 Bewegungen',{exact:true})).toBeVisible();
-  expect(offsets).toEqual([0,200]);
+  expect(cursors).toEqual(['start','other-198']);
 
   const location=movements.getByLabel('Lagerort filtern');
   const openLocation=checkouts.getByLabel('Lagerort filtern');
