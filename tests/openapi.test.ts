@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','lines','costs','reservations','planning~1reservations'].includes(operation[1]) ? [
+        ...(['contacts','projects','lines','costs','reservations','planning~1reservations','movements'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -189,6 +189,23 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
     }
   }
   expect(paginated.size).toBe(0);
+});
+
+test('OpenAPI beschreibt Bewegungsreihenfolge und Fortsetzung mit derselben Reihenfolge',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const operation='/paths/~1movements/get';
+  expect(byPath.get(operation+'/description')).toMatch(/Reihenfolge \(Zeitpunkt absteigend, ID[\s)]/);
+  const parameters=byPath.get(operation+'/parameters') as {name:string;in:string;required?:boolean;schema:object}[];
+  const cursor=parameters.find(parameter=>parameter.name==='cursor');
+  expect(cursor).toMatchObject({in:'query',required:false,schema:{
+    description:expect.stringMatching(/Zeitpunkt absteigend.*ID aufsteigend.*letzte Bewegungs-ID.*offset muss 0/),
+  }});
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const valid=schemas.compile(cursor!.schema);
+  expect(valid('start')).toBe(true);
+  expect(valid(crypto.randomUUID())).toBe(true);
+  expect(valid('unbekannt')).toBe(false);
+  expect(byPath.has(operation+'/responses/400')).toBe(true);
 });
 
 test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Kalkulationsliste',async()=>{
