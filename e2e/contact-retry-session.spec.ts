@@ -127,3 +127,38 @@ test('Kontaktwiederholung behält nach fehlender Sitzung Schlüssel und Entwurf 
   await expect(creationForm(page).getByLabel('E-Mail',{exact:true})).toHaveValue(saved.email);
   await recover(page,saved);
 });
+
+test('Erster Kontaktentwurf bleibt nach Sitzungsende korrigierbar',async({page,context})=>{
+  await signIn(page);
+  const otherTab=await context.newPage();
+  await otherTab.goto('/');
+  await expect(otherTab.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
+  await openContacts(page);
+  await page.getByRole('button',{name:'Neuer Kontakt',exact:true}).first().press('Enter');
+  const name=`Muster Erstentwurf ${crypto.randomUUID()}`;
+  const form=creationForm(page);
+  const nameField=form.getByLabel('Name',{exact:true});
+  await nameField.fill(name);
+  await logout(otherTab);
+
+  const rejected=contactPost(page);
+  await form.getByRole('button',{name:'Kontakt speichern',exact:true}).press('Enter');
+  const denial=await rejected;
+  expect(denial.status()).toBe(401);
+  await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(page);
+  await openContacts(page);
+  expect(await contactIds(page,name)).toEqual([]);
+  await expect(nameField).toHaveValue(name);
+  await form.getByRole('button',{name:'Neuen Vorgang beginnen',exact:true}).press('Enter');
+  await expect(nameField).toBeEditable();
+  await expect(nameField).toHaveValue(name);
+  const corrected=name+' korrigiert';
+  await nameField.fill(corrected);
+  const created=contactPost(page);
+  await form.getByRole('button',{name:'Kontakt speichern',exact:true}).press('Enter');
+  const response=await created;
+  expect(response.status()).toBe(201);
+  expect(response.request().headers()['idempotency-key']).not.toBe(denial.request().headers()['idempotency-key']);
+  await expect(page.getByRole('region',{name:corrected,exact:true})).toBeVisible();
+});

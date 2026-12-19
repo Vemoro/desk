@@ -268,7 +268,7 @@ function openApi() {
         })),
         ...pageParameters,
         ...(op.keyed ? [{name:requestKeyHeader,in:'header',required:false,schema:z.toJSONSchema(requestKeySchema.unwrap()),
-          description:'Für Wiederholungen derselben Eingabe beibehalten. Ein Schlüssel gilt pro Konto und Endpunkt. Desk liefert die ursprüngliche Antwort, bei geänderter Eingabe HTTP 409.'}] : []),
+          description:'Für Wiederholungen derselben Eingabe beibehalten. Ein Schlüssel gilt pro Konto und Endpunkt. Desk liefert die ursprüngliche Antwort. Andere gültige Angaben ergeben HTTP 409, wenn sie sich nach der Normalisierung unterscheiden. Ein ungültiger Request-Body ergibt HTTP 400.'}] : []),
         ...(op.expectAccount ? [{name:expectedAccountHeader,in:'header',required:false,schema:z.toJSONSchema(id),
           description:'Erwartete Konto-ID. Bei einem anderen angemeldeten Konto wird die Anlage mit HTTP 403 abgewiesen.'}] : []),
       ],

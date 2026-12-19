@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { ApiError, api, type Row } from './client';
+import { api, type Row } from './client';
 import { ConfirmDialog, Expand, Form, hasPendingWrite, noWrite, type Confirmation, type Run } from './widgets';
 
 type ContactFields=Record<string,string>;
@@ -42,25 +42,21 @@ export function ContactCreation({accountId,contacts,details,run,openContact,onCr
     return unique.length>0;
   }
 
-  async function saveContact(input:ContactFields,key?:string) {
-    let expired:ApiError|undefined;
-    const saved=await run(async(isCurrent)=>{
+  function saveContact(input:ContactFields,key?:string) {
+    return run(async(isCurrent)=>{
       const contact=await api<Row>('contacts','POST',input,key,accountId).catch(error=>{
-        if(error instanceof ApiError && error.status===401) expired=error;
         if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
         throw error;
       });
       if(isCurrent()) onCreated(contact.id);
     },'Kontakt angelegt.',{reportInlineError:true});
-    if(expired) throw expired;
-    return saved;
   }
 
   return <Expand title="Kontakt anlegen" detailsRef={details}>
     <div onInput={()=>setDuplicates(undefined)}>
       <Form caption="Kontakt speichern" fields={contactFields()} submit={saveContact} prepare={normalizeContact}
         retryScope={scope} retryNote="Ein neuer Vorgang kann einen weiteren Kontakt anlegen."
-        deferSubmit={deferSubmit} rejectionStatuses={[400,401,403,409]} submitButtonRef={saveButton} revealError/>
+        deferSubmit={deferSubmit} rejectionStatuses={[400,403,409]} submitButtonRef={saveButton} revealError/>
     </div>
     {duplicates&&<section ref={warning} tabIndex={-1} className="notice duplicate-contacts" aria-label="Mögliche Dubletten">
       <h3>Mögliche Dubletten</h3>
