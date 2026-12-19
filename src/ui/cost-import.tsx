@@ -51,7 +51,10 @@ function useCostImport(run:Run) {
       const current=await loadCostImportPreview(rows);
       focusPreview.current=trigger.contains(document.activeElement);
       setPreview(current);
-      if(review && preview) setReview(recheckedCostImportReview(preview,current,review));
+      if(review && preview) {
+        setReview(recheckedCostImportReview(preview,current,review));
+        void run(async()=>{},undefined,{kind:'read'});
+      }
     } catch {
       setError('Belege und Projekte konnten für die Vorschau nicht geladen werden. Prüfe die CSV erneut.');
       if(trigger.contains(document.activeElement)) input.current?.focus();
@@ -78,6 +81,7 @@ function useCostImport(run:Run) {
       if(conflict.success) {
         focusPreview.current=document.activeElement===trigger;
         setReview(initialCostImportReview(preview,conflict.data));
+        void run(async()=>{},undefined,{kind:'read'});
       } else {
         setError(problem instanceof Error?problem.message:'Kosten konnten nicht übernommen werden.');
         if(document.activeElement===trigger) input.current?.focus();

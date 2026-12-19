@@ -107,6 +107,8 @@ test('Eine veraltete CSV-Vorschau überschreibt keinen Beleg und lässt sich per
     await expect(comparison.proposed).toContainText(proposed.cost_center);
     await expect(csvInput).toHaveValue(csv);
     await expect(confirm).toBeHidden();
+    const costList=page.getByRole('table').filter({has:page.getByRole('columnheader',{name:'Projektzuordnung',exact:true})});
+    await expect(costList.getByRole('row').filter({has:page.getByText(reference,{exact:true})})).toContainText(concurrent.name);
 
     await writeCosts(other,latest);
     await page.keyboard.press('Tab');
@@ -118,6 +120,7 @@ test('Eine veraltete CSV-Vorschau überschreibt keinen Beleg und lässt sich per
     await expect(comparison.saved).toContainText(latest.name);
     await expect(comparison.saved).toContainText('45,00');
     await expect(comparison.saved).toContainText(latest.cost_center);
+    await expect(costList.getByRole('row').filter({has:page.getByText(reference,{exact:true})})).toContainText(latest.name);
     await expect(comparison.proposed).toContainText(proposed.name);
     await expect(comparison.proposed).toContainText('20,00');
     await expect(comparison.proposed).toContainText(proposed.cost_center);
