@@ -214,6 +214,7 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .thread p { margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
 .notice,.inline-error { padding:12px 16px; border-radius:7px; }
 .notice { background:var(--tint); }
+.contact-switch-wait { position:fixed; z-index:12; inset-inline-end:16px; inset-block-end:16px; max-inline-size:min(28rem, calc(100vw - 32px)); overflow-wrap:anywhere; }
 .notice.error,.inline-error { background:var(--danger-bg); color:var(--danger); }
 .contact-edit-conflict dl { display:grid; gap:4px; margin:8px 0 0; }
 .contact-edit-conflict dt { font-weight:600; }

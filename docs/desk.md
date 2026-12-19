@@ -8,7 +8,7 @@ Starte Desk danach über das blaue Desk-Symbol im Startmenü oder auf dem Home-B
 
 ## In Desk navigieren und suchen
 
-Öffne **Suchen** in der Seitenleiste oder verwende **Strg+K** beziehungsweise **⌘ K** auf einem Mac. Die Suche findet Arbeitsbereiche, Projekte und Kontakte. Bei gleichen Namen helfen Angaben wie Kontakt, Kostenstelle, E-Mail oder Telefonnummer bei der Auswahl. Mit den Pfeiltasten wechselst du zwischen Treffern. **Enter** öffnet den gewählten Treffer, **Escape** schließt die Suche.
+Öffne **Suchen** in der Seitenleiste oder verwende **Strg+K** beziehungsweise **⌘ K** auf einem Mac. Die Suche findet Arbeitsbereiche, Projekte und Kontakte. Bei gleichen Namen helfen Angaben wie Kontakt, Kostenstelle, E-Mail oder Telefonnummer bei der Auswahl. Mit den Pfeiltasten wechselst du zwischen Treffern. Mit **Enter** wählst du den Treffer aus. **Escape** schließt die Suche.
 
 Am Desktop schaltest du die Seitenleiste mit **Seitenleiste einklappen** auf Symbole um. Die Beschriftung erscheint beim Zeigen auf ein Symbol. Desk merkt sich die Darstellung im Browser. Am Smartphone öffnest du die Navigation über **Menü**.
 
@@ -46,6 +46,8 @@ Unter **Kontakte suchen** findest du Namen, E-Mail-Adressen und Rufnummern. Für
 Öffne einen Kontakt und wähle **Änderungen speichern**, um die bearbeiteten Felder zu speichern. Hat jemand inzwischen ein anderes Feld desselben Kontakts geändert, bleibt diese Änderung erhalten. Desk zeigt nach dem Speichern die bestätigten Werte im geöffneten Formular. Optionale Angaben kannst du durch Leeren des jeweiligen Feldes entfernen.
 
 Bei einem Änderungskonflikt zeigt Desk die aktuell gespeicherten Werte der betroffenen Kontaktfelder. Deine Eingaben bleiben im Formular. **Aktuelle Werte übernehmen** verwendet die angezeigten Werte als neuen Ausgangsstand. Prüfe deinen Entwurf und wähle **Änderungen speichern**, um die Änderungen erneut zu versuchen.
+
+Öffnest du aus der Kontaktliste oder der Desk-Suche einen anderen Kontakt, fragt Desk bei einem offenen Entwurf nach. Mit **Weiter bearbeiten** oder Escape bleibst du beim bisherigen Kontakt. **Entwurf verwerfen und wechseln** öffnet den gewählten Kontakt und verwirft die Eingaben. Bei **Speicherung läuft** wartet der Wechsel auf das Ergebnis. Gelingt das Speichern, öffnet sich der gewählte Kontakt. Bei einem Fehler oder Konflikt kannst du weiter bearbeiten oder den Entwurf verwerfen.
 
 Unter **Interessenten und Kontakte** lädt **Sichtbare Kontakte als CSV herunterladen** die angezeigten Treffer in Tabellenreihenfolge herunter. Die Datei enthält Name, E-Mail und Telefon. Fehlende Angaben bleiben leer. Gibt es keine sichtbaren Kontakte, ist der Download deaktiviert.
 

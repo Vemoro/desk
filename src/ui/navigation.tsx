@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import type { Row } from './client';
@@ -123,15 +123,16 @@ function useNavigationPreferences() {
   return {mac,compact,toggleCompact,searching,setSearching};
 }
 
-export function Navigation({person,section,themeButton,onNavigate,onLogout,onSearch,projects,contacts,stale}:{
+export function Navigation({person,section,themeButton,onNavigate,onLogout,onSearch,projects,contacts,stale,closeSearch}:{
   person:Person;section:Section;themeButton:ReactNode;
-  onNavigate:(section:Section)=>void;onLogout:()=>Promise<void>;onSearch:(target:SearchTarget)=>void;
-  projects:Row[];contacts:Row[];stale:boolean;
+  onNavigate:(section:Section)=>void;onLogout:()=>Promise<void>;onSearch:(target:SearchTarget,trigger:HTMLButtonElement|null)=>void;
+  projects:Row[];contacts:Row[];stale:boolean;closeSearch:Ref<()=>void>;
 }) {
   const {open,setOpen,toggle,panel}=useMobileNavigation(section);
   const {mac,compact,toggleCompact,searching,setSearching}=useNavigationPreferences();
   const searchTrigger=useRef<HTMLButtonElement>(null);
   const allowed=allowedSections(person.role);
+  useImperativeHandle(closeSearch,()=>()=>setSearching(false),[setSearching]);
 
   function choose(next:Section) {
     onNavigate(next);
@@ -180,6 +181,6 @@ export function Navigation({person,section,themeButton,onNavigate,onLogout,onSea
     </div>
     {searching && createPortal(<GlobalSearch projects={projects} contacts={contacts} stale={stale} allowed={allowed}
       dismiss={()=>{setSearching(false);searchTrigger.current?.focus();}}
-      select={target=>{setSearching(false);setOpen(false);onSearch(target);}}/>,document.body)}
+      select={target=>{setSearching(false);setOpen(false);onSearch(target,searchTrigger.current);}}/>,document.body)}
   </aside>;
 }
