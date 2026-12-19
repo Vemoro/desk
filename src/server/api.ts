@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { expectedAccountHeader, requestKeyHeader } from '../write-headers';
-import { contactListEntry, habenContactResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
+import { calculationLineListEntry, contactListEntry, habenContactResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -67,11 +67,11 @@ for (const name of Object.keys(schemas) as Collection[]) {
   const schema = schemas[name];
   const path = `/${name}`;
   const response = name==='projects' ? projectResponse : name==='tasks' ? taskResponse : undefined;
-  const listEntry = name==='contacts' ? contactListEntry : response;
+  const listEntry = name==='contacts' ? contactListEntry : name==='lines' ? calculationLineListEntry : response;
   const taskWriteResponse = name==='tasks' ? {response:taskResponse} : undefined;
-  const supportsCursor=name==='contacts' || name==='projects';
+  const supportsCursor=name==='contacts' || name==='projects' || name==='lines';
   get(path,'Einträge auflisten',context=>supportsCursor ? listWithCursor(name,context) : listCore(name,context.limit,context.offset),{
-    pageOrder:supportsCursor ? 'Name, ID ohne cursor' : name==='lines' ? 'Art, Name, ID' : 'Name, ID',
+    pageOrder:name==='lines' ? 'Art, Name, ID ohne cursor' : supportsCursor ? 'Name, ID ohne cursor' : 'Name, ID',
     response:listEntry ? z.array(listEntry) : undefined,
     queryParameters:supportsCursor ? {cursor:listCursor} : undefined,
   });

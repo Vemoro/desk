@@ -58,20 +58,22 @@ test('Kalkulationssummen folgen bestätigten Änderungen im geöffneten Projekt'
 test('Kalkulationssummen sind über mehrere API-Seiten centgenau',async({page})=>{
   const id='rechnung';
   const position=(name:string,kind:'buy'|'sell',quantity:number,unit_cents:number,project_id=id)=>
-    ({id:name,name,kind,quantity,unit_cents,project_id});
+    ({name,kind,quantity,unit_cents,project_id});
   const lines=[
     ...Array.from({length:91},(_,index)=>position('Einkauf '+index,'buy',1_000_000,100_000_000)),
     ...Array.from({length:71},(_,index)=>position('Verkauf '+index,'sell',1_000_000,100_000_000)),
     ...Array.from({length:40},(_,index)=>position('Fremdposition '+index,'buy',1_000_000,100_000_000,'anderes-projekt')),
     position('Einkauf Cent','buy',1,1),
     position('Verkauf Cent','sell',1,1),
-  ];
+  ].map((line,index)=>({...line,id:'10000000-0000-4000-8000-'+String(index+1).padStart(12,'0')}));
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[{id,name:'Musterkalkulation',stage:'planning'}]}));
   await page.route('**/api/v1/lines?*',route=>{
     const search=new URL(route.request().url()).searchParams;
-    const offset=Number(search.get('offset'));
+    const cursor=search.get('cursor');
+    const previous=cursor==='start'?-1:lines.findIndex(line=>line.id===cursor);
+    if(cursor!=='start') expect(previous).toBeGreaterThanOrEqual(0);
     const limit=Number(search.get('limit'));
-    return route.fulfill({json:lines.slice(offset,offset+limit)});
+    return route.fulfill({json:lines.slice(previous+1,previous+1+limit)});
   });
   await signIn(page);
   const panel=await openCalculation(page,'Musterkalkulation');

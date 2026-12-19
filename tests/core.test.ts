@@ -472,6 +472,8 @@ describe('API und Integrationen',()=>{
         expect((await request('/contacts',{headers})).status).toBe(200);
           expect((await request('/contacts?cursor=start',{headers})).status).toBe(200);
         expect((await request('/projects?cursor=start',{headers})).status).toBe(200);
+        expect((await request('/lines',{headers})).status).toBe(200);
+        expect((await request('/lines?cursor=start',{headers})).status).toBe(200);
       }
       const addContact=(headers:Record<string,string>)=>request('/contacts',{
         method:'POST',headers:{...jsonHeaders,...headers},body:'{"name":"Muster API-Zugriff"}',
