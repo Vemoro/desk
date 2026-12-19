@@ -19,7 +19,7 @@ async function setup(page:Page) {
   await page.reload();
   await project(page,projectName);
   await page.getByRole('link',{name:'Kanban',exact:true}).click();
-  return {title,headers,taskPath:'/api/v1/tasks/'+task.id,movePath:`/api/v1/projects/${current.id}/kanban/${task.id}`};
+  return {title,headers,projectId:current.id,taskPath:'/api/v1/tasks/'+task.id,movePath:`/api/v1/projects/${current.id}/kanban/${task.id}`};
 }
 
 function waitForMove(page:Page,path:string) {
@@ -63,7 +63,13 @@ test('Veralteter Verschiebedialog erhält die neuere Spaltenzuordnung',async({br
 });
 
 test('Drag-and-drop prüft die Ausgangsspalte vom Beginn des Ziehens',async({page})=>{
-  const {title,headers,taskPath,movePath}=await setup(page);
+  const {title,headers,projectId,taskPath,movePath}=await setup(page);
+  for(let index=0;index<16;index++) {
+    const other=await page.request.post('/api/v1/tasks',{headers,data:{
+      project_id:projectId,status:'doing',name:`Geplante Abstimmung ${index+1}`,
+    }});
+    expect(other.status()).toBe(201);
+  }
   const card=column(page,'Offen').locator('article').filter({hasText:title});
   const destination=column(page,'Erledigt');
   const transfer=await page.evaluateHandle(()=>new DataTransfer());
@@ -76,8 +82,10 @@ test('Drag-and-drop prüft die Ausgangsspalte vom Beginn des Ziehens',async({pag
   expect(response.request().postDataJSON()).toMatchObject({status:'done',expected_status:'todo'});
   expect(response.status()).toBe(409);
   expect(await response.json()).toMatchObject({code:'kanban_source_changed'});
-  await expect(page.getByRole('alert').filter({hasText:conflict})).toBeVisible();
-  await expect(column(page,'In Arbeit').getByRole('button',{name:title,exact:true})).toBeVisible();
+  const current=column(page,'In Arbeit').locator('article').filter({hasText:title});
+  await expect(current.getByRole('alert')).toHaveText(conflict);
+  await expect(current.getByRole('alert')).toBeInViewport();
+  await expect(current.getByRole('button',{name:title,exact:true})).toBeVisible();
   await expect(destination.getByRole('button',{name:title,exact:true})).toHaveCount(0);
   expect(await (await page.request.get(taskPath)).json()).toMatchObject({status:'doing'});
 });
