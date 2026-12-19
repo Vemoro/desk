@@ -2,7 +2,8 @@ import { Field } from './field';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { PlanningBooking } from '../server/contracts';
 import { microsecondsWithinMillisecond } from '../time';
-import { all, ApiError, date, reservationStages } from './client';
+import { ApiError, date, reservationStages } from './client';
+import { loadCursorList } from './cursor-list-data';
 import { Panel } from './widgets';
 
 const weekday=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'numeric'});
@@ -69,6 +70,13 @@ function filterBookings(bookings:PlanningBooking[],search:string) {
     .some(value=>value!==null && pattern.test(value)));
 }
 
+function compareBookings(left:PlanningBooking,right:PlanningBooking) {
+  // The range endpoint formats both times as UTC with six fractional digits.
+  if(left.starts_at!==right.starts_at) return left.starts_at<right.starts_at ? -1 : 1;
+  if(left.id===right.id) return 0;
+  return left.id<right.id ? -1 : 1;
+}
+
 function WeekSearch({search,setSearch}:{search:string;setSearch:(value:string)=>void}) {
   const input=useRef<HTMLInputElement>(null);
   return <>
@@ -101,9 +109,8 @@ export function WeeklyPlanning({selectedWeek,onWeek,openProject,onSessionExpired
 
   useEffect(()=>{
     let active=true;
-    const params=new URLSearchParams({from,to});
-    void all<PlanningBooking>(`planning/reservations?${params}`).then(
-      bookings=>{if(active) setResult({from,bookings,error:''});},
+    void loadCursorList<PlanningBooking>('planning/reservations','Wochenplanung',{from,to}).then(
+      bookings=>{if(active) setResult({from,bookings:bookings.sort(compareBookings),error:''});},
       error=>{
         if(!active) return;
         if(error instanceof ApiError && error.status===401) {

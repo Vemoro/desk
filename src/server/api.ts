@@ -56,10 +56,16 @@ function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input:
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
-function listWithCursor(name:CursorCollection,{limit,offset,searchParams}:Context) {
+function readListCursor({offset,searchParams}:Context) {
   const cursor=listCursor.parse(searchParams.get('cursor') ?? undefined);
+  if(cursor!==undefined && offset!==0) throw new DeskError(400,'Mit einem Cursor muss der Offset 0 sein.');
+  return cursor;
+}
+
+function listWithCursor(name:CursorCollection,context:Context) {
+  const {limit,offset}=context;
+  const cursor=readListCursor(context);
   if(cursor===undefined) return name==='costs' ? listCosts(limit,offset) : listCore(name,limit,offset);
-  if(offset!==0) throw new DeskError(400,'Mit einem Cursor muss der Offset 0 sein.');
   return listCoreById(name,limit,cursor);
 }
 
@@ -139,10 +145,11 @@ get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async
 });
 get('/reservations','Reservierungen auflisten',({limit,offset})=>listReservations(limit,offset),
   {pageOrder:'Startzeit, bei gleichem Start Personal vor Geräten und Material, ID',response:reservationListResponse});
-get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',({searchParams,limit,offset})=>{
+get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',context=>{
+  const {searchParams,limit,offset}=context;
   const {from,to}=planningRange.parse(Object.fromEntries(searchParams));
-  return listPlanningReservations(from,to,limit,offset);
-},{pageOrder:'Startzeit, ID',queryParameters:planningRange.shape,response:planningResponse});
+  return listPlanningReservations(from,to,limit,offset,readListCursor(context));
+},{pageOrder:'Startzeit, ID ohne cursor',queryParameters:{...planningRange.shape,cursor:listCursor},response:planningResponse});
 action('POST','/reservations','Ressource vormerken',reservationInput,({actor,requestKey},input)=>
   createReservation(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true});
 action('PATCH','/reservations/{id}','Reservierung festlegen oder freigeben',reservationStatus,({actor,path},input)=>setReservation(path[1],input.status,actor.id));
