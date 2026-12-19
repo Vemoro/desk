@@ -389,11 +389,11 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 | `/planning/reservations` | Startzeit, ID |
 | `/projects/{id}/history` | Zeitpunkt absteigend, Ereignisart, ID |
 | `/movements` | Zeitpunkt absteigend, ID |
-| `/costs` | Nicht zugeordnete Kosten zuerst, Name, ID |
+| `/costs` | Nicht zugeordnete Kosten zuerst, Name, ID im Offset-Modus. ID im Cursor-Modus. |
 
 Für die Projektliste des fiktiven Muster Auftragsservice öffnet `GET /api/v1/projects?limit=100&offset=0` die ersten 100 Projekte. `GET /api/v1/projects?limit=100&offset=100` liest die nächste Seite, etwa ab „Musterauftrag 101“, wenn die synthetischen Projekte entsprechend benannt sind. Erhöhe den Offset nach jeder vollen Seite um das Limit. Eine kürzere oder leere Seite beendet die Abfrage. Liegt der nächste Offset über 1.000.000, endet der Abruf möglicherweise vor dem Listenende. Änderungen zwischen den Abfragen können Einträge verschieben und dadurch doppelt erscheinen oder übersprungen werden.
 
-Für einen Abruf nach unveränderlicher ID beginne mit `GET /api/v1/projects?limit=200&cursor=start`, `GET /api/v1/contacts?limit=200&cursor=start` oder `GET /api/v1/lines?limit=200&cursor=start`. Verwende nach einer vollen Seite die letzte Eintrags-ID als `cursor`. Lass `offset` dabei weg oder setze ihn auf 0. Beide Modi liefern dasselbe Antwortformat. Umbenennungen und Änderungen der Kalkulationsart verschieben im Cursor-Modus keine Seitengrenze. Neuanlagen und Löschungen können sich zwischen Abfragen auswirken. Desk nutzt diesen Abruf für Kontakte, Projekte einschließlich der CSV-Kostenvorschau und die Positionen in Kalkulation und Controlling. Für die Anzeige sortiert Desk anschließend nach deutscher Namensreihenfolge und bei gleichem Namen nach ID. Kalkulationspositionen werden zuerst nach Art gruppiert, Einkauf vor Verkauf.
+Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`, `/lines` oder `/costs` mit `limit=200&cursor=start`, etwa `GET /api/v1/costs?limit=200&cursor=start`. Verwende nach einer vollen Seite die letzte Eintrags-ID als `cursor`. Lass `offset` dabei weg oder setze ihn auf 0. Beide Modi liefern dasselbe Antwortformat. Umbenennungen, Änderungen der Kalkulationsart und Belegzuordnungen verschieben im Cursor-Modus keine Seitengrenze. Neuanlagen, Löschungen und Änderungen an bereits geladenen Einträgen können sich zwischen Abfragen auswirken. Desk nutzt diesen Abruf für Kontakte, Projekte einschließlich der CSV-Kostenvorschau, Kalkulationspositionen und Ist-Kosten. Für die Anzeige sortiert Desk nach deutscher Namensreihenfolge und bei gleichem Namen nach ID. Kalkulationspositionen stehen zuerst nach Art gruppiert, Einkauf vor Verkauf. Bei Ist-Kosten stehen offene Zuordnungen zuerst.
 
 ## Ansichten
 
