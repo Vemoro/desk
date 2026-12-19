@@ -20,6 +20,8 @@ import { readJson } from './request-body';
 import { listProjectHistory } from './project-history';
 import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
+import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse } from './contracts';
+import { CostImportConflict, costImportPreview, importCheckedCosts } from './core';
 
 type Context = { actor: Actor; sessionId?:string; path: string[]; limit: number; offset: number; requestKey?:string; query: Query; searchParams:URLSearchParams; signal:AbortSignal };
 type Operation = {
@@ -30,6 +32,7 @@ type Operation = {
   input?: z.ZodType;
   response?: z.ZodType;
   conflictResponse?: z.ZodType;
+  successStatus?: 200;
   fileResponse?: boolean;
   keyed?: boolean;
   expectAccount?: boolean;
@@ -46,7 +49,7 @@ function get(path: string, summary: string, run: (context: Context) => Promise<u
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
-function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'|'conflictResponse'> = {}) {
+function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'|'conflictResponse'|'successStatus'> = {}) {
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
@@ -140,6 +143,11 @@ action('POST','/movements/{id}/corrections','Wareneingang oder Verbrauch korrigi
 get('/costs','Ist-Kosten und offene Zuordnungen',({limit,offset})=>listCosts(limit,offset),
   {pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID'});
 action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>importCosts(input.entries));
+action('POST','/costs/import/preview','Belegstand für die Importvorschau lesen',costImportPreviewInput,
+  ({query},input)=>costImportPreview(query,input.entries),{response:costImportResponse,successStatus:200});
+action('POST','/costs/import/checked','Geprüfte Ist-Kosten übernehmen',checkedCostBatch,
+  (context,input)=>importCheckedCosts(input.entries),
+  {response:costImportResponse,conflictResponse:costImportConflictResponse.or(z.strictObject({error:z.string()}))});
 action('POST','/costs/manual','Manuellen Ist-Kosten-Beleg speichern',manualCostInput,
   (_,input)=>saveManualCost(input.project_id,input,
     'Diese manuelle Belegreferenz ist bereits belegt. Prüfe sie oder ändere die Projektzuordnung in der Zeile des vorhandenen Belegs.'));
@@ -223,13 +231,16 @@ export async function handle(request: Request) {
       const requestKey=route.keyed ? requestKeySchema.parse(request.headers.get(requestKeyHeader) ?? undefined) : undefined;
       const input=route.input ? (body ? body() : await readJson(request)) : undefined;
       const result = await route.run({actor,sessionId,path,...pagination,requestKey,query,searchParams:url.searchParams,signal:request.signal},input);
-      return result instanceof Response ? result : json(result,route.method === 'POST' ? 201 : 200);
+      return result instanceof Response ? result : json(result,route.successStatus ?? (route.method === 'POST' ? 201 : 200));
     }
     if (!route?.accountAccess) return await dispatch(db);
     // Read the body before taking the lock, but report authentication errors first.
     const body = await readJson(request).then(value=>()=>value, error=>()=>{throw error;});
     return await withAccountAccess(route.accountAccess, query=>dispatch(query,body));
   } catch (error) {
+    if(error instanceof CostImportConflict) return json({
+      error:error.message,code:error.code,source:error.source,reference:error.reference,current_document:error.current,
+    },error.status);
     if(error instanceof CostAssignmentConflict) return json({
       error:error.message,code:error.code,current_assignment:error.current,
     },error.status);
@@ -279,7 +290,7 @@ function openApi() {
           description:'Erwartete Konto-ID. Bei einem anderen angemeldeten Konto wird die Anlage mit HTTP 403 abgewiesen.'}] : []),
       ],
       ...(op.input ? { requestBody:{ required:true,content:{'application/json':{schema:z.toJSONSchema(op.input,{target:'draft-2020-12',io:'input'})}} } } : {}),
-      responses:{ [op.method === 'POST' ? '201' : '200']:{
+      responses:{ [op.successStatus ?? (op.method === 'POST' ? 201 : 200)]:{
         description:'Erfolg',
         ...(op.response ? {content:{'application/json':{schema:z.toJSONSchema(op.response,{target:'draft-2020-12',io:'output'})}}} : {}),
         ...(op.fileResponse ? {content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}} : {}),

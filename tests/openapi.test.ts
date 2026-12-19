@@ -62,6 +62,39 @@ test('OpenAPI beschreibt den eindeutigen Belegschlüssel im Kostenimport',async(
   expect(description).toContain('U+FFFD');
 });
 
+test('OpenAPI beschreibt die gezielte Belegabfrage für die Importvorschau',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1costs~1import~1preview/post';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const request=schemas.compile(byPath.get(path+'/requestBody/content/application~1json/schema') as object);
+  expect(request({entries:[{source:'haben-export',reference:'B-1'}]})).toBe(true);
+  expect(request({entries:[{reference:'B-1'}]})).toBe(false);
+  expect(byPath.get(path+'/responses/200/content/application~1json/schema/type')).toBe('array');
+  expect(byPath.has(path+'/responses/201/description')).toBe(false);
+});
+
+test('OpenAPI beschreibt Anfrage, Ergebnis und Konflikt des geprüften Kostenimports',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1costs~1import~1checked/post';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const request=schemas.compile(byPath.get(path+'/requestBody/content/application~1json/schema') as object);
+  const success=schemas.compile(byPath.get(path+'/responses/201/content/application~1json/schema') as object);
+  const conflict=schemas.compile(byPath.get(path+'/responses/409/content/application~1json/schema') as object);
+  const document={name:'Montagematerial',cents:1200,cost_center:''};
+  const entry={source:'Muster',reference:'B-1',...document};
+  expect(request({entries:[{...entry,expected_document:null}]})).toBe(true);
+  expect(request({entries:[{...entry,expected_document:document}]})).toBe(true);
+  expect(request({entries:[entry]})).toBe(false);
+  expect(request({entries:[{...entry,expected_document:{name:document.name,cents:document.cents}}]})).toBe(false);
+  expect(success([{...entry,id:crypto.randomUUID(),project_id:null,auto_assignment_blocked:false}])).toBe(true);
+  const error={error:'Der Beleg wurde inzwischen geändert.',code:'cost_import_conflict',source:'Muster',reference:'B-1'};
+  expect(conflict({...error,current_document:document})).toBe(true);
+  expect(conflict({...error,current_document:null})).toBe(true);
+  expect(conflict(error)).toBe(false);
+  expect(conflict({error:'Unzulässige Zuordnung oder ungültiger Wert.'})).toBe(true);
+  expect(byPath.get(path+'/security')).toEqual([{secureSession:[]},{session:[]},{token:[]}]);
+});
+
 test('OpenAPI beschreibt den optionalen erwarteten Zuordnungsstand für Kosten',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const path='/paths/~1costs~1{id}/patch/requestBody/content/application~1json/schema';
