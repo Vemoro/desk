@@ -313,7 +313,11 @@ export function listReservations(limit: number, offset: number) {
     ) m ORDER BY r.starts_at,(r.user_id IS NULL),r.id`, [limit,offset]);
 }
 
-export function listPlanningReservations(from:string, to:string, limit:number, offset:number) {
+export function listPlanningReservations(from:string,to:string,limit:number,offset:number,cursor?:string) {
+  const continuation=cursor!==undefined && cursor!=='start';
+  const page=cursor===undefined
+    ? {clause:'ORDER BY r.starts_at,r.id LIMIT $3 OFFSET $4',values:[from,to,limit,offset]}
+    : {clause:'ORDER BY r.id LIMIT $3',values:continuation?[from,to,limit,cursor]:[from,to,limit]};
   return rows(db,`
     SELECT r.id,r.project_id,p.name AS project_name,
       COALESCE(r.user_id,r.item_id) AS resource_id, COALESCE(u.name,i.name) AS resource_name,
@@ -328,8 +332,9 @@ export function listPlanningReservations(from:string, to:string, limit:number, o
     LEFT JOIN items i ON i.id=r.item_id
     LEFT JOIN locations l ON l.id=r.location_id
     WHERE r.status IN ('tentative','firm') AND r.starts_at<$2::timestamptz AND r.ends_at>$1::timestamptz
-    ORDER BY r.starts_at,r.id LIMIT $3 OFFSET $4
-  `,[from,to,limit,offset]);
+      ${continuation ? 'AND r.id>$4' : ''}
+    ${page.clause}
+  `,page.values);
 }
 
 export function listMovements(limit: number, offset: number) {

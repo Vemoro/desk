@@ -113,7 +113,7 @@ Unter **Wochenplanung** siehst du offene Reservierungen aus allen Projekten. Wä
 
 Wähle den Projektnamen im Eintrag, um den Projektüberblick zu öffnen. Zum Bearbeiten der Reservierung wechsle dort zu **Ressourcen & Kalkulation**.
 
-Für denselben Datensatz liefert `GET /api/v1/planning/reservations` die offenen Reservierungen für ein angegebenes Zeitfenster projektübergreifend. Übergib `from` und `to` als ISO-Zeitstempel mit Zeitzone für die Jahre 0001 bis 9999 und mit bis zu sechs Nachkommastellen. UTC-Offsets von −15:59 bis +15:59 sind möglich. `to` muss nach `from` liegen. Die Antwort enthält Buchungen, die vor `to` beginnen und nach `from` enden. `limit` und `offset` ermöglichen die Seitennavigation.
+Für denselben Datensatz liefert `GET /api/v1/planning/reservations` die offenen Reservierungen für ein angegebenes Zeitfenster projektübergreifend. Übergib `from` und `to` als ISO-Zeitstempel mit Zeitzone für die Jahre 0001 bis 9999 und mit bis zu sechs Nachkommastellen. UTC-Offsets von −15:59 bis +15:59 sind möglich. `to` muss nach `from` liegen. Die Antwort enthält Buchungen, die vor `to` beginnen und nach `from` enden. Die Seitennavigation verwendet `limit` und entweder `offset` oder `cursor`.
 
 ### Projektverlauf ansehen
 
@@ -386,7 +386,7 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 | `/contacts`, `/projects` | Name, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/lines` | Art, Name, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/reservations` | Startzeit, bei gleichem Start Personal vor Geräten und Material, ID |
-| `/planning/reservations` | Startzeit, ID |
+| `/planning/reservations` | Startzeit, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/projects/{id}/history` | Zeitpunkt absteigend, Ereignisart, ID |
 | `/movements` | Zeitpunkt absteigend, ID |
 | `/costs` | Nicht zugeordnete Kosten zuerst, Name, ID im Offset-Modus. ID im Cursor-Modus. |
@@ -394,6 +394,8 @@ Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bish
 Für die Projektliste des fiktiven Muster Auftragsservice öffnet `GET /api/v1/projects?limit=100&offset=0` die ersten 100 Projekte. `GET /api/v1/projects?limit=100&offset=100` liest die nächste Seite, etwa ab „Musterauftrag 101“, wenn die synthetischen Projekte entsprechend benannt sind. Erhöhe den Offset nach jeder vollen Seite um das Limit. Eine kürzere oder leere Seite beendet die Abfrage. Liegt der nächste Offset über 1.000.000, endet der Abruf möglicherweise vor dem Listenende. Änderungen zwischen den Abfragen können Einträge verschieben und dadurch doppelt erscheinen oder übersprungen werden.
 
 Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`, `/lines` oder `/costs` mit `limit=200&cursor=start`, etwa `GET /api/v1/costs?limit=200&cursor=start`. Verwende nach einer vollen Seite die letzte Eintrags-ID als `cursor`. Lass `offset` dabei weg oder setze ihn auf 0. Beide Modi liefern dasselbe Antwortformat. Umbenennungen, Änderungen der Kalkulationsart und Belegzuordnungen verschieben im Cursor-Modus keine Seitengrenze. Neuanlagen, Löschungen und Änderungen an bereits geladenen Einträgen können sich zwischen Abfragen auswirken. Desk nutzt diesen Abruf für Kontakte, Projekte einschließlich der CSV-Kostenvorschau, Kalkulationspositionen und Ist-Kosten. Für die Anzeige sortiert Desk nach deutscher Namensreihenfolge und bei gleichem Namen nach ID. Kalkulationspositionen stehen zuerst nach Art gruppiert, Einkauf vor Verkauf. Bei Ist-Kosten stehen offene Zuordnungen zuerst.
+
+Für die Wochenplanung gilt dieselbe Fortsetzung. Starte zum Beispiel mit `GET /api/v1/planning/reservations?from=2028-05-15T00:00:00Z&to=2028-05-22T00:00:00Z&limit=200&cursor=start` und verwende bei allen Folgeseiten dasselbe `from` und `to`. Terminänderungen innerhalb des Fensters verschieben die ID-Seitengrenze nicht. Ein neuer vollständiger Abruf berücksichtigt auch inzwischen verschobene Buchungen und Änderungen an der Zugehörigkeit zum Fenster. Desk sortiert die fertige Wochenliste nach Startzeit mit Sekundenbruchteilen und bei gleichem Start nach ID.
 
 ## Ansichten
 
