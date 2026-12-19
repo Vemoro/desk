@@ -157,7 +157,7 @@ Die Artikel- und Lagerortauswahl beim Wareneingang sowie der Lagerortfilter folg
 
 Unter **Projektlager → Bestand je Lagerort** öffnet **Lagerort umbenennen** die Auswahl aller vorhandenen Lagerorte, auch solcher ohne Bestand. Wähle den Ort, korrigiere den Namen und bestätige mit **Namen speichern**. Desk zeigt den neuen Namen in Bestandslisten, Reservierungen, Lagerbewegungen und CSV-Dateien. Die bisherigen Mengen und Buchungen bleiben dem Ort zugeordnet. Ist der Name bereits vergeben, korrigiere die Eingabe am Feld **Neuer Name**.
 
-Hat jemand den Lagerort inzwischen umbenannt, zeigt Desk den gespeicherten Namen und lässt deinen Entwurf im Feld stehen. Mit **Aktuellen Namen übernehmen** legst du den angezeigten Namen als neuen Ausgangsstand fest. Erst **Namen speichern** versucht die Änderung erneut. Du kannst den Dialog auch mit **Abbrechen** oder Escape schließen.
+Hat jemand den Lagerort inzwischen umbenannt, zeigt Desk den gespeicherten Namen und lässt deinen Entwurf im Feld stehen. Mit **Aktuellen Namen übernehmen** legst du den angezeigten Namen als neuen Ausgangsstand fest. Erst **Namen speichern** versucht die Änderung erneut. Mit **Schließen** oder Escape brichst du die Bearbeitung ab.
 
 ### Ist-Kosten filtern
 
