@@ -3,7 +3,7 @@ import { missingStageReference } from '../project-references';
 import { db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
-import { schemas, type costInput, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
+import { schemas, type CostAssignmentState, type costInput, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
@@ -159,10 +159,27 @@ export async function saveManualCost(
   return cost;
 }
 
-export async function assignCost(id: string, project: string | null) {
-  return required(await first<{id:string} & Record<string,unknown>>(db, `
+export class CostAssignmentConflict extends DeskError {
+  constructor(public readonly current:CostAssignmentState) {
+    super(409,'Die Zuordnung wurde inzwischen geändert.','cost_assignment_conflict');
+  }
+}
+
+export async function assignCost(id:string,project:string|null,expected?:CostAssignmentState) {
+  const write=async(query:Query)=>required(await first<{id:string} & CostAssignmentState & Record<string,unknown>>(query,`
     UPDATE costs SET project_id=$2,auto_assignment_blocked=($2::uuid IS NULL) WHERE id=$1 RETURNING *
   `, [id, project]));
+  if(!expected) return write(db);
+  return db.begin(async transaction=>{
+    const current=required(await first<CostAssignmentState>(transaction,`
+      SELECT project_id,auto_assignment_blocked FROM costs WHERE id=$1 FOR UPDATE
+    `,[id]));
+    const expectedProject=expected.project_id?.toLowerCase()??null;
+    if(current.project_id!==expectedProject || current.auto_assignment_blocked!==expected.auto_assignment_blocked) {
+      throw new CostAssignmentConflict(current);
+    }
+    return write(transaction);
+  });
 }
 
 export async function listCosts(limit: number, offset: number) {

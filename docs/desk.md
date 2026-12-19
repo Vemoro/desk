@@ -151,9 +151,13 @@ Ohne aktive Filter zeigt ein leerer Bestand den nächsten Schritt. **Wareneingan
 
 In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und zugleich nach Quelle und Projektzuordnung filtern. Wählst du unter **Zuordnung filtern** den Eintrag **Ohne Zuordnung** und weist einem Beleg ein Projekt zu, verschwindet er aus der gefilterten Liste. Die Filter bleiben gesetzt. **Filter zurücksetzen** zeigt wieder alle Belege. Die Spalte **Kostenstelle** zeigt den am Beleg gespeicherten Wert. Bei einem Beleg ohne Kostenstelle steht dort „–“. Eine manuelle Projektzuordnung ändert diesen Belegwert nicht.
 
+Beim Speichern prüft Desk die Zuordnung gegen den Stand beim Öffnen der Projektauswahl. Bei einer Abweichung öffnet Desk **Zuordnung für … prüfen**. Der Hinweis nennt den Beleg, das gespeicherte Projekt oder **Ohne Zuordnung** und gegebenenfalls die Sperre der automatischen Zuordnung. Der Hinweis bleibt erreichbar, wenn der Beleg aus der gefilterten Tabelle fällt. Wähle dort anhand des aktuellen Stands ein Projekt oder schließe den Hinweis.
+
 Entfernst du das Projekt eines Belegs bewusst, bleibt der Beleg beim wiederholten CSV-Import ohne Projekt. Belegdaten wie der Betrag können sich dabei aktualisieren. Die Importvorschau zeigt **Zuordnung bewusst aufgehoben**. Du kannst dem Beleg später wieder ein Projekt zuweisen.
 
 Für den REST-Import übernimmt ein ausgelassenes `project_id` die bestehende Zuordnungsentscheidung und kann einen bisher ungeklärten Beleg über die Kostenstelle zuordnen. `project_id: null` hält den Beleg bewusst ohne Projekt. Eine angegebene Projekt-ID weist ihn diesem Projekt zu. Der Beleg zeigt eine bewusst leere Zuordnung als `auto_assignment_blocked: true`.
+
+Bei `PATCH /api/v1/costs/{id}` kannst du unter `expected_assignment` die zuvor gelesenen Werte für `project_id` und `auto_assignment_blocked` übergeben. Weicht einer der beiden Werte ab, antwortet Desk mit HTTP 409, dem Fehlercode `cost_assignment_conflict` und der gespeicherten Zuordnung in `current_assignment`. Bei bestätigter Basis speichert Desk die gewünschte Zuordnung. Ohne `expected_assignment` setzt der Aufruf die gewünschte Zuordnung direkt.
 
 Die Datenbankmigration `016_cost_assignment_override.sql` erhält die gespeicherten Zuordnungen und Beträge. Bei Altbelegen ohne Projekt kann die automatische Zuordnung weiterhin greifen.
 
