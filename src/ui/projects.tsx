@@ -206,7 +206,10 @@ function Overview({project,data,run,haben}:{project:Row;data:Data;run:Run;haben:
       </div>
       {haben && <Expand title="Haben-Angebot">
         {project.haben_offer && <p><a href={project.haben_offer.url} target="_blank" rel="noreferrer">Angebot öffnen</a> · {project.haben_offer.status}</p>}
-        <Form caption="Angebot abgleichen" fields={[{name:'id',label:'Haben-Angebots-ID',value:project.haben_offer_id ?? ''}]} submit={({id})=>run(()=>api(`projects/${project.id}/haben-offer`,'POST',id?{id}:{}),'Angebot abgeglichen.')}/>
+        <Form caption="Angebot abgleichen" revealError
+          fields={[{name:'id',label:'Haben-Angebots-ID',value:project.haben_offer_id ?? ''}]}
+          submit={({id})=>run(()=>api(`projects/${project.id}/haben-offer`,'POST',id?{id}:{}),
+            'Angebot abgeglichen.',{reportInlineError:true})}/>
       </Expand>}
     </div></Panel>
   </div>;
