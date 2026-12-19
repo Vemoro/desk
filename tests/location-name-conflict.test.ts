@@ -195,7 +195,10 @@ test('Umbenennen erhält Lagerort-ID, Bestand, Reservierung und Bewegung',()=>wi
     const stock=async ()=>{
       const response=await request('/stock',writer);
       expect(response.status).toBe(200);
-      return (await response.json() as {location_id:string}[]).find(row=>row.location_id===id);
+      const entries=await response.json() as {
+        item_id:string;location_id:string;physical:number;reserved:number;free:number;
+      }[];
+      return entries.find(row=>row.location_id===id);
     };
     const booking=()=>first(db,'SELECT * FROM reservations WHERE id=$1',[reservation]);
     const receipt=()=>first(db,'SELECT * FROM movements WHERE id=$1',[movement]);

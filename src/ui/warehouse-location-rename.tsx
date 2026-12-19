@@ -79,7 +79,7 @@ function LocationRenameForm({locations,run,save}:{locations:Row[];run:Run;save:D
     });
   }
 
-  return <form className="form-grid" onSubmit={submit} noValidate>
+  return <form className="form-grid location-rename" onSubmit={submit} noValidate>
     <Field label="Lagerort" error={problem?.field==='location'?problem.message:undefined}>{props=><select {...props}
       ref={selector} required disabled={saving} value={selection?.id??''} onChange={event=>choose(event.currentTarget.value)}>
       <option value="">Lagerort auswählen</option>
@@ -89,14 +89,16 @@ function LocationRenameForm({locations,run,save}:{locations:Row[];run:Run;save:D
       error={problem?.field==='name'?problem.message:undefined}>{props=><input {...props}
       ref={nameInput} value={name} disabled={saving || !selection} required
       onChange={event=>{setName(event.currentTarget.value);if(!conflict) setProblem(undefined);}}/>}</Field>
-    {conflict && selection && <div className="wide">
-      <p className="inline-error" role="alert">Der Lagerort heißt inzwischen „{conflict.currentName}“.</p>
-      <button type="button" ref={acceptName} onClick={()=>{
-        setSelection({...selection,expectedName:conflict.currentName,reviewed:true});
-        setProblem(undefined);
-        nameInput.current?.focus();
-      }}>Aktuellen Namen übernehmen</button>
-    </div>}
+    {conflict && selection && <>
+      <p className="inline-error wide" role="alert">Der Lagerort heißt inzwischen „{conflict.currentName}“.</p>
+      <div className="wide">
+        <button type="button" ref={acceptName} onClick={()=>{
+          setSelection({...selection,expectedName:conflict.currentName,reviewed:true});
+          setProblem(undefined);
+          nameInput.current?.focus();
+        }}>Aktuellen Namen übernehmen</button>
+      </div>
+    </>}
     {problem?.field==='form' && <p className="inline-error wide" role="alert">{problem.message}</p>}
     <div className="form-action">
       <button className="primary" disabled={saving || Boolean(conflict)}>{saving?'Wird gespeichert …':'Namen speichern'}</button>
