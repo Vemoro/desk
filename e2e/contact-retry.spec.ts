@@ -16,9 +16,22 @@ function creationForm(page:Page) {
   return page.getByRole('group').filter({has:page.getByRole('button',{name:'Kontakt speichern',exact:true})}).first();
 }
 
-async function openCreation(page:Page,draft:ContactDraft,mobile=false) {
+function saveButton(page:Page) {
+  return creationForm(page).getByRole('button',{name:'Kontakt speichern',exact:true});
+}
+
+function retryButton(page:Page) {
+  return page.getByRole('button',{name:'Letzten Vorgang erneut senden',exact:true});
+}
+
+async function openContacts(page:Page,mobile=false) {
   if(mobile) await page.getByRole('button',{name:'Menü',exact:true}).tap();
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Kontakte',exact:true}).press('Enter');
+  await expect(page.getByRole('heading',{name:'Kontakte',exact:true})).toBeVisible();
+}
+
+async function openCreation(page:Page,draft:ContactDraft,mobile=false) {
+  await openContacts(page,mobile);
   await page.getByRole('button',{name:'Neuer Kontakt',exact:true}).first().press('Enter');
   for(const field of Object.keys(fieldLabels) as (keyof ContactDraft)[]) {
     await creationForm(page).getByLabel(fieldLabels[field],{exact:true}).fill(draft[field]);
@@ -60,14 +73,14 @@ function failedPost(page:Page) {
 }
 
 async function reloadAndRetry(page:Page,draft:ContactDraft) {
-  const retry=page.getByRole('button',{name:'Letzten Vorgang erneut senden',exact:true});
+  const retry=retryButton(page);
   await expect(retry,'Nach der unklaren Antwort muss Desk eine Wiederholung anbieten.').toBeVisible();
   await page.reload();
   await expect(retry).toBeVisible();
   for(const field of Object.keys(fieldLabels) as (keyof ContactDraft)[]) {
     await expect(creationForm(page).getByLabel(fieldLabels[field],{exact:true})).toHaveValue(draft[field]);
   }
-  await expect(creationForm(page).getByRole('button',{name:'Kontakt speichern',exact:true})).toBeDisabled();
+  await expect(saveButton(page)).toBeDisabled();
   await retry.press('Enter');
   const detail=page.getByRole('region',{name:draft.name,exact:true});
   await expect(detail.getByLabel('E-Mail',{exact:true})).toHaveValue(draft.email);
@@ -82,7 +95,7 @@ for(const committed of [true,false]) {
     await openCreation(page,draft);
     const calls=await interruptFirstPost(page,committed);
     const failed=failedPost(page);
-    await creationForm(page).getByRole('button',{name:'Kontakt speichern',exact:true}).press('Enter');
+    await saveButton(page).press('Enter');
     await failed;
     expect(calls).toHaveLength(1);
     expect(await savedContactIds(page,draft.name)).toEqual(committed?[calls[0].id]:[]);
@@ -120,7 +133,7 @@ for(const theme of ['light','dark'] as const) {
       await expect(page.getByText(existingEmail,{exact:true})).toBeVisible();
 
       const calls=await interruptFirstPost(page,true);
-      const submit=creationForm(page).getByRole('button',{name:'Kontakt speichern',exact:true});
+      const submit=saveButton(page);
       const warning=page.getByRole('region',{name:'Mögliche Dubletten',exact:true});
       const override=warning.getByRole('button',{name:'Trotzdem anlegen',exact:true});
       const dialog=page.getByRole('dialog',{name:'Neuen Kontakt anlegen',exact:true});
@@ -167,3 +180,99 @@ for(const theme of ['light','dark'] as const) {
     });
   });
 }
+
+test('Ein simulierter HTTP 403 bei der Wiederholung lässt den unklaren Vorgang bestehen',async({page})=>{
+  const draft=contactDraft();
+  await signIn(page);
+  await openCreation(page,draft);
+  const calls=await interruptFirstPost(page,true);
+  const failed=failedPost(page);
+  await saveButton(page).press('Enter');
+  await failed;
+  expect(calls).toHaveLength(1);
+  expect(await savedContactIds(page,draft.name)).toEqual([calls[0].id]);
+
+  const message='Keine Berechtigung zum Speichern des Kontakts.';
+  const refused:{key?:string;draft?:ContactDraft}={};
+  await page.route(path,route=>{
+    refused.key=route.request().headers()['idempotency-key'];
+    refused.draft=route.request().postDataJSON();
+    return route.fulfill({status:403,json:{error:message}});
+  },{times:1});
+  await retryButton(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveText(message);
+  expect(refused.key).toBeTruthy();
+  expect(refused.key).toBe(calls[0].key);
+  expect(refused.draft).toEqual(draft);
+  await expect(saveButton(page)).toBeDisabled();
+  expect(await savedContactIds(page,draft.name)).toEqual([calls[0].id]);
+
+  await reloadAndRetry(page,draft);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]).toEqual(calls[0]);
+  expect(await savedContactIds(page,draft.name)).toEqual([calls[0].id]);
+});
+
+test('Im selben Tab bleibt ein unklarer Kontaktvorgang auf das ursprüngliche Konto beschränkt',async({page})=>{
+  const draft=contactDraft();
+  await signIn(page);
+  await openCreation(page,draft);
+  const calls=await interruptFirstPost(page,true);
+  const failed=failedPost(page);
+  await saveButton(page).press('Enter');
+  await failed;
+  await expect(retryButton(page)).toBeVisible();
+
+  const logout=page.getByRole('button',{name:'Abmelden',exact:true});
+  await logout.press('Enter');
+  await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(page,'noah@example.test');
+  await openContacts(page);
+  await page.getByRole('button',{name:'Neuer Kontakt',exact:true}).first().press('Enter');
+  await expect(creationForm(page).getByLabel('Name',{exact:true})).toHaveValue('');
+  await expect(retryButton(page)).toHaveCount(0);
+  expect(calls).toHaveLength(1);
+
+  await logout.press('Enter');
+  await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(page);
+  await openContacts(page);
+  await reloadAndRetry(page,draft);
+  expect(calls).toHaveLength(2);
+  expect(calls[0].key).toBeTruthy();
+  expect(calls[1]).toEqual(calls[0]);
+  expect(await savedContactIds(page,draft.name)).toEqual([calls[0].id]);
+});
+
+test('Eine mit HTTP 400 abgelehnte erste Anlage lässt sich korrigieren',async({page})=>{
+  const draft=contactDraft();
+  await signIn(page);
+  await openCreation(page,draft);
+  const keys:(string|undefined)[]=[];
+  await page.route(url=>url.pathname===path,async route=>{
+    const request=route.request();
+    if(request.method()!=='POST') return route.continue();
+    keys.push(request.headers()['idempotency-key']);
+    const first=keys.length===1;
+    const response=await route.fetch(first?{postData:{...request.postDataJSON(),name:''}}:{});
+    expect(response.status()).toBe(first?400:201);
+    await route.fulfill({response});
+  });
+  await saveButton(page).press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(retryButton(page)).toHaveCount(0);
+  const name=creationForm(page).getByLabel('Name',{exact:true});
+  await expect(name).toHaveValue(draft.name);
+  await expect(name).toBeEditable();
+  expect(await savedContactIds(page,draft.name)).toEqual([]);
+
+  const corrected=`${draft.name} Service`;
+  await name.fill(corrected);
+  await saveButton(page).press('Enter');
+  await expect(page.getByRole('region',{name:corrected,exact:true})).toBeVisible();
+  expect(keys).toHaveLength(2);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBeTruthy();
+  expect(keys[1]).not.toBe(keys[0]);
+  expect(await savedContactIds(page,corrected)).toHaveLength(1);
+});
