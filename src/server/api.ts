@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { expectedAccountHeader, requestKeyHeader } from '../write-headers';
-import { habenContactResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
+import { contactListEntry, habenContactResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -8,7 +8,7 @@ import { accountAccessInput, changeAccountAccess, withAccountAccess } from './ac
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveResponse, kanbanTaskResponse, taskResponse } from './contracts';
-import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, getCore, getProject, importCosts, listCore, listCosts, listProjectsById, saveCore, saveManualCost, type Collection } from './core';
+import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
@@ -44,8 +44,8 @@ type Operation = {
 };
 const operations: Operation[] = [];
 const requestKeySchema=z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/).optional();
-const projectCursor=z.union([z.literal('start'),id]).describe(
-  'Optionale Reihenfolge nach Projekt-ID. Mit start beginnen, dann die letzte ID als cursor senden. offset muss 0 bleiben.',
+const listCursor=z.union([z.literal('start'),id]).describe(
+  'Optionale Reihenfolge nach Eintrags-ID. Mit start beginnen, dann die letzte ID als cursor senden. offset muss 0 bleiben.',
 ).optional();
 
 function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'> = {}) {
@@ -56,22 +56,24 @@ function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input:
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
-function listProjects({limit,offset,searchParams}:Context) {
-  const cursor=projectCursor.parse(searchParams.get('cursor') ?? undefined);
-  if(cursor===undefined) return listCore('projects',limit,offset);
-  if(offset!==0) throw new DeskError(400,'Mit einem Projektcursor muss der Offset 0 sein.');
-  return listProjectsById(limit,cursor);
+function listWithCursor(name:CursorCollection,{limit,offset,searchParams}:Context) {
+  const cursor=listCursor.parse(searchParams.get('cursor') ?? undefined);
+  if(cursor===undefined) return listCore(name,limit,offset);
+  if(offset!==0) throw new DeskError(400,'Mit einem Cursor muss der Offset 0 sein.');
+  return listCoreById(name,limit,cursor);
 }
 
 for (const name of Object.keys(schemas) as Collection[]) {
   const schema = schemas[name];
   const path = `/${name}`;
   const response = name==='projects' ? projectResponse : name==='tasks' ? taskResponse : undefined;
+  const listEntry = name==='contacts' ? contactListEntry : response;
   const taskWriteResponse = name==='tasks' ? {response:taskResponse} : undefined;
-  get(path,'Einträge auflisten',name==='projects' ? listProjects : ({limit,offset})=>listCore(name,limit,offset),{
-    pageOrder:name==='projects' ? 'Name, ID ohne cursor' : name==='lines' ? 'Art, Name, ID' : 'Name, ID',
-    response:response ? z.array(response) : undefined,
-    queryParameters:name==='projects' ? {cursor:projectCursor} : undefined,
+  const supportsCursor=name==='contacts' || name==='projects';
+  get(path,'Einträge auflisten',context=>supportsCursor ? listWithCursor(name,context) : listCore(name,context.limit,context.offset),{
+    pageOrder:supportsCursor ? 'Name, ID ohne cursor' : name==='lines' ? 'Art, Name, ID' : 'Name, ID',
+    response:listEntry ? z.array(listEntry) : undefined,
+    queryParameters:supportsCursor ? {cursor:listCursor} : undefined,
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
   if(name!=='projects' && name!=='contacts') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input),taskWriteResponse);

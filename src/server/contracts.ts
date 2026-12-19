@@ -26,6 +26,9 @@ export const taskResponse=z.strictObject({
 export const kanbanTaskResponse=taskResponse.extend({
   kanban_position:kanbanPosition.nullable(),
 });
+export const contactListEntry=z.strictObject({
+  id,name:z.string(),email:z.string(),phone:z.string(),notes:z.string(),haben_id:id.nullable(),
+});
 
 export const schemas = {
   contacts: z.strictObject({ name: title, email: email.optional(), phone: short.optional(), notes: memo.optional() }),
