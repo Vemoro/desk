@@ -9,6 +9,7 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { projectHash } from './project-views';
 import { articleChoices } from './object-choice';
 import { WarehouseBooking } from './warehouse-booking';
+import { WarehouseLocationRename } from './warehouse-location-rename';
 
 type WarehouseProps={data:Data;run:Run;accountId:string};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
@@ -50,7 +51,8 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
   const openNext=()=>openListForm(next.form);
   return <>
     <PageHeading title="Projektlager" action={<button type="button" className="primary" onClick={openNext}>{next.label}</button>}/>
-    <Panel title="Bestand je Lagerort"><div className="panel-body compact-actions">
+    <Panel title="Bestand je Lagerort" action={<WarehouseLocationRename locations={data.locations} run={run}/>}>
+    <div className="panel-body compact-actions">
       <Expand title="Lagerort anlegen" detailsRef={addLocation}><Form caption="Lagerort speichern" fields={[{name:'name',label:'Lagerort',required:true}]}
         submit={(input)=>run(()=>api('locations','POST',input),'Lagerort angelegt.')}/></Expand>
       <Expand title="Artikel anlegen" detailsRef={addItem}><Form caption="Artikel speichern" fields={[
