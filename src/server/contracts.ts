@@ -57,7 +57,7 @@ export const locationPatch=schemas.locations.partial().extend({
   ),
 }).refine(value=>value.expected_name===undefined || value.name!==undefined,{
   path:['name'],message:'Mit dem erwarteten Namen muss der neue Name angegeben werden.',
-});
+}).meta({dependentRequired:{expected_name:['name']}});
 export const locationNameConflictResponse=z.strictObject({
   error:z.string(),code:z.literal('location_name_conflict'),current_name:z.string(),
 });

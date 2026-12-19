@@ -132,6 +132,7 @@ test('OpenAPI beschreibt die optionale Namensvoraussetzung und den aktuellen Lag
   expect(validateRequest({name:'Werkstatt Westflügel'})).toBe(true);
   expect(validateRequest({name:'Werkstatt Westflügel',expected_name:'Werkstatt'})).toBe(true);
   expect(validateRequest({name:'Werkstatt Westflügel',expected_name:null})).toBe(false);
+  expect(validateRequest({expected_name:'Werkstatt'})).toBe(false);
   expect(conflictSchema).toBeDefined();
   const validateConflict=schemas.compile(conflictSchema as object);
   const change={error:'Der Lagerortname wurde geändert.',code:'location_name_conflict'};
