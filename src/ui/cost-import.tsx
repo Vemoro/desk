@@ -1,64 +1,86 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { costBatchLimit } from '../server/contracts';
-import { all, api, euros, type Row } from './client';
-import { csvCostSource, parseCostCsv, type CostPreviewRow } from './cost-csv';
+import { costBatchLimit, costImportConflictResponse } from '../server/contracts';
+import { api, ApiError, euros } from './client';
+import { parseCostCsv, type CostPreviewRow } from './cost-csv';
+import { checkedCostEntries, CostImportReviewNotice, initialCostImportReview, loadCostImportPreview,
+  recheckedCostImportReview, type CostImportPreview, type CostImportReview } from './cost-import-review';
 import { Field } from './field';
 import { Expand, Table, type Run } from './widgets';
 
-type Preview = { rows:CostPreviewRow[]; costs:Row[]; projects:Row[] };
-
-export function CostImport({run}:{run:Run}) {
+function useCostImport(run:Run) {
   const [csv,setCsv]=useState('');
-  const [preview,setPreview]=useState<Preview>();
+  const [preview,setPreview]=useState<CostImportPreview>();
+  const [review,setReview]=useState<CostImportReview>();
   const [error,setError]=useState('');
   const [pending,setPending]=useState<'checking'|'importing'>();
   const busy=useRef(false);
   const input=useRef<HTMLTextAreaElement>(null);
   const heading=useRef<HTMLHeadingElement>(null);
-  const valid=preview?.rows.flatMap(row=>row.entry ? [row.entry] : []) ?? [];
-  const overLimit=valid.length>costBatchLimit;
+  const reviewHeading=useRef<HTMLHeadingElement>(null);
+  const focusPreview=useRef(false);
+  const validCount=preview?.rows.filter(row=>row.entry).length??0;
+  const overLimit=validCount>costBatchLimit;
 
-  useEffect(()=>{ if(preview) heading.current?.focus(); },[preview]);
+  useEffect(()=>{
+    if(!preview || !focusPreview.current) return;
+    focusPreview.current=false;
+    (review ? reviewHeading : heading).current?.focus();
+  },[preview,review]);
 
-  async function inspect(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if(busy.current) return;
+  function clearPreview() {
     setPreview(undefined);
+    setReview(undefined);
     setError('');
+  }
+
+  async function inspect(trigger:HTMLElement) {
+    if(busy.current) return;
     let rows:CostPreviewRow[];
-    try { rows=parseCostCsv(csv); }
+    try { rows=review && preview ? preview.rows : parseCostCsv(csv); }
     catch(problem) {
+      clearPreview();
       setError(problem instanceof Error ? problem.message : 'CSV konnte nicht gelesen werden.');
       input.current?.focus();
       return;
     }
-    if(!rows.some(row=>row.entry)) {
-      setPreview({rows,costs:[],projects:[]});
-      return;
-    }
+    if(review) setError('');
+    else clearPreview();
     busy.current=true;
     setPending('checking');
     try {
-      const [costs,projects]=await Promise.all([all('costs'),all('projects')]);
-      setPreview({rows,costs,projects});
+      const current=await loadCostImportPreview(rows);
+      focusPreview.current=trigger.contains(document.activeElement);
+      setPreview(current);
+      if(review && preview) setReview(recheckedCostImportReview(preview,current,review));
     } catch {
       setError('Belege und Projekte konnten für die Vorschau nicht geladen werden. Prüfe die CSV erneut.');
-      input.current?.focus();
+      if(trigger.contains(document.activeElement)) input.current?.focus();
     } finally {
       busy.current=false;
       setPending(undefined);
     }
   }
 
-  async function confirmImport() {
-    if(busy.current || !valid.length || overLimit) return;
+  async function confirmImport(trigger:HTMLButtonElement) {
+    if(busy.current || !preview || !validCount || overLimit || review?.needsCheck) return;
     busy.current=true;
     setPending('importing');
+    setError('');
     try {
-      if(await run(()=>api('costs','POST',{entries:valid}),'Kosten übernommen.')){
+      const entries=checkedCostEntries(preview);
+      if(await run(()=>api('costs/import/checked','POST',{entries}),'Kosten übernommen.',{reportInlineError:true})){
         setCsv('');
-        setPreview(undefined);
-        input.current?.focus();
+        clearPreview();
+        if(document.activeElement===trigger) input.current?.focus();
+      }
+    } catch(problem) {
+      const conflict=costImportConflictResponse.safeParse(problem instanceof ApiError && problem.status===409?problem.data:undefined);
+      if(conflict.success) {
+        focusPreview.current=document.activeElement===trigger;
+        setReview(initialCostImportReview(preview,conflict.data));
+      } else {
+        setError(problem instanceof Error?problem.message:'Kosten konnten nicht übernommen werden.');
+        if(document.activeElement===trigger) input.current?.focus();
       }
     } finally {
       busy.current=false;
@@ -66,14 +88,33 @@ export function CostImport({run}:{run:Run}) {
     }
   }
 
+  return {csv,setCsv,preview,review,error,pending,input,heading,reviewHeading,validCount,overLimit,clearPreview,inspect,confirmImport};
+}
+
+export function CostImport({run}:{run:Run}) {
+  const {csv,setCsv,preview,review,error,pending,input,heading,reviewHeading,validCount,overLimit,
+    clearPreview,inspect,confirmImport}=useCostImport(run);
+  function submitPreview(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void inspect(event.currentTarget);
+  }
+  const actions=<div className="actions">
+    <button type="button" disabled={Boolean(pending)} onClick={()=>{clearPreview();input.current?.focus();}}>Abbrechen</button>
+    {review?.needsCheck ? <button type="button" className="primary" aria-disabled={Boolean(pending)}
+      onClick={event=>void inspect(event.currentTarget)}>{pending==='checking'?'CSV wird geprüft …':'CSV erneut prüfen'}</button> :
+      <button type="button" className="primary" disabled={!validCount || overLimit} aria-disabled={Boolean(pending)}
+        onClick={event=>void confirmImport(event.currentTarget)}>
+        {pending==='importing'?'Wird übernommen …':validCount===1?'1 gültige Zeile übernehmen':validCount+' gültige Zeilen übernehmen'}
+      </button>}
+  </div>;
+
   return <div className={preview?'cost-import-wide':undefined}>
     <Expand title="Kosten aus CSV übernehmen">
-      <form className="form-grid" onSubmit={inspect}>
+      <form className="form-grid" onSubmit={submitPreview}>
         <Field label="CSV-Inhalt" className="wide" hint="Spalten: reference, name, amount und optional cost_center." error={error}>
           {props=><textarea {...props} ref={input} value={csv} required readOnly={Boolean(pending)} onChange={event=>{
             setCsv(event.target.value);
-            setPreview(undefined);
-            setError('');
+            clearPreview();
           }}/>}
         </Field>
         <div className="form-action"><button type="submit" aria-disabled={Boolean(pending)}>
@@ -82,27 +123,23 @@ export function CostImport({run}:{run:Run}) {
       </form>
       {preview&&<section className="import-preview" aria-label="Importvorschau">
         <h3 ref={heading} tabIndex={-1}>Importvorschau</h3>
-        <p role="status">{valid.length} gültige und {preview.rows.length-valid.length} fehlerhafte Zeilen</p>
+        <p role="status">{validCount} gültige und {preview.rows.length-validCount} fehlerhafte Zeilen</p>
         {overLimit&&<p className="inline-error" role="alert">Höchstens {costBatchLimit} gültige Zeilen pro Import übernehmen. Teile die CSV auf und prüfe sie erneut.</p>}
-        {valid.length>0&&<p className="subtle">Die Vorschau zeigt den Stand beim Prüfen. Beim Übernehmen gilt die aktuelle Projektzuordnung.</p>}
+        {validCount>0&&<p className="subtle">Desk prüft die Belegdaten beim Übernehmen erneut und berücksichtigt die aktuelle Projektzuordnung.</p>}
+        {review&&<CostImportReviewNotice review={review} titleRef={reviewHeading}/>}
+        {review&&actions}
         <PreviewTable preview={preview}/>
-        <div className="actions">
-          <button type="button" disabled={Boolean(pending)} onClick={()=>{setPreview(undefined);input.current?.focus();}}>Abbrechen</button>
-          <button type="button" className="primary" disabled={!valid.length || overLimit} aria-disabled={pending==='importing'} onClick={()=>void confirmImport()}>
-            {pending==='importing'?'Wird übernommen …':valid.length===1?'1 gültige Zeile übernehmen':valid.length+' gültige Zeilen übernehmen'}
-          </button>
-        </div>
+        {!review&&actions}
       </section>}
     </Expand>
   </div>;
 }
 
-function PreviewTable({preview}:{preview:Preview}) {
-  const existingByReference=new Map(preview.costs.filter(row=>row.source===csvCostSource).map(row=>[row.reference,row]));
+function PreviewTable({preview}:{preview:CostImportPreview}) {
   const projectById=new Map(preview.projects.map(project=>[project.id,project]));
   const projectByCenter=new Map(preview.projects.filter(project=>project.cost_center).map(project=>[project.cost_center,project]));
   return <Table numeric={[3]} headers={['Zeile','Beleg','Bezeichnung','Netto','Status','Voraussichtliches Projekt']} rows={preview.rows.map(row=>{
-    const existing=existingByReference.get(row.reference);
+    const existing=preview.costs.get(row.reference);
     const center=row.entry?.cost_center;
     const matchedProject=center?projectByCenter.get(center):undefined;
     const assignmentBlocked=existing?.auto_assignment_blocked===true;

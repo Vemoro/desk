@@ -19,10 +19,10 @@ test('Kosten-CSV lokal prüfen und nur gültige Zeilen ausdrücklich übernehmen
     {id:'p1',name:'Musterinstallation',cost_center:'K-1'},{id:'p2',name:'Werkstatt',cost_center:'K-2'},
   ]}));
   await page.route('**/api/v1/costs?*',route=>route.fulfill({json:entries}));
-  await page.route('**/api/v1/costs',route=>{
+  await page.route('**/api/v1/costs/import/checked',route=>{
     const body=route.request().postDataJSON().entries;
     posts.push(body);
-    for(const item of body){
+    for(const {expected_document,...item} of body){
       const found=entries.find((entry)=>entry.source===item.source && entry.reference===item.reference);
       if(found) Object.assign(found,item);
       else entries.push({...item,id:item.reference,project_id:item.cost_center==='K-2'?'p2':null});
@@ -66,11 +66,15 @@ test('Kosten-CSV lokal prüfen und nur gültige Zeilen ausdrücklich übernehmen
     await preview.getByRole('button',{name:'3 gültige Zeilen übernehmen',exact:true}).click();
     await expect(preview).toBeHidden();
   }
-  expect(posts).toEqual(Array.from({length:2},()=>[
+  const imported=[
     {source:'haben-export',reference:'B-1',name:'Mustertransport',cents:1230,cost_center:'FREMD'},
     {source:'haben-export',reference:'B-2',name:'Aufbau; Material',cents:2000,cost_center:'K-2'},
     {source:'haben-export',reference:'B-3',name:'Werkzeug',cents:405,cost_center:''},
-  ]));
+  ];
+  expect(posts).toEqual([
+    imported.map((entry,index)=>({...entry,expected_document:index===0?{name:'Alt',cents:1200,cost_center:''}:null})),
+    imported.map(entry=>({...entry,expected_document:{name:entry.name,cents:entry.cents,cost_center:entry.cost_center}})),
+  ]);
   await expect(page.getByRole('cell',{name:'Mustertransport',exact:true})).toHaveCount(1);
 
   const large=['reference;name;amount',...Array.from({length:501},(_,index)=>`BE-${index};Testbeleg;1`)].join('\n');
