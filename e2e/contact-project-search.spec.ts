@@ -29,7 +29,7 @@ test('Die Projektsuche bleibt auf den gewählten Kontakt und Status begrenzt',as
   await mira.click();
   await expect(names).toHaveCount(3);
   await search.fill('  INSTALLATION  ');
-  await expect(names).toHaveText(['Musterinstallation Büro','Musterinstallation Bühne']);
+  await expect(names).toHaveText(['Musterinstallation Bühne','Musterinstallation Büro']);
   await status.selectOption('open');
   await expect(names).toHaveText(['Musterinstallation Büro']);
   await search.fill('Bühne');

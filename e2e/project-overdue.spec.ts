@@ -50,7 +50,7 @@ test('Überfällig zeigt offene Projekte mit Termin vor dem lokalen Kalendertag'
   await contact.selectOption('');
 
   for(const [value,names] of [
-    ['complete',['Montage abgerechnet','Abrechnung heute']],
+    ['complete',['Abrechnung heute','Montage abgerechnet']],
     ['cancelled',['Montage abgesagt']],
   ] as const){
     await status.selectOption(value);
@@ -62,9 +62,10 @@ test('Überfällig zeigt offene Projekte mit Termin vor dem lokalen Kalendertag'
 
   await status.selectOption('all');
   await due.selectOption('today');
-  await expect(rows).toHaveText(['Montage heute','Abrechnung heute']);
+  await expect(rows).toHaveText(['Abrechnung heute','Montage heute']);
   await due.selectOption('missing');
   await expect(rows).toHaveText(['Montage ohne Termin']);
   await due.selectOption('all');
-  await expect(rows).toHaveText(projects.map(project=>project.name));
+  await expect(rows).toHaveText(['Abrechnung heute','Montage abgerechnet','Montage abgesagt','Montage heute',
+    'Montage morgen','Montage Musterbüro','Montage ohne Termin','Veranstaltung am Park']);
 });
