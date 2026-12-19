@@ -145,7 +145,7 @@ test('OpenAPI beschreibt die optionale Namensvoraussetzung und den aktuellen Lag
 test('OpenAPI beschreibt die optionale Kontaktvoraussetzung mit denselben Feldern wie die Änderungsanfrage',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const path='/paths/~1contacts~1{id}/patch/requestBody/content/application~1json/schema';
-  const schemas=new Ajv2020({formats:{email:true}});
+  const schemas=new Ajv2020({strictTypes:true,formats:{email:true}});
   const validate=schemas.compile(byPath.get(path) as object);
   expect(validate({})).toBe(true);
   expect(validate({expected_fields:{}})).toBe(true);

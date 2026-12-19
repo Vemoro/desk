@@ -60,8 +60,8 @@ export const contactPatch=schemas.contacts.partial().extend({
   Object.hasOwn(fields,name)===Object.hasOwn(expected_fields,name)),{
   path:['expected_fields'],message:'Gib für jedes gesendete Kontaktfeld genau einen Ausgangswert an.',
 }).meta({dependentSchemas:{expected_fields:{allOf:contactFieldNames.map(name=>({
-  if:{required:[name]},then:{properties:{expected_fields:{required:[name]}}},
-  else:{properties:{expected_fields:{not:{required:[name]}}}},
+  if:{required:[name]},then:{properties:{expected_fields:{type:'object',required:[name]}}},
+  else:{properties:{expected_fields:{type:'object',not:{required:[name]}}}},
 }))}}});
 export const contactFieldConflictResponse=z.strictObject({
   error:z.string(),code:z.literal('contact_fields_conflict'),
