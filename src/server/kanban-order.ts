@@ -41,11 +41,14 @@ export async function appendKanbanPosition(query:Query,projectId:string,status:T
   return taskIds.length+1;
 }
 
-export async function moveKanbanTask(projectId:string,taskId:string,status:TaskStatus,beforeTaskId:string|null) {
+export async function moveKanbanTask(projectId:string,taskId:string,status:TaskStatus,beforeTaskId:string|null,expectedStatus?:TaskStatus) {
   return db.begin(async transaction=>{
     required(await lockKanban(transaction,projectId),'Projekt nicht gefunden.');
-    const task=required(await first<{id:string}>(transaction,'SELECT id FROM tasks WHERE id=$1 AND project_id=$2',
+    const task=required(await first<{id:string;status:TaskStatus}>(transaction,'SELECT id,status FROM tasks WHERE id=$1 AND project_id=$2',
       [taskId,projectId]),'Karte in diesem Projekt nicht gefunden.');
+    if(expectedStatus!==undefined && task.status!==expectedStatus) {
+      throw new DeskError(409,'Die Karte steht inzwischen in einer anderen Spalte. Starte das Verschieben erneut.','kanban_source_changed');
+    }
     const targets=(await column(transaction,projectId,status)).map(card=>card.id).filter(id=>id!==task.id);
     const before=beforeTaskId===null ? targets.length : targets.indexOf(beforeTaskId.toLowerCase());
     if(before<0) throw new DeskError(409,'Die Zielkarte befindet sich nicht mehr in dieser Spalte.');

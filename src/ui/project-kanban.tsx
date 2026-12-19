@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent } from 'react';
 import { api, ApiError, calendarDate, name, taskStages, type Row } from './client';
 import { Icon } from './icons';
-import { Form, FormDialog, hasPendingWrite, type Run } from './widgets';
+import { Form, FormDialog, hasPendingWrite, noWrite, type Run } from './widgets';
 import { Field } from './field';
 import { useLocalDayWithFocus } from './local-day';
+import type { TaskStatus } from '../server/contracts';
 import { EditCardForm, taskFields, type TaskFields } from './kanban-card-edit';
 
 const statusChoices=Object.entries(taskStages).map(([value,label])=>({value,label}));
 const columnEnd='end';
 type DropPosition={status:string;beforeTaskId:string|null};
+type MoveSource={id:string;status:TaskStatus};
+type MoveConflict={taskId:string;message:string};
 const assigneeFilters={all:'Alle',me:'Mir zugeordnet',unassigned:'Ohne Zuständigkeit'};
 type AssigneeFilter=keyof typeof assigneeFilters;
 const dueFilters={all:'Alle Termine',overdue:'Überfällig',today:'Heute',undated:'Ohne Termin'};
@@ -135,7 +138,7 @@ function MoveCardForm({task,columns,submit}:{task:Row;columns:Record<string,Row[
     {name:'before',label:'Zielposition',choices:[
       {value:columnEnd,label:'Ans Spaltenende'},...targets.map((card,index)=>({value:card.id,label:`${index+1}. Vor ${card.name}`})),
     ],required:true,value:before===columnEnd || targets.some(card=>card.id===before) ? before : '',onChange:setBefore},
-  ]} submit={({status,before})=>submit({status,beforeTaskId:before===columnEnd?null:before})}/>;
+  ]} submit={({status,before})=>submit({status,beforeTaskId:before===columnEnd?null:before})} revealError/>;
 }
 
 function quickAddHint(title:string,filters:Filters) {
@@ -237,6 +240,34 @@ function useKanbanFocus({board,filterControl,searchControl,dueControl,editing,al
   return {restoreFocus,pendingFocus};
 }
 
+function kanbanMover(projectId:string,run:Run,setDragConflict:(conflict:MoveConflict|undefined)=>void) {
+  return (source:MoveSource,{status,beforeTaskId}:DropPosition,inlineError=false)=>{
+    setDragConflict(undefined);
+    return run(async isCurrent=>{
+      try {
+        return await api(`projects/${projectId}/kanban/${source.id}`,'PATCH',{status,before_task_id:beforeTaskId,expected_status:source.status});
+      } catch(error) {
+        if(isCurrent() && error instanceof ApiError && error.status===409) {
+          await run(async()=>undefined,undefined,{kind:'read'});
+          if(isCurrent() && !inlineError && error.code==='kanban_source_changed') {
+            setDragConflict({taskId:source.id,message:error.message});
+            return noWrite;
+          }
+        }
+        throw error;
+      }
+    },'Karte verschoben.',{reportInlineError:inlineError});
+  };
+}
+
+function KanbanMoveNotice({message}:{message:string}) {
+  const notice=useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(()=>{
+    notice.current?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },[message]);
+  return <p ref={notice} role="alert" className="inline-error wide">{message}</p>;
+}
+
 export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,users,run}:{
   projectId:string;accountId:string;tasks:Row[];dataVersion:number;users:Row[];run:Run;
 }) {
@@ -255,26 +286,15 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
   const [editor,setEditor]=useState<{task:Row;trigger:HTMLButtonElement;move?:boolean}>();
   const {restoreFocus,pendingFocus}=useKanbanFocus({board,filterControl,searchControl,dueControl,
     editing:Boolean(editor),allTasks,dataVersion,canReorder,filters,accountId});
-  const dragging=useRef<string|undefined>(undefined);
+  const dragging=useRef<MoveSource|undefined>(undefined);
   const [dropPosition,setDropPosition]=useState<DropPosition>();
+  const [dragConflict,setDragConflict]=useState<MoveConflict>();
+  const move=kanbanMover(projectId,run,setDragConflict);
 
   function dismiss() {
     if(!editor) return;
     restoreFocus.current={taskId:editor.task.id,trigger:editor.trigger,move:editor.move};
     setEditor(undefined);
-  }
-
-  function move(taskId:string,{status,beforeTaskId}:DropPosition,inlineError=false) {
-    return run(async isCurrent=>{
-      try {
-        return await api(`projects/${projectId}/kanban/${taskId}`,'PATCH',{status,before_task_id:beforeTaskId});
-      } catch(error) {
-        if(isCurrent() && error instanceof ApiError && error.status===409) {
-          await run(async()=>undefined,undefined,{kind:'read'});
-        }
-        throw error;
-      }
-    },'Karte verschoben.',{reportInlineError:inlineError});
   }
 
   function markDrop(event:DragEvent,position:DropPosition) {
@@ -291,12 +311,12 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
   }
 
   function drop(event:DragEvent,position:DropPosition) {
-    const taskId=dragging.current;
-    if(!taskId) return;
+    const source=dragging.current;
+    if(!source) return;
     event.preventDefault();
     event.stopPropagation();
     clearDrop();
-    if(canReorder && tasks.some(task=>task.id===taskId)) void move(taskId,position);
+    if(canReorder && tasks.some(task=>task.id===source.id)) void move(source,position);
   }
 
   return <section className="project-kanban">
@@ -312,12 +332,13 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
         setAssignee('all');
         setDue('all');
       }}/>
+    {dragConflict && !tasks.some(task=>task.id===dragConflict.taskId) && <KanbanMoveNotice message={dragConflict.message}/>}
     <KanbanColumns board={board} columns={columns} dropPosition={dropPosition} dragging={dragging} projectId={projectId} accountId={accountId}
-      canReorder={canReorder} filters={filters}
+      canReorder={canReorder} filters={filters} dragConflict={dragConflict}
       run={run} users={users} setEditor={setEditor} markDrop={markDrop}
       setDropPosition={setDropPosition} drop={drop} clearDrop={clearDrop}/>
     {editor && <FormDialog title={editor.move?'Karte verschieben':'Karte bearbeiten'} trigger={editor.trigger} dismiss={dismiss}>{save=>
-      editor.move ? <MoveCardForm task={editor.task} columns={columns} submit={position=>save(()=>move(editor.task.id,position,true))}/>
+      editor.move ? <MoveCardForm task={editor.task} columns={columns} submit={position=>save(()=>move({id:editor.task.id,status:editor.task.status},position,true))}/>
       : <EditCardForm task={editor.task} users={users} refreshBoard={()=>run(async()=>{},undefined,{kind:'read'})} submit={patch=>save(async()=>{
         if(!patch) return true;
         let saved:Row;
@@ -329,10 +350,10 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
   </section>;
 }
 
-function KanbanColumns({board,columns,dropPosition,dragging,projectId,accountId,canReorder,filters,run,users,setEditor,markDrop,
+function KanbanColumns({board,columns,dropPosition,dragging,projectId,accountId,canReorder,filters,dragConflict,run,users,setEditor,markDrop,
   setDropPosition,drop,clearDrop}:{
-  board:RefObject<HTMLDivElement|null>; columns:Record<string,Row[]>; dropPosition?:DropPosition; dragging:RefObject<string|undefined>;
-  projectId:string; accountId:string; canReorder:boolean; filters:Filters; run:Run; users:Row[]; setEditor:(editor:{task:Row;trigger:HTMLButtonElement;move?:boolean})=>void;
+  board:RefObject<HTMLDivElement|null>; columns:Record<string,Row[]>; dropPosition?:DropPosition; dragging:RefObject<MoveSource|undefined>;
+  projectId:string; accountId:string; canReorder:boolean; filters:Filters; dragConflict?:MoveConflict; run:Run; users:Row[]; setEditor:(editor:{task:Row;trigger:HTMLButtonElement;move?:boolean})=>void;
   markDrop:(event:DragEvent,position:DropPosition)=>void;
   setDropPosition:Dispatch<SetStateAction<DropPosition|undefined>>; drop:(event:DragEvent,position:DropPosition)=>void; clearDrop:()=>void;
 }) {
@@ -341,16 +362,16 @@ function KanbanColumns({board,columns,dropPosition,dragging,projectId,accountId,
         const cards=columns[status];
         return <section key={status} className="board-column" aria-label={label}
           data-drop-end={dropPosition?.status===status && dropPosition.beforeTaskId===null ? '' : undefined}
-          onDragOver={event=>{ if(dragging.current) markDrop(event,positionAtPointer(event,status,dragging.current)); }}
+          onDragOver={event=>{ if(dragging.current) markDrop(event,positionAtPointer(event,status,dragging.current.id)); }}
           onDragLeave={event=>{
             if(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
             setDropPosition(current=>current?.status===status?undefined:current);
-          }} onDrop={event=>{ if(dragging.current) drop(event,positionAtPointer(event,status,dragging.current)); }}>
+          }} onDrop={event=>{ if(dragging.current) drop(event,positionAtPointer(event,status,dragging.current.id)); }}>
           <h3>{label} <span>{cards.length}</span></h3>
           {cards.map(task=><article key={task.id} className="task" data-kanban-card={task.id} draggable={canReorder}
             data-drop-before={dropPosition?.beforeTaskId===task.id?'':undefined}
             onDragStart={canReorder ? event=>{
-              dragging.current=task.id;
+              dragging.current={id:task.id,status:task.status};
               event.dataTransfer.effectAllowed='move';
               event.dataTransfer.setData('text/plain',task.id);
             } : undefined} onDragEnd={clearDrop}>
@@ -363,6 +384,7 @@ function KanbanColumns({board,columns,dropPosition,dragging,projectId,accountId,
               title="Verschieben" onClick={event=>setEditor({task,move:true,trigger:event.currentTarget})}>
               <Icon name="move"/>
             </button>}
+            {dragConflict?.taskId===task.id && <KanbanMoveNotice message={dragConflict.message}/>}
           </article>)}
           <AddCard key={`${accountId}:${projectId}`} projectId={projectId} status={status} accountId={accountId} run={run} filters={filters}/>
         </section>;

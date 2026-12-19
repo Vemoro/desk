@@ -293,3 +293,48 @@ test('API-Vertrag dokumentiert die zwei optionalen Header für die Kartenanlage'
   expect(specification.paths['/tasks/{id}'].patch.parameters.map((item:{name:string})=>item.name))
     .not.toContain('Idempotency-Key');
 });
+
+test('Kanban schützt eine neuere Ausgangsspalte samt Positionen',async()=>{
+  const {project}=await fixture(saveCore,'Abnahme der Büroinstallation');
+  const first=await createTask(project,'Erste Karte','doing');
+  const task=await createTask(project,'Material freigeben');
+  const anchor=await createTask(project,'Abnahme prüfen','review');
+  const endpoint=`/projects/${project}/kanban/${task.id}`;
+  const newer=await request(endpoint,'PATCH',{status:'doing',before_task_id:first.id});
+  expect(newer.status).toBe(200);
+  expect(await column(project,'doing')).toEqual([task.id,first.id]);
+  expect(await column(project,'review')).toEqual([anchor.id]);
+
+  for(const status of ['review','doing']) {
+    const stale=await request(endpoint,'PATCH',{status,before_task_id:null,expected_status:'todo'});
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({code:'kanban_source_changed'});
+    expect(await column(project,'doing')).toEqual([task.id,first.id]);
+    expect(await column(project,'review')).toEqual([anchor.id]);
+  }
+  expect((await request(endpoint,'PATCH',{status:'review',before_task_id:null,expected_status:'unknown'})).status).toBe(400);
+
+  const neighbor=await createTask(project,'Andere Freigabe','review');
+  const rearranged=await request(`/projects/${project}/kanban/${neighbor.id}`,'PATCH',{
+    status:'review',before_task_id:anchor.id,expected_status:'review',
+  });
+  expect(rearranged.status).toBe(200);
+  const allowed=await request(endpoint,'PATCH',{status:'review',before_task_id:anchor.id,expected_status:'doing'});
+  expect(allowed.status).toBe(200);
+  expect(await column(project,'review')).toEqual([neighbor.id,task.id,anchor.id]);
+});
+
+test('API-Vertrag beschreibt beim Verschieben Quelle und getrennte Konflikte',async()=>{
+  const response=await request('/openapi.json');
+  expect(response.status).toBe(200);
+  const {paths}=await response.json();
+  const endpoint=paths['/projects/{id}/kanban/{taskId}'].patch;
+  const input=endpoint.requestBody.content['application/json'].schema;
+  expect(input.properties.expected_status.enum).toEqual(['todo','doing','review','done']);
+  expect(input.required).not.toContain('expected_status');
+  const conflict=endpoint.responses['409'].content['application/json'].schema;
+  expect(conflict.anyOf).toContainEqual(expect.objectContaining({
+    properties:expect.objectContaining({code:expect.objectContaining({const:'kanban_source_changed'})}),
+  }));
+  expect(conflict.anyOf).toContainEqual(expect.objectContaining({required:['error']}));
+});
