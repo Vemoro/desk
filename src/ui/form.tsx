@@ -162,10 +162,11 @@ function useFormErrorReveal(enabled:boolean,error:string,busy:boolean) {
   return {errorRef,actionRef,rememberSubmitFocus};
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,revealError=false}:{
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,revealError=false,deferSubmit,rejectionStatuses=[400,409]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean;
   submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
+  deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; rejectionStatuses?:readonly number[];
 }) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -200,7 +201,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       setError('Sende die bisherigen Angaben erneut oder beginne einen neuen Vorgang.');
       return;
     }
-    await send(values);
+    if(!deferSubmit?.(values,()=>send(values))) await send(values);
   }
 
   async function send(values:Fields) {
@@ -222,7 +223,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       else if(key) setPending(true);
     }
     catch(error) {
-      if(key && !retrying && error instanceof ApiError && [400,409].includes(error.status)) clearAttempt(key);
+      if(key && !retrying && error instanceof ApiError && rejectionStatuses.includes(error.status)) clearAttempt(key);
       else if(key) setPending(true);
       setError(error instanceof Error ? error.message : 'Die Eingabe konnte nicht gespeichert werden.');
     }

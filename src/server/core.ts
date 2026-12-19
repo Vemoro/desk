@@ -6,7 +6,7 @@ import { requireAvailableAssignee } from './accounts';
 import { schemas, type costInput, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
-import { writeProjectOnce,type ProjectWriteRequest } from './project-write';
+import { writeCreationOnce,type CreateWriteRequest } from './create-write';
 
 export type Collection = keyof typeof schemas;
 type Stage = typeof stages[number];
@@ -42,9 +42,14 @@ async function saveCoreRow(query:Query,table:Collection,fields:Record<string,unk
     id ? [...values,id] : values));
 }
 
-export function createProject(data:z.infer<typeof schemas.projects>,request?:ProjectWriteRequest) {
+export function createProject(data:z.infer<typeof schemas.projects>,request?:CreateWriteRequest) {
   const write=(query:Query)=>saveCoreRow(query,'projects',data);
-  return request ? writeProjectOnce(request,data,write) : write(db);
+  return request ? writeCreationOnce('project_create_requests',request,data,write) : write(db);
+}
+
+export function createContact(data:z.infer<typeof schemas.contacts>,request?:CreateWriteRequest) {
+  const write=(query:Query)=>saveCoreRow(query,'contacts',data);
+  return request ? writeCreationOnce('contact_create_requests',request,data,write) : write(db);
 }
 
 export async function saveCore(table: Collection, data: Record<string, unknown>, id?: string) {
