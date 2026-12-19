@@ -239,7 +239,7 @@ export async function listCosts(limit: number, offset: number) {
 export async function costImportPreview(query:Query,entries:CostImportKey[]) {
   const keys=entries.map(({source,reference})=>({source:source.toWellFormed(),reference:reference.toWellFormed()}));
   return rows(query, `SELECT costs.*
-    FROM jsonb_to_recordset($1::jsonb) AS wanted(source text,reference text)
+    FROM jsonb_to_recordset($1::text::jsonb) AS wanted(source text,reference text)
     JOIN costs USING (source,reference)`,[JSON.stringify(keys)]);
 }
 
