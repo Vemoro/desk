@@ -292,9 +292,14 @@ export async function listStock() {
     FROM physical p LEFT JOIN reserved r USING(item_id,location_id) JOIN items i ON i.id=p.item_id JOIN locations l ON l.id=p.location_id ORDER BY i.name,l.name,p.item_id,p.location_id`);
 }
 
-export function listReservations(limit: number, offset: number) {
+export function listReservations(limit:number,offset:number,cursor?:string) {
+  const continuation=cursor!==undefined && cursor!=='start';
+  const order=cursor===undefined?'r.starts_at,(r.user_id IS NULL),r.id':'r.id';
+  const values=cursor===undefined?[limit,offset]:continuation?[limit,cursor]:[limit];
   return rows(db, `WITH page AS (
-    SELECT ${reservationColumns} FROM reservations ORDER BY starts_at,(user_id IS NULL),id LIMIT $1 OFFSET $2
+    SELECT ${reservationColumns} FROM reservations r
+    ${continuation ? 'WHERE r.id>$2' : ''}
+    ORDER BY ${order} LIMIT $1 ${cursor===undefined ? 'OFFSET $2' : ''}
   ), stock_keys AS (
     SELECT DISTINCT item_id,location_id FROM page WHERE status='firm' AND item_id IS NOT NULL
   ), stock AS (
@@ -310,7 +315,7 @@ export function listReservations(limit: number, offset: number) {
     div(EXTRACT(EPOCH FROM (r.ends_at - r.starts_at)),60)::double precision AS duration_minutes
     FROM page r LEFT JOIN stock p USING(item_id,location_id) CROSS JOIN LATERAL (
       SELECT ${movementTotals} FROM movements WHERE reservation_id=r.id
-    ) m ORDER BY r.starts_at,(r.user_id IS NULL),r.id`, [limit,offset]);
+    ) m ORDER BY ${order}`,values);
 }
 
 export function listPlanningReservations(from:string,to:string,limit:number,offset:number,cursor?:string) {
