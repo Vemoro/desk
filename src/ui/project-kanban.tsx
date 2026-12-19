@@ -262,7 +262,9 @@ function kanbanMover(projectId:string,run:Run,setDragConflict:(conflict:MoveConf
 
 function KanbanMoveNotice({message}:{message:string}) {
   const notice=useRef<HTMLParagraphElement>(null);
-  useLayoutEffect(()=>notice.current?.scrollIntoView({block:'nearest',inline:'nearest'}),[message]);
+  useLayoutEffect(()=>{
+    notice.current?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },[message]);
   return <p ref={notice} role="alert" className="inline-error wide">{message}</p>;
 }
 
