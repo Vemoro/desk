@@ -285,9 +285,8 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       key=attempt.current?.key;
       const result=await submit(attempt.current?.prepared ?? values,key);
       if(result===true) {
-        const original=attempt.current?.values ?? values;
-        if(key) clearAttempt(key,original);
-        if(onConfirmed) setConfirmed(original);
+        if(key) clearAttempt(key,values);
+        if(onConfirmed) setConfirmed(values);
       } else if(key) setPending(true);
       return '';
     }
