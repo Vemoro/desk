@@ -215,6 +215,9 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .notice,.inline-error { padding:12px 16px; border-radius:7px; }
 .notice { background:var(--tint); }
 .notice.error,.inline-error { background:var(--danger-bg); color:var(--danger); }
+.contact-edit-conflict dl { display:grid; gap:4px; margin:8px 0 0; }
+.contact-edit-conflict dt { font-weight:600; }
+.contact-edit-conflict dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .login { min-height:100vh; display:grid; place-items:center; padding:20px; }
 .login-box { width:min(100%,420px); padding:28px; border:1px solid var(--border); border-radius:var(--radius); background:var(--paper); display:grid; gap:20px; }
 .login-box .form-grid { grid-template-columns:1fr; }

@@ -45,6 +45,8 @@ Unter **Kontakte suchen** findest du Namen, E-Mail-Adressen und Rufnummern. Für
 
 Öffne einen Kontakt und wähle **Änderungen speichern**, um die bearbeiteten Felder zu speichern. Hat jemand inzwischen ein anderes Feld desselben Kontakts geändert, bleibt diese Änderung erhalten. Desk zeigt nach dem Speichern die bestätigten Werte im geöffneten Formular. Optionale Angaben kannst du durch Leeren des jeweiligen Feldes entfernen.
 
+Bei einem Änderungskonflikt zeigt Desk die aktuell gespeicherten Werte der betroffenen Kontaktfelder. Deine Eingaben bleiben im Formular. **Aktuelle Werte übernehmen** verwendet die angezeigten Werte als neuen Ausgangsstand. Prüfe deinen Entwurf und wähle **Änderungen speichern**, um die Änderungen erneut zu versuchen.
+
 Unter **Interessenten und Kontakte** lädt **Sichtbare Kontakte als CSV herunterladen** die angezeigten Treffer in Tabellenreihenfolge herunter. Die Datei enthält Name, E-Mail und Telefon. Fehlende Angaben bleiben leer. Gibt es keine sichtbaren Kontakte, ist der Download deaktiviert.
 
 Unter **Projekte** öffnet **Neues Projekt** das Projektformular. Ist noch kein Kontakt vorhanden, führt **Zu den Kontakten** zur Kontaktliste, wo du zuerst einen Kontakt anlegst.
@@ -384,6 +386,12 @@ Die Probe ergänzt ausschließlich in der temporären Kopie zwei SQL-Dateien. Na
 `PATCH /api/v1/projects/{id}/kanban/{taskId}` verschiebt eine Karte in den angegebenen `status`. Übergib in `before_task_id` die Karte in der Zielspalte, vor der sie stehen soll, oder `null` für das Spaltenende. Die Zielkarte muss eine andere Karte desselben Projekts in der Zielspalte sein. Ist sie dort inzwischen nicht mehr verfügbar, antwortet Desk mit HTTP 409. Eine erfolgreiche Antwort enthält Karten-ID, Status und gespeicherte Position. Bestehende Aufrufe zum Anlegen oder Ändern von Aufgaben bleiben gültig. Neue Karten und tatsächliche Statuswechsel ohne Positionsangabe gehen ans Spaltenende.
 
 Wende `010_kanban_order.sql` vor dem Start an. Die Migration übernimmt die bisher sichtbare Reihenfolge je Projekt und Status nach Name und ID. Die Positionen liegen in einer eigenen Tabelle. Ein Rückwechsel auf einen älteren Anwendungsstand erhält die Positionen von Karten mit unverändertem Status. Karten, die dort neu angelegt werden oder den Status wechseln, stehen nach der Rückkehr am Ende ihrer Spalte.
+
+### Kontaktfelder ändern
+
+Bei `PATCH /api/v1/contacts/{id}` kannst du für die übergebenen Felder `name`, `email`, `phone` und `notes` die zuvor gelesenen Originalwerte in `expected_fields` mitsenden. Die Schlüssel müssen genau den gesendeten Zielfeldern entsprechen. Fehlende, zusätzliche oder unbekannte Schlüssel ergeben HTTP 400. Ohne `expected_fields` gilt das bisherige Verhalten.
+
+Desk prüft zuerst, ob der jeweilige Zielwert bereits gespeichert ist. Für die übrigen Felder vergleicht Desk die Voraussetzung mit dem gespeicherten Wert. Bei einer Abweichung liefert Desk HTTP 409 mit `code: "contact_fields_conflict"` und den aktuell gespeicherten Werten der kollidierenden Felder in `current_fields`. Der gesamte Request bleibt dann ohne Änderung. Ohne Konflikt liefert Desk den Kontakt mit HTTP 200 und ändert nur Felder, deren Zielwert noch nicht gespeichert ist. Der Vergleich erkennt Änderungen mit zwischenzeitlicher Rückkehr zum gleichen Wert nicht.
 
 ### Lagerort umbenennen
 

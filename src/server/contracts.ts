@@ -51,6 +51,22 @@ export const schemas = {
     inventory_number: title.nullable().optional(),
   }),
 };
+const contactFieldValues=z.strictObject({name:z.string(),email:z.string(),phone:z.string(),notes:z.string()}).partial();
+export const contactFieldNames=contactFieldValues.keyof().options;
+export type ContactFieldValues=z.infer<typeof contactFieldValues>;
+export const contactPatch=schemas.contacts.partial().extend({
+  expected_fields:contactFieldValues.optional().describe('Unveränderte Originalwerte für genau die gesendeten Zielfelder.'),
+}).refine(({expected_fields,...fields})=>!expected_fields || contactFieldNames.every(name=>
+  Object.hasOwn(fields,name)===Object.hasOwn(expected_fields,name)),{
+  path:['expected_fields'],message:'Gib für jedes gesendete Kontaktfeld genau einen Ausgangswert an.',
+}).meta({dependentSchemas:{expected_fields:{allOf:contactFieldNames.map(name=>({
+  if:{required:[name]},then:{properties:{expected_fields:{type:'object',required:[name]}}},
+  else:{properties:{expected_fields:{type:'object',not:{required:[name]}}}},
+}))}}});
+export const contactFieldConflictResponse=z.strictObject({
+  error:z.string(),code:z.literal('contact_fields_conflict'),
+  current_fields:contactFieldValues.refine(fields=>Object.keys(fields).length>0).meta({minProperties:1}),
+});
 export const locationPatch=schemas.locations.partial().extend({
   expected_name:z.string().min(1).max(160).optional().describe(
     'Zuletzt gelesener Name im Original. Mit name senden. Ist name bereits aktuell, liefert Desk den Lagerort zurück, ohne ihn erneut zu ändern.',

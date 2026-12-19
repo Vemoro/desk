@@ -142,6 +142,45 @@ test('OpenAPI beschreibt die optionale Namensvoraussetzung und den aktuellen Lag
   expect(validateConflict({error:'Dieser Wert oder diese Zuordnung ist bereits vorhanden.'})).toBe(true);
 });
 
+test('OpenAPI beschreibt die optionale Kontaktvoraussetzung mit denselben Feldern wie die Änderungsanfrage',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1contacts~1{id}/patch/requestBody/content/application~1json/schema';
+  const schemas=new Ajv2020({strictTypes:true,formats:{email:true}});
+  const validate=schemas.compile(byPath.get(path) as object);
+  expect(validate({})).toBe(true);
+  expect(validate({expected_fields:{}})).toBe(true);
+  expect(validate({phone:'+49 30 555 0110'})).toBe(true);
+
+  const current={name:'Kontor Muster',email:'',phone:'+49 30\n555 0100',notes:'Rückruf am Vormittag.'};
+  const target={name:'Kontor Muster GmbH',email:'kontakt@example.test',phone:'+49 30 555 0110',notes:''};
+  expect(validate({...target,expected_fields:current})).toBe(true);
+  for(const [field,value] of Object.entries(target)) {
+    const raw=current[field as keyof typeof current];
+    expect(validate({[field]:value,expected_fields:{[field]:raw}})).toBe(true);
+    expect(validate({[field]:value,expected_fields:{}})).toBe(false);
+    expect(validate({expected_fields:{[field]:raw}})).toBe(false);
+    expect(validate({[field]:value,expected_fields:{[field]:null}})).toBe(false);
+  }
+  expect(validate({phone:target.phone,expected_fields:{phone:current.phone,email:current.email}})).toBe(false);
+  expect(validate({phone:target.phone,expected_fields:{phone:current.phone,haben_id:''}})).toBe(false);
+  expect(validate({phone:target.phone,expected_fields:{phone:current.phone,['__proto__']:'unerwarteter Schlüssel'}})).toBe(false);
+});
+
+test('OpenAPI beschreibt die gespeicherten Konfliktfelder in der HTTP-409-Kontaktantwort',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const path='/paths/~1contacts~1{id}/patch/responses/409/content/application~1json/schema';
+  expect(byPath.has(path)).toBe(true);
+  const validate=new Ajv2020().compile(byPath.get(path) as object);
+  const conflict={error:'Kontaktfelder wurden inzwischen geändert.',code:'contact_fields_conflict'};
+  expect(validate({...conflict,current_fields:{notes:''}})).toBe(true);
+  expect(validate({...conflict,current_fields:{phone:'+49 30\n555 0100',email:'kontakt@example.test'}})).toBe(true);
+  expect(validate(conflict)).toBe(false);
+  expect(validate({...conflict,current_fields:{}})).toBe(false);
+  expect(validate({...conflict,current_fields:{phone:123}})).toBe(false);
+  expect(validate({...conflict,current_fields:{haben_id:'unbekannt'}})).toBe(false);
+  expect(validate({...conflict,code:'location_name_conflict',current_fields:{name:'Muster'}})).toBe(false);
+});
+
 test('OpenAPI beschreibt den optionalen Vorgangsschlüssel und die vollständige Antwort der Projektanlage',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const action='/paths/~1projects/post';
