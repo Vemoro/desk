@@ -6,45 +6,49 @@ import { draftAttemptRow, isTicketConflict, ticketDelivery, type Conversation, u
 import { TicketEditors, useTicketComposer, useNoteFocusAfterSave } from './communication-editor';
 import { articleInitials, plainText, useAttachmentDownloads } from './communication-articles';
 import { ZammadTicketActions } from './zammad-ticket-actions';
-import { ConfirmDialog, Form, FormDialog, Panel, type Confirmation, type Run } from './widgets';
+import { ConfirmDialog, FormDialog, Panel, type Confirmation, type Run } from './widgets';
+import { ProjectEditForm } from './project-edit-form';
+import type { ProjectFieldWriter } from './project-field-write';
 
-function ExternalReference({project,run}:{project:Row;run:Run}) {
-  const [trigger,setTrigger]=useState<HTMLButtonElement>();
-  const stored=Boolean(project.external_link || project.communication_note);
-  const title=stored?'Verweis bearbeiten':'Verweis hinzufügen';
+function ExternalReference({project,title,button,open}:{project:Row;title:string;
+  button:RefObject<HTMLButtonElement|null>;open:(trigger:HTMLButtonElement)=>void;
+}) {
   return <Panel title="Externer Vorgang">
     <div className="panel-body communication-reference">
       {project.external_link && <a href={project.external_link} target="_blank" rel="noreferrer">Vorgang öffnen</a>}
       {project.communication_note && <p>{project.communication_note}</p>}
-      {!stored && <p className="subtle">Kein externer Verweis hinterlegt.</p>}
-      <button type="button" onClick={event=>setTrigger(event.currentTarget)}>{title}</button>
+      {!project.external_link && !project.communication_note && <p className="subtle">Kein externer Verweis hinterlegt.</p>}
+      <button ref={button} type="button" onClick={event=>open(event.currentTarget)}>{title}</button>
     </div>
-    {trigger && <FormDialog title={title} trigger={trigger} dismiss={()=>setTrigger(undefined)}>{save=>
-      <Form caption="Verweis speichern" fields={[
-        {name:'external_link',label:'Vorgangslink',type:'url',value:project.external_link},
-        {name:'communication_note',label:'Kommunikationsnotiz',type:'textarea',value:project.communication_note},
-      ]} submit={input=>save(()=>run(()=>api('projects/'+project.id,'PATCH',input),'Verweis gespeichert.',{reportInlineError:true}))}/>
-    }</FormDialog>}
   </Panel>;
 }
 
-export function Communication({project,zammad,run}:{project:Row;zammad:boolean;run:Run}) {
+export function Communication({project,zammad,run,writeFields}:{project:Row;zammad:boolean;run:Run;writeFields:ProjectFieldWriter}) {
   const workspace=useRef<HTMLElement>(null);
+  const referenceButton=useRef<HTMLButtonElement>(null);
+  const [trigger,setTrigger]=useState<HTMLButtonElement>();
   const ticket=project.zammad_ticket_id ?? null;
   const previousTicket=useRef(ticket);
   useEffect(()=>{
-    if(previousTicket.current!==ticket) workspace.current?.focus({preventScroll:true});
+    if(previousTicket.current!==ticket && !trigger) workspace.current?.focus({preventScroll:true});
     previousTicket.current=ticket;
-  },[ticket]);
-  const reference=<ExternalReference key={project.id} project={project} run={run}/>;
-  if (!zammad && !project.zammad_ticket_id) {
-    return <div className="communication-layout">
+  },[ticket,trigger]);
+
+  const title=project.external_link || project.communication_note?'Verweis bearbeiten':'Verweis hinzufügen';
+  const reference=<ExternalReference project={project} title={title} button={referenceButton} open={setTrigger}/>;
+  return <>
+    {!zammad && !ticket ? <div className="communication-layout">
       <Panel title="Kommunikation"><div className="panel-body"><p className="subtle">Zammad ist nicht eingerichtet. Du kannst einen externen Vorgang hinterlegen.</p></div></Panel>
       {reference}
-    </div>;
-  }
-  return <ZammadCommunication key={project.id+':'+ticket+':'+(project.zammad_ticket_revision ?? '')}
-    project={project} zammad={zammad} run={run} reference={reference} zammadPanel={workspace}/>;
+    </div> : <ZammadCommunication key={project.id+':'+ticket+':'+(project.zammad_ticket_revision ?? '')}
+      project={project} zammad={zammad} run={run} reference={reference} zammadPanel={workspace}/>}
+    {trigger && <FormDialog title={title} trigger={trigger} fallbackFocus={referenceButton} dismiss={()=>setTrigger(undefined)}>{save=>
+      <ProjectEditForm group="reference" caption="Verweis speichern" write={writeFields} saveInDialog={save} fields={[
+        {name:'external_link',label:'Vorgangslink',type:'url',value:project.external_link},
+        {name:'communication_note',label:'Kommunikationsnotiz',type:'textarea',value:project.communication_note},
+      ]}/>
+    }</FormDialog>}
+  </>;
 }
 
 function ZammadCommunication({project,zammad,run,reference,zammadPanel}:{

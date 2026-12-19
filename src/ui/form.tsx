@@ -124,7 +124,7 @@ function useFormAttempt(storageKey:string|undefined,fields:FormFieldDefinition[]
   return {pending,setPending,formRef,attempt,clearAttempt};
 }
 
-function formValues(form:HTMLFormElement) {
+export function formValues(form:HTMLFormElement) {
   const values=Object.fromEntries(Array.from(new FormData(form),([key,value])=>[key,String(value)]));
   for(const input of form.querySelectorAll<HTMLInputElement>('input[data-choice-value]')) {
     if(input.name && Object.hasOwn(values,input.name)) values[input.name]=input.dataset.choiceValue??'';
