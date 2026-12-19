@@ -166,12 +166,10 @@ function AddCard({projectId,status,accountId,run,filters}:{
 
   async function createCard({name}:Record<string,string>,key?:string) {
     setSavedTitle(undefined);
-    const saved=await run(()=>api('tasks','POST',{project_id:projectId,status,name},key,accountId).catch(error=>{
+    return run(()=>api('tasks','POST',{project_id:projectId,status,name},key,accountId).catch(error=>{
       if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
       throw error;
     }),'Karte angelegt.',{reportWriteRejection:true,reportInlineError:true});
-    if(saved) finishCard({name});
-    return saved;
   }
 
   function finishCard({name}:Record<string,string>) {
@@ -179,11 +177,7 @@ function AddCard({projectId,status,accountId,run,filters}:{
     const details=disclosure.current;
     const title=details?.querySelector('input');
     if(title?.value===name) title.value='';
-    // Form releases the field when the pending operation clears.
-    requestAnimationFrame(()=>{
-      if(details?.open && details.isConnected &&
-        (details.contains(document.activeElement) || document.activeElement===document.body)) title?.focus();
-    });
+    if(details?.open && (details.contains(document.activeElement) || document.activeElement===document.body)) title?.focus();
   }
 
   return <div>
@@ -194,7 +188,7 @@ function AddCard({projectId,status,accountId,run,filters}:{
       <summary>Karte hinzufügen</summary>
       <Form className="kanban-add-form" caption="Karte anlegen" fields={[
         {name:'name',label:'Kartentitel',required:true},
-      ]} submit={createCard} onObservedSave={finishCard} retryScope={retryScope} revealError rejectionStatuses={[400,403,409]}
+      ]} submit={createCard} onConfirmed={finishCard} retryScope={retryScope} revealError rejectionStatuses={[400,403,409]}
         retryNote="Ein neuer Vorgang kann eine weitere Karte anlegen."/>
     </details>
     <div className="subtle" role="status">{savedTitle!==undefined?quickAddHint(savedTitle,filters):null}</div>

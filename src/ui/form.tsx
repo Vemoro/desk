@@ -203,13 +203,15 @@ function PendingWriteActions({busy,note,retryRef,retry,discard}:{
   </div>;
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,onObservedSave,rejectionStatuses=[400,409]}:{
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,onConfirmed,rejectionStatuses=[400,409]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean; submitBlockedBy?:string;
   submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
-  deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; onObservedSave?:(values:Fields)=>void; rejectionStatuses?:readonly number[];
+  deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; onConfirmed?:(values:Fields)=>void; rejectionStatuses?:readonly number[];
 }) {
   const [busy,setBusy]=useState(false);
+  const [confirmed,setConfirmed]=useState<Fields>();
+  const reportConfirmed=useEffectEvent((values:Fields)=>onConfirmed?.(values));
   const [error,setError]=useState('');
   const errorId=useId();
   const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
@@ -221,9 +223,15 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   function saveChoice(name:string,value:string) {
     setChoices(current=>({...current,[name]:value}));
   }
-  const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice,onObservedSave);
+  const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice,onConfirmed?setConfirmed:undefined);
   useObservedFormWrite(storageKey,submitting,setBusy,setError);
   const fieldsLocked=disabled || Boolean(storageKey && (busy || pending));
+
+  useEffect(()=>{
+    if(!confirmed || busy || fieldsLocked) return;
+    reportConfirmed(confirmed);
+    setConfirmed(undefined);
+  },[busy,confirmed,fieldsLocked]);
   function validateField(control:FormControl,selected?:string) {
     return validateFormControl(control,fields.find(field=>field.name===control.name),selected);
   }
@@ -271,8 +279,11 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       }
       key=attempt.current?.key;
       const result=await submit(attempt.current?.prepared ?? values,key);
-      if(key && result===true) clearAttempt(key,attempt.current?.values);
-      else if(key) setPending(true);
+      if(result===true) {
+        const original=attempt.current?.values ?? values;
+        if(key) clearAttempt(key,original);
+        if(onConfirmed) setConfirmed(original);
+      } else if(key) setPending(true);
       return '';
     }
     catch(error) {
