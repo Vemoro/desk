@@ -1,4 +1,5 @@
-import { db, rows, type Query } from './db';
+import { db, first, rows, type Query } from './db';
+import { DeskError } from './errors';
 
 export function recordStage(query:Query, projectId:string, actorId:string | undefined,
   previous:string, status:string, source:'desk' | 'haben') {
@@ -61,14 +62,29 @@ const periodChanges = `
     LEFT JOIN locations warehouse ON warehouse.id=r.location_id
     WHERE h.project_id=$1`;
 
-export function listProjectHistory(projectId:string, limit:number, offset:number, includePeriods=false) {
+async function timelineAnchor(projectId:string,cursor:string) {
+  const [kind,eventId]=cursor.split(':');
+  const table=kind==='movement' ? 'movements' : kind==='reservation_period' ? 'reservation_period_history' : 'project_history';
+  const inHistory=table==='project_history';
+  // PostgreSQL muss den Anker mit Mikrosekunden vergleichen. JavaScript-Date rundet auf Millisekunden.
+  const anchor=await first<{created_at:string}>(db,`
+    SELECT created_at::text FROM ${table}
+    WHERE project_id=$1 AND id=$2 ${inHistory ? 'AND kind=$3' : ''}
+  `,inHistory ? [projectId,eventId,kind] : [projectId,eventId]);
+  if(!anchor) throw new DeskError(400,'Das Ereignis für die Fortsetzung wurde in diesem Projekt nicht gefunden.');
+  return [anchor.created_at,kind,eventId];
+}
+
+export async function listProjectHistory(projectId:string, limit:number, offset:number, includePeriods=false,cursor?:string) {
   const events = includePeriods
     ? `SELECT historical.*,NULL::jsonb AS period_change FROM (${historicalEvents}) historical UNION ALL ${periodChanges}`
     : historicalEvents;
+  const anchor=cursor===undefined || cursor==='start' ? undefined : await timelineAnchor(projectId,cursor);
   return rows(db,`
     SELECT e.*, u.name AS actor_name
     FROM (${events}) e
     LEFT JOIN users u ON u.id=e.actor_id
-    ORDER BY e.created_at DESC,e.kind,e.id LIMIT $2 OFFSET $3
-  `,[projectId,limit,offset]);
+    ${anchor ? 'WHERE e.created_at<$3::timestamptz OR (e.created_at=$3::timestamptz AND (e.kind,e.id)>($4::text,$5::uuid))' : ''}
+    ORDER BY e.created_at DESC,e.kind,e.id LIMIT $2 ${anchor ? '' : 'OFFSET $3'}
+  `,[projectId,limit,...(anchor ?? [offset])]);
 }

@@ -178,7 +178,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','lines','costs','reservations','planning~1reservations','movements'].includes(operation[1]) ? [
+        ...(['contacts','projects','projects~1{id}~1timeline','lines','costs','reservations','planning~1reservations','movements'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -206,6 +206,32 @@ test('OpenAPI beschreibt Bewegungsreihenfolge und Fortsetzung mit derselben Reih
   expect(valid(crypto.randomUUID())).toBe(true);
   expect(valid('unbekannt')).toBe(false);
   expect(byPath.has(operation+'/responses/400')).toBe(true);
+});
+
+test('OpenAPI beschreibt Projektverlaufscursor und behält die bisherigen Listenverträge bei',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const operation='/paths/~1projects~1{id}~1timeline/get';
+  const history='/paths/~1projects~1{id}~1history/get';
+  type Parameter = {name:string;in:string;required?:boolean;schema:{description?:string}};
+  const parameters=(path:string)=>byPath.get(path+'/parameters') as Parameter[];
+  const cursor=parameters(operation).find(parameter=>parameter.name==='cursor');
+  expect(cursor).toMatchObject({in:'query',required:false});
+  expect(cursor?.schema.description).toMatch(/start.*Ereignisart.*UUID.*offset.*0.*projektfremd.*400/i);
+  expect(byPath.get(operation+'/description')).toMatch(/Zeitpunkt absteigend.*Ereignisart.*ID/i);
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const valid=schemas.compile(cursor!.schema);
+  const id=crypto.randomUUID();
+  for (const value of ['start',...['stage','reservation','reservation_period','movement'].map(kind=>kind+':'+id)]) {
+    expect(valid(value),value).toBe(true);
+  }
+  for (const value of ['',id,'unbekannt:'+id,'stage:unbekannt','stage:'+id+':extra']) {
+    expect(valid(value),value).toBe(false);
+  }
+  expect(byPath.has(operation+'/responses/400')).toBe(true);
+  expect(parameters(history).some(parameter=>parameter.name==='cursor')).toBe(false);
+  for (const path of [operation,history]) {
+    expect(byPath.get(path+'/responses/200/content/application~1json/schema/type')).toBe('array');
+  }
 });
 
 test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Kalkulationsliste',async()=>{
