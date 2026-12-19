@@ -64,7 +64,7 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,selectCo
     <PageHeading title="Kontakte" action={<button type="button" className="primary" onClick={openCreation}>Neuer Kontakt</button>}/>
     <Panel title="Interessenten und Kontakte" focusRef={contactPanel} action={<ContactListActions visible={visible} importHaben={haben?()=>run(()=>api('haben/contacts/import','POST',{}),'Haben-Kontakte importiert.'):undefined}/>}>
       <div className="panel-body"><Field label="Kontakte suchen" className="filter">{props=><input {...props} ref={contactSearch} type="search" value={search} onChange={(event)=>setSearch(event.target.value)}/>}</Field>
-        <ContactCreation key={accountId} accountId={accountId} contacts={data.contacts} details={creation} fallbackFocus={contactPanel}
+        <ContactCreation key={accountId} accountId={accountId} contacts={data.contacts} details={creation}
           run={run} openContact={openContact} onCreated={id=>{if(isOpen.current) selectContact(id);}}/></div>
       <ContactResults visible={visible} search={search} openContact={openContact} openCreation={openCreation}
         resetSearch={()=>{setSearch('');contactSearch.current?.focus();}}/>

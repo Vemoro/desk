@@ -14,9 +14,10 @@ async function account() {
     email:`${crypto.randomUUID()}@example.test`,password:'muster-test-passwort'}));
 }
 
-function send(token:string,input:object,key?:string) {
+function send(token:string,input:object,key?:string,expectedAccount?:string) {
   const headers=new Headers({Authorization:`Bearer ${token}`,'Content-Type':'application/json'});
   if(key!==undefined) headers.set('Idempotency-Key',key);
+  if(expectedAccount!==undefined) headers.set('Desk-Expected-Account',expectedAccount);
   return handle(new Request('http://desk.local/api/v1/contacts',{method:'POST',headers,body:JSON.stringify(input)}));
 }
 
@@ -63,7 +64,9 @@ test('Andere Konten und Kontaktanlagen ohne Schlüssel erzeugen eigene Kontakte'
   ]);
   const key=crypto.randomUUID();
   const input={name:`Muster ${crypto.randomUUID()}`};
-  const initial=await send(writer.token,input,key).then(created);
+  const initial=await send(writer.token,input,key,owner.id).then(created);
+  expect((await send(otherWriter.token,input,key,owner.id)).status).toBe(403);
+  expect(await contactsNamed(input.name)).toEqual([initial.id]);
   const otherResult=await send(otherWriter.token,input,key).then(created);
   expect(otherResult.id).not.toBe(initial.id);
   expect(await send(otherWriter.token,input,key).then(created)).toEqual(otherResult);

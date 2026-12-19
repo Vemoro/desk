@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { expectedAccountHeader, requestKeyHeader } from '../write-headers';
 import { habenContactResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
@@ -30,6 +31,7 @@ type Operation = {
   response?: z.ZodType;
   fileResponse?: boolean;
   keyed?: boolean;
+  expectAccount?: boolean;
   adminSession?: boolean;
   browserSession?: boolean;
   accountAccess?: 'shared' | 'exclusive';
@@ -37,14 +39,13 @@ type Operation = {
   queryParameters?: Record<string,z.ZodType>;
 };
 const operations: Operation[] = [];
-const requestKeyHeader='Idempotency-Key';
 const requestKeySchema=z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/).optional();
 
 function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
-function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'adminSession'|'browserSession'|'accountAccess'|'response'> = {}) {
+function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'> = {}) {
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
@@ -62,7 +63,7 @@ for (const name of Object.keys(schemas) as Collection[]) {
 action('POST','/projects','Projekt anlegen',schemas.projects,({actor,requestKey},input)=>
   createProject(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,response:projectResponse});
 action('POST','/contacts','Kontakt anlegen',schemas.contacts,({actor,requestKey},input)=>
-  createContact(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true});
+  createContact(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true});
 operations.push({ method:'DELETE', path:'/lines/{id}', summary:'Kalkulationsposition entfernen', async run({ path }) {
   return required(await first(db,'DELETE FROM lines WHERE id=$1 RETURNING id',[path[1]]));
 }});
@@ -211,6 +212,10 @@ export async function handle(request: Request) {
     async function dispatch(query: Query, body?: () => unknown) {
       const {actor,sessionId} = await authenticate(request,query);
       if (!route) throw new DeskError(404,'API-Endpunkt nicht gefunden.');
+      const expectedAccount=route.expectAccount ? request.headers.get(expectedAccountHeader) : null;
+      if(expectedAccount!==null && id.parse(expectedAccount).toLowerCase()!==actor.id) {
+        throw new DeskError(403,'Das angemeldete Konto hat gewechselt. Melde dich mit dem ursprünglichen Konto an.');
+      }
       const pagination = pageSchema.parse(Object.fromEntries(url.searchParams));
       const requestKey=route.keyed ? requestKeySchema.parse(request.headers.get(requestKeyHeader) ?? undefined) : undefined;
       const input=route.input ? (body ? body() : await readJson(request)) : undefined;
@@ -264,6 +269,8 @@ function openApi() {
         ...pageParameters,
         ...(op.keyed ? [{name:requestKeyHeader,in:'header',required:false,schema:z.toJSONSchema(requestKeySchema.unwrap()),
           description:'Für Wiederholungen derselben Eingabe beibehalten. Ein Schlüssel gilt pro Konto und Endpunkt. Desk liefert die ursprüngliche Antwort, bei geänderter Eingabe HTTP 409.'}] : []),
+        ...(op.expectAccount ? [{name:expectedAccountHeader,in:'header',required:false,schema:z.toJSONSchema(id),
+          description:'Erwartete Konto-ID. Bei einem anderen angemeldeten Konto wird die Anlage mit HTTP 403 abgewiesen.'}] : []),
       ],
       ...(op.input ? { requestBody:{ required:true,content:{'application/json':{schema:z.toJSONSchema(op.input,{target:'draft-2020-12',io:'input'})}} } } : {}),
       responses:{ [op.method === 'POST' ? '201' : '200']:{

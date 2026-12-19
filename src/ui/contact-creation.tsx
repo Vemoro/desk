@@ -15,15 +15,16 @@ function normalizeContact(fields:ContactFields) {
 }
 
 type ContactCreationProps={
-  accountId:string; contacts:Row[]; details:RefObject<HTMLDetailsElement|null>; fallbackFocus:RefObject<HTMLElement|null>;
+  accountId:string; contacts:Row[]; details:RefObject<HTMLDetailsElement|null>;
   run:Run; openContact:(id:string)=>void; onCreated:(id:string)=>void;
 };
 
-export function ContactCreation({accountId,contacts,details,fallbackFocus,run,openContact,onCreated}:ContactCreationProps) {
+export function ContactCreation({accountId,contacts,details,run,openContact,onCreated}:ContactCreationProps) {
   const scope=`contacts:${accountId}:create`;
   const [duplicates,setDuplicates]=useState<DuplicateWarning>();
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const warning=useRef<HTMLElement>(null);
+  const saveButton=useRef<HTMLButtonElement>(null);
 
   useEffect(()=>{
     if(details.current && hasPendingWrite(scope)) details.current.open=true;
@@ -44,7 +45,7 @@ export function ContactCreation({accountId,contacts,details,fallbackFocus,run,op
   async function saveContact(input:ContactFields,key?:string) {
     let expired:ApiError|undefined;
     const saved=await run(async(isCurrent)=>{
-      const contact=await api<Row>('contacts','POST',input,key).catch(error=>{
+      const contact=await api<Row>('contacts','POST',input,key,accountId).catch(error=>{
         if(error instanceof ApiError && error.status===401) expired=error;
         if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
         throw error;
@@ -59,7 +60,7 @@ export function ContactCreation({accountId,contacts,details,fallbackFocus,run,op
     <div onInput={()=>setDuplicates(undefined)}>
       <Form caption="Kontakt speichern" fields={contactFields()} submit={saveContact} prepare={normalizeContact}
         retryScope={scope} retryNote="Ein neuer Vorgang kann einen weiteren Kontakt anlegen."
-        deferSubmit={deferSubmit} rejectionStatuses={[400,401,403,409]} revealError/>
+        deferSubmit={deferSubmit} rejectionStatuses={[400,401,403,409]} submitButtonRef={saveButton} revealError/>
     </div>
     {duplicates&&<section ref={warning} tabIndex={-1} className="notice duplicate-contacts" aria-label="Mögliche Dubletten">
       <h3>Mögliche Dubletten</h3>
@@ -76,12 +77,12 @@ export function ContactCreation({accountId,contacts,details,fallbackFocus,run,op
         submit:async()=>noWrite,
       })}>Trotzdem anlegen</button>
     </section>}
-    {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} fallbackFocus={fallbackFocus}
+    {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} fallbackFocus={saveButton}
       dismiss={confirmed=>{
         setConfirmation(undefined);
         if(confirmed && duplicates) {
           setDuplicates(undefined);
-          void duplicates.send();
+          queueMicrotask(()=>void duplicates.send());
         }
       }}/>}
   </Expand>;
