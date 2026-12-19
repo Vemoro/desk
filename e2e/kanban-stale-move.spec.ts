@@ -89,3 +89,37 @@ test('Drag-and-drop prüft die Ausgangsspalte vom Beginn des Ziehens',async({pag
   await expect(destination.getByRole('button',{name:title,exact:true})).toHaveCount(0);
   expect(await (await page.request.get(taskPath)).json()).toMatchObject({status:'doing'});
 });
+
+test('Ein Filter während der Antwort blendet den Verschiebekonflikt nicht aus',async({page})=>{
+  const {title,headers,movePath}=await setup(page);
+  const card=column(page,'Offen').locator('article').filter({hasText:title});
+  const destination=column(page,'Erledigt');
+  const transfer=await page.evaluateHandle(()=>new DataTransfer());
+  await card.dispatchEvent('dragstart',{dataTransfer:transfer});
+  expect((await page.request.patch(movePath,{headers,data:{status:'doing',before_task_id:null}})).status()).toBe(200);
+
+  let signal!:()=>void;
+  let release!:()=>void;
+  const received=new Promise<void>(resolve=>{signal=resolve;});
+  const wait=new Promise<void>(resolve=>{release=resolve;});
+  await page.route(url=>url.pathname===movePath,async route=>{
+    const response=await route.fetch();
+    expect(response.status()).toBe(409);
+    signal();
+    await wait;
+    await route.fulfill({response});
+  },{times:1});
+  try {
+    await destination.dispatchEvent('drop',{dataTransfer:transfer});
+    await received;
+    const search=page.getByRole('searchbox',{name:'Aufgaben suchen'});
+    await search.fill('Andere, nicht betroffene Aufgabe');
+    release();
+    const alert=page.getByRole('alert').filter({hasText:conflict});
+    await expect(alert).toBeInViewport();
+    await expect(search).toBeFocused();
+    expect(await page.getByRole('region',{name:'Kanban',exact:true}).getByRole('alert').count()).toBe(0);
+    await search.fill('');
+    await expect(column(page,'In Arbeit').locator('article').filter({hasText:title}).getByRole('alert')).toBeVisible();
+  } finally { release(); }
+});

@@ -330,6 +330,7 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
         setAssignee('all');
         setDue('all');
       }}/>
+    {dragConflict && !tasks.some(task=>task.id===dragConflict.taskId) && <KanbanMoveNotice message={dragConflict.message}/>}
     <KanbanColumns board={board} columns={columns} dropPosition={dropPosition} dragging={dragging} projectId={projectId} accountId={accountId}
       canReorder={canReorder} filters={filters} dragConflict={dragConflict}
       run={run} users={users} setEditor={setEditor} markDrop={markDrop}
