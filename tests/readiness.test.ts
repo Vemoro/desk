@@ -41,7 +41,7 @@ test('Desk meldet die Bereitschaft bei erreichbarem PostgreSQL ohne Anmeldung',a
   });
 });
 
-test('Desk meldet erst nach der Migration eines erreichbaren Schemas Bereitschaft',async()=>{
+test('Desk meldet nur mit dem passenden Migrationsprotokoll Bereitschaft',async()=>{
   const schema='readiness_'+crypto.randomUUID().replaceAll('-','');
   const url=new URL(database);
   url.searchParams.set('options',`-c search_path=${schema}`);
@@ -57,13 +57,26 @@ test('Desk meldet erst nach der Migration eines erreichbaren Schemas Bereitschaf
       }
       await expectReady(false);
       await isolated.unsafe('CREATE TABLE desk_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
-      await isolated.unsafe('INSERT INTO desk_migrations (name) VALUES ($1)',['synthetischer-altstand.sql']);
+      const initialMigration='001_core.sql';
+      const initialSql=await Bun.file(new URL('../migrations/'+initialMigration,import.meta.url)).text();
+      await isolated.unsafe(initialSql).simple();
+      await isolated.unsafe('INSERT INTO desk_migrations (name) VALUES ($1)',[initialMigration]);
       await expectReady(false);
       const migrate=Bun.spawn([process.execPath,'scripts/migrate.ts'],{
         env:{...process.env,DATABASE_URL:url.href},
         stdout:'inherit',stderr:'inherit',
       });
       expect(await migrate.exited).toBe(0);
+      await expectReady(true);
+
+      const futureMigration='020_future_example.sql';
+      await isolated.unsafe('INSERT INTO desk_migrations (name) VALUES ($1)',[futureMigration]);
+      await expectReady(false);
+      const extra=await isolated.unsafe('SELECT name FROM desk_migrations WHERE name=$1',[futureMigration]);
+      expect(extra).toEqual([{name:futureMigration}]);
+      await isolated.unsafe('DELETE FROM desk_migrations WHERE name=$1',[initialMigration]);
+      await expectReady(false);
+      await isolated.unsafe('UPDATE desk_migrations SET name=$1 WHERE name=$2',[initialMigration,futureMigration]);
       await expectReady(true);
     });
   } finally {
