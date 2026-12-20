@@ -6,6 +6,7 @@ const due='2026-12-18';
 const note='Material und Raum für den Werkstatttag abstimmen.';
 const pending='Der letzte Vorgang kann bereits gespeichert sein.';
 const projectPath='**/api/v1/projects';
+const accountChanged='Das angemeldete Konto hat gewechselt. Melde dich mit dem ursprünglichen Konto an.';
 
 async function fillForm(page:Page,name:string){
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projekte',exact:true}).click();
@@ -23,6 +24,18 @@ async function savedProjects(page:Page,name:string){
   expect(response.status()).toBe(200);
   const projects=await response.json() as {id:string;name:string}[];
   return projects.filter(project=>project.name===name).map(project=>project.id).sort();
+}
+
+function projectPost(page:Page){
+  return page.waitForResponse(response=>
+    response.request().method()==='POST' && new URL(response.url()).pathname==='/api/v1/projects',
+  );
+}
+
+async function switchAccount(page:Page,email?:string){
+  await page.getByRole('button',{name:'Abmelden',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(page,email);
 }
 
 for(const committed of [true,false]) {
@@ -138,4 +151,74 @@ test('Projektanlage lässt nach einem Konflikt bei der Wiederholung einen bewuss
   expect(keys[2]).toBeTruthy();
   expect(keys[2]).not.toBe(keys[0]);
   expect(await savedProjects(page,name)).toHaveLength(2);
+});
+
+test('Erster Projektentwurf bleibt nach einem Kontowechsel im zweiten Tab bearbeitbar',async({page,context})=>{
+  const name=`Muster Erstentwurf ${crypto.randomUUID()}`;
+  await signIn(page);
+  await fillForm(page,name);
+  const otherTab=await context.newPage();
+  await otherTab.goto('/');
+  await switchAccount(otherTab,'noah@example.test');
+
+  const rejected=projectPost(page);
+  const submit=page.getByRole('button',{name:'Projekt speichern',exact:true});
+  await submit.press('Enter');
+  expect((await rejected).status()).toBe(403);
+  await expect(page.getByRole('alert')).toHaveText(accountChanged);
+  await expect(page.getByText(pending,{exact:false})).toHaveCount(0);
+  await expect(page.getByLabel('Projektname',{exact:true})).toBeEditable();
+  await expect(page.getByLabel('Projektname',{exact:true})).toHaveValue(name);
+  expect(await savedProjects(otherTab,name)).toEqual([]);
+
+  await switchAccount(otherTab);
+  const accepted=projectPost(page);
+  await submit.press('Enter');
+  expect((await accepted).status()).toBe(201);
+  await expect(page.getByRole('heading',{name,level:1,exact:true})).toBeVisible();
+  expect(await savedProjects(page,name)).toHaveLength(1);
+});
+
+test('Projektwiederholung behält Schlüssel und Projekt-ID beim Kontowechsel im zweiten Tab',async({page,context})=>{
+  const name=`Muster Wiederholung ${crypto.randomUUID()}`;
+  const retry=page.getByRole('button',{name:'Letzten Vorgang erneut senden',exact:true});
+  let key:string|undefined;
+  let originalId:string|undefined;
+  await signIn(page);
+  await fillForm(page,name);
+  await page.route(projectPath,async route=>{
+    if(route.request().method()!=='POST') return route.continue();
+    key=route.request().headers()['idempotency-key'];
+    const response=await route.fetch();
+    expect(response.status()).toBe(201);
+    originalId=(await response.json()).id;
+    await route.abort('failed');
+  });
+  await page.getByRole('button',{name:'Projekt speichern',exact:true}).press('Enter');
+  await expect(retry).toBeVisible();
+  await page.unroute(projectPath);
+  expect(key).toBeTruthy();
+  expect(originalId).toBeTruthy();
+
+  const otherTab=await context.newPage();
+  await otherTab.goto('/');
+  await switchAccount(otherTab,'noah@example.test');
+  const rejected=projectPost(page);
+  await retry.press('Enter');
+  const denial=await rejected;
+  expect(denial.status()).toBe(403);
+  expect(denial.request().headers()['idempotency-key']).toBe(key);
+  await expect(page.getByRole('alert')).toHaveText(accountChanged);
+  await expect(retry).toBeVisible();
+  expect(await savedProjects(otherTab,name)).toEqual([originalId]);
+
+  await switchAccount(otherTab);
+  const recovered=projectPost(page);
+  await retry.press('Enter');
+  const response=await recovered;
+  expect(response.status()).toBe(201);
+  expect(response.request().headers()['idempotency-key']).toBe(key);
+  expect((await response.json()).id).toBe(originalId);
+  await expect(page.getByRole('heading',{name,level:1,exact:true})).toBeVisible();
+  expect(await savedProjects(page,name)).toEqual([originalId]);
 });
