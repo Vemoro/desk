@@ -1,6 +1,6 @@
 # Release-Notizen
 
-Jeder veröffentlichte Eintrag nennt Version und Datum. Er fasst Änderungen für Nutzende, Schritte für die Aktualisierung und bekannte Einschränkungen zusammen.
+Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte für die Aktualisierung und bekannte Einschränkungen zusammen. Das Veröffentlichungsdatum steht beim jeweiligen [GitHub-Release](https://github.com/Vemoro/desk/releases).
 
 ## 0.4.0.0
 
@@ -28,6 +28,8 @@ Desk erleichtert die Abstimmung über offene Projekte, Reservierungen und Belege
 ### Aktualisierung
 
 Sichere vor dem Update die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im neuen Laufzeit-Image die Migrationen `012` bis `021` an. Sie ergänzen unter anderem Reservierungszeiträume, gespeicherte Haben-Übergaben und Instanzzuordnungen, Kartenbeschreibungen sowie Belege für wiederholbare Anlagen. Der Bereitschaftsendpunkt erwartet jetzt genau den Migrationsstand des Builds. Für einen Rückwechsel zu 0.3.0.0 verwende die getrennt geprüfte Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
+
+Bestätige nach der Migration die belegte ursprüngliche Instanzadresse für vorhandene Haben-Kontaktverknüpfungen und Zammad-Tickets. Bis dahin sind der Haben-Abgleich der betroffenen Kontakte und der Zugriff auf die betroffenen Zammad-Tickets gesperrt. [Haben-Altbestand bestätigen](docs/haben-kontaktabgleich.md#ursprüngliche-haben-adresse-für-altbestand-bestätigen) · [Zammad-Altbestand bestätigen](docs/desk.md#bestehende-zammad-zuordnungen-nach-dem-update-bestätigen)
 
 Die PWA-Abnahme auf einem echten iPhone bleibt offen. Der lesende Abruf projektbezogener Ist-Kosten aus Haben ist weiterhin eine externe Abhängigkeit. In Desk lassen sich Ist-Kosten per CSV übernehmen oder manuell zuordnen. [iPhone-Abnahme](https://github.com/Vemoro/desk/issues/85) · [Haben-Ist-Kosten](https://github.com/Vemoro/desk/issues/6)
 

@@ -439,6 +439,11 @@ Für Lagerbewegungen beginne mit `GET /api/v1/movements?limit=200&cursor=start` 
 ## Ansichten
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/kanban-dunkel.png">
+  <img src="screenshots/kanban-hell.png" alt="Projekt-Kanban mit vier Statusspalten, Aufgabenfiltern und Karten mit Fälligkeit und Zuständigkeit">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/controlling-dunkel.png">
   <img src="screenshots/controlling-hell.png" alt="Controlling mit geplanten Einkaufskosten, Ist-Kosten und der Abweichung">
 </picture>
