@@ -57,6 +57,8 @@ Unter **Projekte** kannst du die Suche mit **Status**, **Fälligkeit** und **Kon
 
 Mit **Projekte sortieren → Frühester Termin zuerst** ordnet Desk die sichtbaren Projekte nach ihrem Termin. Projekte ohne Termin stehen am Ende. Bei gleichen Terminen bleibt die bisherige Reihenfolge erhalten. **Standard** stellt die ursprüngliche Reihenfolge wieder her. Die gewählte Sortierung bleibt beim Zurückkehren aus dem Projektdetail und beim Zurücksetzen der Filter aktiv.
 
+Mit **CSV herunterladen** erhältst du die Treffer der Projektliste in angezeigter Reihenfolge. Die Datei enthält Projekt, Kontakt, Status und Termin. Termine stehen im Format `JJJJ-MM-TT`. Bei Projekten ohne Termin bleibt das Feld leer. Bei null Treffern ist der Download deaktiviert.
+
 Wenn du aus einem Projekt etwa **Kanban**, **Controlling** oder **Verlauf** teilen möchtest, öffne die Ansicht und kopiere ihre Adresse. Desk öffnet nach der Anmeldung den verlinkten Bereich. Ältere Projektlinks ohne Ansichtsangabe öffnen weiterhin den **Überblick**. Ist ein Projekt für dich nicht verfügbar, zeigt Desk einen Hinweis in der Projektliste.
 
 Beim Speichern von **Projektdaten** oder einem **externen Vorgang** übernimmt Desk die geänderten Felder. So bleiben Änderungen anderer Personen an den übrigen Feldern erhalten. Zum Entfernen eines Termins, einer Kostenstelle, einer Projektnotiz oder eines Vorgangslinks leere das jeweilige Feld und speichere.

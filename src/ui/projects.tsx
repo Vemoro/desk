@@ -1,7 +1,8 @@
 import { Field } from './field';
 import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
 import { microsecondsWithinMillisecond } from '../time';
-import { api, calendarDate, euros, inventoryLabel, inventoryName, isOpenProject, moment, money, name, projectStages, reservationDurationLabel, reservationStages, type Row } from './client';
+import { api, calendarDate, downloadBlob, euros, inventoryLabel, inventoryName, isOpenProject, moment, money, name, projectStages, reservationDurationLabel, reservationStages, type Row } from './client';
+import { csvFile, csvText } from './csv';
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
 import { CalculationLineEditor, calculationLineKinds } from './calculation-line-editor';
 import { ConfirmDialog, Expand, Form, options, Panel, Pill, RowActions, Table, type Confirmation, type Run } from './widgets';
@@ -38,6 +39,14 @@ function reservationTimes(values:Record<string,string>) {
 
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };
 export const defaultProjectFilters:ProjectFilters = {query:'',stage:'all',due:'all',contactId:'',sort:'standard'};
+const projectListHeaders=['Projekt','Kontakt','Status','Termin'];
+
+function downloadProjects(projects:Row[],contacts:Row[]) {
+  const lines=projects.map(project=>[
+    project.name,name(contacts,project.contact_id),projectStages[project.stage],project.due?.slice(0,10)??'',
+  ].map(csvText).join(';'));
+  downloadBlob('projekte.csv',csvFile([projectListHeaders.join(';'),...lines]));
+}
 
 export function Projects({accountId,data,run,select,filters,onFilter,openContacts}:{accountId:string;data:Data;run:Run;select:(id:string)=>void;openContacts:()=>void;
   filters:ProjectFilters;onFilter:(filters:ProjectFilters)=>void;
@@ -88,6 +97,7 @@ export function Projects({accountId,data,run,select,filters,onFilter,openContact
             onFilter({...defaultProjectFilters,sort:filters.sort});
             search.current?.focus();
           }}>Filter zurücksetzen</button>
+          <button type="button" disabled={!projects.length} onClick={()=>downloadProjects(projects,data.contacts)}>CSV herunterladen</button>
         </div>
         {canCreate && <ProjectCreation accountId={accountId} contacts={data.contacts} details={creation} run={run} select={select}/>}
       </div>
@@ -95,7 +105,7 @@ export function Projects({accountId,data,run,select,filters,onFilter,openContact
         : <ListEmpty action={<button type="button" onClick={openCreation}>{actionLabel}</button>}>
           {canCreate?'Hier erscheinen deine Projekte.':'Lege zuerst einen Kontakt an, um ein Projekt zu erstellen.'}
         </ListEmpty>
-      : <Table headers={['Projekt','Kontakt','Status','Termin']} rows={projects
+      : <Table headers={projectListHeaders} rows={projects
         .map((project)=>({key:project.id,cells:[<button className="text-button" onClick={()=>select(project.id)}>{project.name}</button>,
           name(data.contacts,project.contact_id),<ProjectListStatus project={project} today={today}/>,calendarDate(project.due)]}))}/>}
     </Panel>
