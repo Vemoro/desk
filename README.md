@@ -17,7 +17,7 @@
   <img src="docs/marke/desk-auftragsablauf-hell.svg" alt="Desk verbindet drei Schritte: Anfrage und Projekt erfassen, Aufgaben und Ressourcen planen, Ist-Kosten erfassen und die Rechnung referenzieren." width="960">
 </picture>
 
-[Warum Desk?](#warum-desk) · [Auftragsablauf](#so-läuft-ein-auftrag) · [Funktionen](#funktionen) · [Haben und Zammad](#haben-und-zammad) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
+[Warum Desk?](#warum-desk) · [Auftragsablauf](#so-läuft-ein-auftrag) · [Funktionsübersicht](#funktionsübersicht) · [Haben und Zammad](#haben-und-zammad) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
 
 > [!NOTE]
 > Das Quellarchiv des aktuellen stabilen Releases und seine SHA-256-Prüfsumme stehen unter **Assets** bereit. [Aktueller Download und Release-Notizen](https://github.com/Vemoro/desk/releases/latest) · [Produktseite und Dokumentation](https://vemoro.de/desk/) · [Roadmap](docs/roadmap.md)
@@ -37,24 +37,26 @@ Angebote und Rechnungen entstehen in Haben oder deinem Abrechnungssystem. Desk v
 
 In der Demo durchläuft der fiktive **Muster Auftragsservice** denselben Ablauf mit zwei Aufträgen. Für eine Büroinstallation plant das Team Montage und Material. Bei einer Veranstaltungsbetreuung koordiniert es Personal und Technik. Beide verwenden dieselben Projektzustände und dieselbe Lagerlogik. [Beide Musteraufträge im Test](e2e/core.spec.ts) · [Ansichten der Anwendung](docs/desk.md#ansichten)
 
-## Funktionen
+## Funktionsübersicht
 
 | Bereich | Was du in Desk erledigst |
 | --- | --- |
-| **CRM und Projekte** | Kontakte verwalten, Projekte zuordnen und Angebots- und Rechnungsreferenzen pflegen. Statuswechsel und Lagerbewegungen im Projektverlauf nachschlagen. |
-| **Kanban und Wochenplanung** | Aufgaben zuweisen und terminieren. Personal- und Inventarreservierungen projektübergreifend ansehen. |
-| **Kalkulation** | Einkauf und Verkauf getrennt planen. Mengen, Einzelpreise und Verkaufspositionen für die Angebotsübergabe erfassen. |
-| **Projektlager** | Physischen, reservierten und freien Bestand je Lagerort prüfen. Wareneingang, Ausgabe, Rückgabe und Verbrauch buchen. Einzelgeräte über Inventarnummern unterscheiden. |
-| **Controlling** | Geplante Einkaufskosten mit belegbezogenen Ist-Kosten vergleichen. Kosten per Referenz zuordnen oder als CSV übernehmen. |
-| **Team und REST-API** | Rollen für Administration und Mitarbeit vergeben. Mit Passwort oder Passkey anmelden. Die versionierte API mit widerrufbaren Lese- oder Schreib-Tokens verwenden. |
+| **CRM und Projekte** | Anfragen mit einem Kontakt als Projekt erfassen. Mögliche Kontaktdubletten prüfen, Projekte nach Status, Fälligkeit oder Kontakt filtern und gefilterte Projekt- und Kontaktlisten als CSV herunterladen. Angebots- und Rechnungsreferenzen am Projekt pflegen. |
+| **Kanban und Aufgaben** | Karten mit Beschreibung, Zuständigkeit und Termin anlegen, filtern und zwischen Spalten verschieben. Fällige Aufgaben aus der Übersicht direkt im Kanban öffnen. |
+| **Ressourcen und Wochenplanung** | Personal, Geräte und Material vormerken. Beim festen Buchen prüft Desk Zeitkonflikte und verfügbare Mengen. Die Wochenplanung zeigt Reservierungen projektübergreifend, und Projektvormerkungen lassen sich als CSV herunterladen. |
+| **Kalkulation** | Einkauf und Verkauf mit Mengen und Einzelpreisen getrennt kalkulieren. Verkaufspositionen für ein Angebot prüfen und als CSV exportieren. |
+| **Projektlager** | Physischen, reservierten und freien Bestand pro Lagerort prüfen. Wareneingang, Ausgabe, Rückgabe und Verbrauch buchen. Einzelgeräte anhand ihrer Inventarnummer zuordnen und offene Rückgaben verfolgen. |
+| **Controlling** | Geplante Einkaufskosten mit belegbezogenen Ist-Kosten vergleichen. Belege manuell zuordnen oder nach CSV-Vorschau importieren. Die gefilterten Ist-Kosten eines Projekts als CSV ausgeben. |
+| **Kommunikation** | Externe Vorgänge mit Link und Notiz am Projekt dokumentieren. Mit Zammad Tickets anlegen oder verknüpfen, Nachrichten lesen, interne Notizen erfassen und per E-Mail mit PDF-Anhang antworten. |
+| **Team, Web-App und API** | Rollen für Administration und Mitarbeit vergeben. Mit Passwort oder Passkey anmelden, Desk unter Android und Windows als Web-App installieren und über eine versionierte REST-API mit OpenAPI und widerrufbaren Tokens anbinden. |
 
-[Projektverlauf](docs/desk.md#projektverlauf-ansehen) · [Wochenplanung](docs/desk.md#wochenplanung-öffnen) · [Navigation am Smartphone](docs/desk.md#navigation-am-smartphone)
+[Projektverlauf](docs/desk.md#projektverlauf-ansehen) · [Wochenplanung](docs/desk.md#wochenplanung-öffnen) · [Web-App installieren](docs/desk.md#desk-als-web-app-installieren)
 
 ## Haben und Zammad
 
 | Anbindung | Zusammenspiel |
 | --- | --- |
-| **Haben** | Angebote und Rechnungen entstehen in Haben. Desk liefert Verkaufspositionen als CSV, liest den Status vorhandener Angebote ein und kann einzelne verknüpfte Kontakte auf Anstoß in beide Richtungen abgleichen. |
+| **Haben** | Angebote und Rechnungen entstehen in Haben. Desk exportiert Verkaufspositionen als CSV oder übergibt sie bei unterstützter Anbindung als Angebotsentwurf. Desk liest den Angebotsstatus ein und gleicht einzelne verknüpfte Kontakte auf Anstoß in beide Richtungen ab. |
 | **Zammad** | Ein Ticket neu anlegen oder verknüpfen, den Verlauf im Projekt lesen und Antworten mit PDF-Anhang über Zammad versenden. |
 | **Eigenständiger Betrieb** | Desk führt Projekte, Kalkulation, Lager und Controlling mit manuellen Referenzen weiter. Vorgangslinks und Kommunikationsnotizen bleiben am Projekt. |
 
@@ -80,7 +82,7 @@ Ja. Desk verwendet einen gemeinsamen Projektablauf. Du legst Kontakte, Aufgaben,
 
 **Kann ich Angebote und Rechnungen aus Desk erstellen?**
 
-Du erstellst sie in Haben oder in deinem Abrechnungssystem. In Desk kalkulierst du die Positionen, exportierst die Verkaufskalkulation und hältst den Angebotsstatus und die Rechnungsreferenz fest.
+In Desk kalkulierst du die Positionen und exportierst sie als CSV. Mit einer unterstützten Haben-Anbindung kannst du daraus einen Angebotsentwurf anlegen. Versand und Abrechnung erfolgen in Haben oder deinem Abrechnungssystem. Angebotsstatus und Rechnungsreferenz bleiben am Projekt.
 
 **Wo finde ich die Schnittstellenbeschreibung?**
 
