@@ -1,6 +1,37 @@
 # Release-Notizen
 
-Jeder veröffentlichte Eintrag nennt Version und Datum. Er fasst Änderungen für Nutzende, Schritte für die Aktualisierung und bekannte Einschränkungen zusammen.
+Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte für die Aktualisierung und bekannte Einschränkungen zusammen. Das Veröffentlichungsdatum steht beim jeweiligen [GitHub-Release](https://github.com/Vemoro/desk/releases).
+
+## 0.4.0.0
+
+Desk erleichtert die Abstimmung über offene Projekte, Reservierungen und Belege. Versionskonflikte und unterbrochene Antworten lassen sich in der Projektarbeit gezielter klären.
+
+### Projekte, Aufgaben und Planung
+
+- Lade gefilterte Projekte, Kontakte, Vormerkungen und sichtbare Ist-Kosten als CSV herunter. Die Dateien übernehmen die Auswahl und Reihenfolge der jeweiligen Ansicht.
+- Öffne fällige Aufgaben aus der Übersicht direkt im Kanban. Karten können mehrzeilige Beschreibungen enthalten. Beim Bearbeiten oder Verschieben schützt Desk Änderungen, die inzwischen von anderen gespeichert wurden.
+- Wiederhole die Anlage von Projekten, Kontakten und Kanban-Karten nach einer unklaren Antwort. Desk erkennt den ursprünglichen Vorgang wieder. Hat sich das Konto in einem zweiten Tab geändert, lehnt Desk die Anlage aus dem ursprünglichen Formular ab.
+- Verschiebe künftige Reservierungen im Projekt und suche in der Wochenplanung nach Projekt, Ressource oder Lagerort. Desk weist am Eingabefeld auf übersprungene oder doppelt vorkommende Uhrzeiten bei der Zeitumstellung hin.
+- Prüfe die Folgen vor einer Absage oder Abrechnung. Offene Geräterückgaben bleiben im Projektüberblick sichtbar, und abgerechnete Projekte behalten die erforderliche Rechnungsreferenz.
+
+### Projektlager und Controlling
+
+- Benenne Lagerorte um und prüfe die noch buchbare Menge für Ausgabe, Rückgabe und Verbrauch. Die Bezeichnung ändert sich auch in Ansichten, die denselben Lagerort referenzieren.
+- Desk hält Projekt-, Kontakt-, Lager-, Planungs- und Beleglisten beim seitenweisen Abruf vollständig. Gemeinsame Änderungen an Projektdaten, Kontaktfeldern, Kalkulationspositionen und Belegen werden bei Konflikten am betroffenen Vorgang angezeigt.
+- Prüfe manuelle Ist-Kosten vor einer Korrektur. Ein CSV-Import weist doppelte Belegschlüssel und inzwischen geänderte Zuordnungen zurück. Eine bewusst aufgehobene Projektzuordnung bleibt bei erneutem Import erhalten.
+
+### Haben und Zammad
+
+- Übergebe bestätigte Verkaufspositionen als Angebotsentwurf an eine unterstützte Haben-Instanz. Desk hält den Übergabestand sichtbar, auch wenn die Verbindung gerade fehlt. Angebots- und Kontaktzuordnungen sind an ihre bestätigte Haben-Instanz gebunden. [Haben einrichten](docs/desk.md#haben)
+- Zammad-Verläufe lassen sich nach Absender und Anhängen filtern. Zeilenumbrüche bleiben in HTML-Nachrichten erhalten. Bei unklarer Ticketanlage unterstützt Desk den Abgleich mit dem ursprünglichen Vorgang. Projekt-Tickets sind an ihre bestätigte Zammad-Instanz gebunden. [Zammad einrichten](docs/desk.md#zammad)
+
+### Aktualisierung
+
+Sichere vor dem Update die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im neuen Laufzeit-Image die Migrationen `012` bis `021` an. Sie ergänzen unter anderem Reservierungszeiträume, gespeicherte Haben-Übergaben und Instanzzuordnungen, Kartenbeschreibungen sowie Belege für wiederholbare Anlagen. Der Bereitschaftsendpunkt erwartet jetzt genau den Migrationsstand des Builds. Für einen Rückwechsel zu 0.3.0.0 verwende die getrennt geprüfte Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
+
+Bestätige nach der Migration die belegte ursprüngliche Instanzadresse für vorhandene Haben-Kontaktverknüpfungen und Zammad-Tickets. Bis dahin sind der Haben-Abgleich der betroffenen Kontakte und der Zugriff auf die betroffenen Zammad-Tickets gesperrt. [Haben-Altbestand bestätigen](docs/haben-kontaktabgleich.md#ursprüngliche-haben-adresse-für-altbestand-bestätigen) · [Zammad-Altbestand bestätigen](docs/desk.md#bestehende-zammad-zuordnungen-nach-dem-update-bestätigen)
+
+Die PWA-Abnahme auf einem echten iPhone bleibt offen. Der lesende Abruf projektbezogener Ist-Kosten aus Haben ist weiterhin eine externe Abhängigkeit. In Desk lassen sich Ist-Kosten per CSV übernehmen oder manuell zuordnen. [iPhone-Abnahme](https://github.com/Vemoro/desk/issues/85) · [Haben-Ist-Kosten](https://github.com/Vemoro/desk/issues/6)
 
 ## 0.3.0.0
 
