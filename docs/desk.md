@@ -307,7 +307,7 @@ Vor dem Update den bisherigen Desk-Dienst anhalten. PostgreSQL sichern und die W
 
 Wende die Migrationen vor dem Start der neuen Version mit dem oben beschriebenen Befehl für deinen Installationsweg an. Die Migration `002_better_auth.sql` übernimmt vorhandene Passwort-Hashes und stellt Better Auth die Konten über `auth_users` bereit. Die UUIDs, Rollen, Zuordnungen und API-Tokens bleiben erhalten. Das Team meldet sich nach dem Update einmal neu an. Eine Sitzung läuft nach zwölf Stunden ab. Konten legt die Administration in Desk an. Die CLI verwendet im Quellcheckout `bun run admin` und im Runtime-Image `bun scripts/admin.ts`.
 
-Für jeden Versionswechsel nach bereits erfolgter Migration den gerade laufenden Desk-Dienst anhalten. Danach die Sitzungen beider Versionen in der aktiven Desk-Datenbank widerrufen und erst nach erfolgreicher Ausführung die Zielversion starten.
+Beim Wechsel zwischen der früheren Anmeldung und Better Auth den laufenden Desk-Dienst anhalten. Wenn beide Anwendungsstände denselben Datenbankstand unterstützen, widerrufe die Sitzungen beider Versionen vor dem Start der Zielversion.
 
 ```sql
 BEGIN;
@@ -316,7 +316,7 @@ DELETE FROM sessions;
 COMMIT;
 ```
 
-Danach das vorherige Anwendungsimage mit derselben Datenbank starten oder den neuen Dienst erneut ausrollen. Das Team meldet sich nach jedem Versionswechsel neu an. Die aktuellen Passwort-Hashes und die seit dem Update geschriebenen Geschäftsdaten bleiben erhalten. Ein älteres Komplettbackup stellt den Stand zum Sicherungszeitpunkt wieder her. Vor dem Freigeben einer wiederhergestellten Datenbank alle dort vorhandenen Desk-Sitzungstabellen leeren. Vor Migration 002 ist das `sessions`. Nach Migration 002 sind es `sessions` und `auth_sessions`.
+Das Team meldet sich nach dem Wechsel neu an. Benötigt die Zielversion einen älteren Migrationsstand, stelle die zugehörige Vorab-Sicherung getrennt wieder her. Die Wiederherstellung setzt Geschäftsdaten auf den Sicherungszeitpunkt zurück. Leere vor dem Freigeben einer wiederhergestellten Datenbank die vorhandenen Desk-Sitzungstabellen. Vor Migration 002 ist das `sessions`. Nach Migration 002 sind es `sessions` und `auth_sessions`. [Wiederherstellung prüfen](sicherung.md#upgrade-und-wiederanlauf-proben)
 
 ### Eigenes Passwort ändern
 
