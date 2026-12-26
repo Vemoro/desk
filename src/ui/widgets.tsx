@@ -30,7 +30,7 @@ export function FormDialog({title,trigger,dismiss,fallbackFocus,children}:{
   function close() {
     dialog.current?.close();
     dismiss();
-    if(trigger.isConnected) trigger.focus();
+    if(trigger.isConnected && !trigger.matches(':disabled')) trigger.focus();
     else fallbackFocus?.current?.focus();
   }
 

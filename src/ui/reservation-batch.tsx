@@ -1,0 +1,141 @@
+import { useEffect, useState, type MouseEvent, type RefObject } from 'react';
+import { reservationBatchLimit } from '../reservation-batch';
+import { api, ApiError, inventoryName, moment, name, type Row } from './client';
+import { Field } from './field';
+import { Form, FormDialog, hasPendingWrite, type Run } from './widgets';
+import type { ReservationLink } from './project-views';
+
+type BatchRow={id:string;revision:string;resource:string;location:string;period:string;quantity:string};
+type BatchDraft={rows:BatchRow[];trigger:HTMLButtonElement};
+type Labels={users:Row[];items:Row[];locations:Row[]};
+
+function selectionRow(row:Row,labels:Labels):BatchRow {
+  return {
+    id:row.id,revision:row.period_revision,
+    resource:row.user_id ? name(labels.users,row.user_id) : inventoryName(labels.items,row.item_id),
+    location:row.item_id ? name(labels.locations,row.location_id) : '',
+    period:`${moment(row.starts_at)} bis ${moment(row.ends_at)}`,
+    quantity:String(row.quantity),
+  };
+}
+
+function readBatch(value:string|undefined):BatchRow[] {
+  try {
+    const rows:unknown=JSON.parse(value ?? '[]');
+    if(Array.isArray(rows) && rows.every(row=>row && ['id','revision','resource','location','period','quantity']
+      .every(key=>typeof row[key]==='string'))) return rows;
+  } catch {}
+  return [];
+}
+
+function identifyBatchConflict(error:unknown,rows:BatchRow[]) {
+  if(!(error instanceof ApiError) || error.code!=='reservation_batch_conflict') return error;
+  const data=error.data as {reservation_id?:string}|undefined;
+  const row=rows.find(entry=>entry.id===data?.reservation_id);
+  if(!row) return error;
+  const label=[row.resource,row.location,row.period].filter(Boolean).join(' · ');
+  return new ApiError(error.status,`${label}: ${error.message}`,error.code,error.data);
+}
+
+function BatchPreview({rows}:{rows:BatchRow[]}) {
+  if(!rows.length) return <p id="reservation-batch-empty" className="subtle">Wähle die Vormerkungen in der Ressourcenplanung.</p>;
+  return <ul className="reservation-batch-review" aria-label="Ausgewählte Vormerkungen">
+    {rows.map(row=><li key={row.id}><strong>{row.resource}</strong>
+      <span>{row.period}</span>
+      <span>{row.location ? `${row.location} · ` : ''}Menge {row.quantity}</span>
+    </li>)}
+  </ul>;
+}
+
+function BatchDialog({draft,scope,accountId,projectId,run,fallbackFocus,dismiss,onBooked}:{
+  draft:BatchDraft;scope:string;accountId:string;projectId:string;run:Run;
+  fallbackFocus:RefObject<HTMLElement|null>;dismiss:()=>void;onBooked:()=>void;
+}) {
+  async function submit(serialized:string,key?:string) {
+    const rows=readBatch(serialized);
+    if(!rows.length) return false;
+    const reservations=rows.map(({id,revision})=>({id,revision}));
+    try {
+      return await run(()=>api(`projects/${projectId}/reservations/confirm`,'POST',{reservations},key,accountId),
+        'Buchung bestätigt. Die Ansicht zeigt die aktuellen Reservierungen.',{reportInlineError:true});
+    } catch(error) {
+      if(!(error instanceof ApiError)) throw new Error('Die Antwort ist ausgeblieben. Du kannst denselben Buchungsversuch erneut prüfen.');
+      if(error.code==='reservation_batch_conflict' || error.code==='reservation_batch_project_status') {
+        void run(async()=>{},undefined,{kind:'read'});
+      }
+      throw identifyBatchConflict(error,rows);
+    }
+  }
+
+  return <FormDialog title="Vormerkungen fest reservieren" trigger={draft.trigger} dismiss={dismiss} fallbackFocus={fallbackFocus}>{save=>
+    <Form fields={[]} caption="Festbuchung bestätigen" busyCaption="Auswahl wird fest reserviert …"
+      submitBlockedBy={draft.rows.length ? undefined : 'reservation-batch-empty'} retryScope={scope}
+      revealError rejectionStatuses={[400,403,409]}
+      definitiveRetryCodes={['invalid_input','reservation_batch_conflict','reservation_batch_project_status']}
+      retryNote="Bei der Wiederholung prüft Desk denselben Buchungsversuch mit der ursprünglichen Auswahl."
+      prepare={()=>({selection:JSON.stringify(draft.rows)})}
+      submit={(values,key)=>save(async()=>{
+        const saved=await submit(values.selection,key);
+        if(saved) onBooked();
+        return saved;
+      })}>
+      {({pendingValues})=><BatchPreview rows={pendingValues ? readBatch(pendingValues.selection) : draft.rows}/>}
+    </Form>
+  }</FormDialog>;
+}
+
+export function useReservationBatch({project,accountId,visible,labels,blockedPeople,link,run,fallbackFocus}:{
+  project:Row;accountId:string;visible:Row[];labels:Labels;blockedPeople:Set<string>;link?:ReservationLink;run:Run;
+  fallbackFocus:RefObject<HTMLElement|null>;
+}) {
+  const [picked,setPicked]=useState<string[]>([]);
+  const [draft,setDraft]=useState<BatchDraft>();
+  const [previousLink,setPreviousLink]=useState(link);
+  if(previousLink!==link) {
+    setPreviousLink(link);
+    if(link) {setDraft(undefined);setPicked([]);}
+  }
+  const eligible=['confirmed','running'].includes(project.stage);
+  const candidates=eligible ? visible.filter(row=>row.status==='tentative' && row.period_revision && !blockedPeople.has(row.user_id)) : [];
+  const availableIds=new Set(candidates.map(row=>row.id));
+  const selected=picked.filter(id=>availableIds.has(id));
+  const scope=`reservation-batch:${accountId}:${project.id}`;
+  const pending=hasPendingWrite(scope);
+
+  useEffect(()=>{
+    if(selected.length!==picked.length) setPicked(selected);
+  },[selected,picked]);
+
+  function start(event:MouseEvent<HTMLButtonElement>) {
+    setDraft({trigger:event.currentTarget,rows:candidates.filter(row=>selected.includes(row.id)).map(row=>selectionRow(row,labels))});
+  }
+
+  function check(row:Row) {
+    if(!availableIds.has(row.id)) return null;
+    const checked=selected.includes(row.id);
+    const context=selectionRow(row,labels);
+    const label=[context.resource,context.location,context.period].filter(Boolean).join(' · ');
+    return <Field label={`${label} auswählen`} visuallyHiddenLabel className="reservation-batch-check">{props=>
+      <input {...props} type="checkbox" checked={checked} disabled={!checked && selected.length>=reservationBatchLimit}
+        onChange={event=>setPicked(event.currentTarget.checked ? [...selected,row.id] : selected.filter(id=>id!==row.id))}/>
+    }</Field>;
+  }
+
+  const controls=(candidates.length>0 || pending) && <div className="panel-body reservation-batch-controls">
+    <div className="actions">
+      <span role="status">{selected.length} ausgewählt</span>
+      <button type="button" disabled={!selected.length && !pending} onClick={start}>
+        {pending?'Buchungsversuch prüfen':'Auswahl fest reservieren'}
+      </button>
+    </div>
+    {selected.length>=reservationBatchLimit && <p className="subtle">Du kannst bis zu {reservationBatchLimit} Vormerkungen gleichzeitig buchen.</p>}
+  </div>;
+  const dialog=draft && <BatchDialog draft={draft} scope={scope} accountId={accountId} projectId={project.id} run={run}
+    dismiss={()=>setDraft(undefined)} onBooked={()=>{
+      setPicked([]);
+      requestAnimationFrame(()=>{
+        if(document.activeElement===document.body) fallbackFocus.current?.focus();
+      });
+    }} fallbackFocus={fallbackFocus}/>;
+  return {check,controls,dialog,isOpen:Boolean(draft)};
+}
