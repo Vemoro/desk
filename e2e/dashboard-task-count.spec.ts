@@ -42,7 +42,7 @@ test('Die Übersicht zählt alle Treffer vor dem Limit und aktualisiert sie um l
   const rows=panel.getByRole('row').filter({has:page.getByRole('cell')});
   const period=panel.getByRole('combobox',{name:'Aufgabentermine filtern'});
   const assignee=panel.getByRole('combobox',{name:'Aufgaben anzeigen'});
-  await expect(count).toHaveText('10 von 17 Aufgaben angezeigt');
+  await expect(count).toHaveText('1–10 von 17 Aufgaben angezeigt');
   await expect(rows).toHaveCount(10);
   const requests:string[]=[];
   const track=(request:Request)=>{
@@ -50,7 +50,7 @@ test('Die Übersicht zählt alle Treffer vor dem Limit und aktualisiert sie um l
   };
   page.on('request',track);
   await period.selectOption('today');
-  await expect(count).toHaveText('10 von 14 Aufgaben angezeigt');
+  await expect(count).toHaveText('1–10 von 14 Aufgaben angezeigt');
   await expect(rows).toHaveCount(10);
   await assignee.selectOption('unassigned');
   await expect(count).toHaveText('10 Aufgaben');
