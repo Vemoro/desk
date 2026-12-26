@@ -1,5 +1,5 @@
 import { expect,test,type Page } from '@playwright/test';
-import { projectByName,signIn } from './session';
+import { holdRoute,projectByName,settleResponse,signIn } from './session';
 
 const office='Büroinstallation Westflügel';
 const week='2028-05-15';
@@ -10,13 +10,13 @@ const search=(page:Page)=>page.getByRole('searchbox',{name:'Buchungen suchen'});
 const timeLink=(page:Page,time:string)=>page.getByRole('link',{name:new RegExp(`^${time} · Reservierung`)});
 const reservationHash=(project:string,booking:string)=>`#projects/${project}/planning/${booking}`;
 
-async function book(page:Page,project:string,start:string,end:string) {
+async function book(page:Page,project:string,start:string,end:string,warehouse='Hauptlager') {
   const headers={Origin:new URL(page.url()).origin};
   const items=await (await page.request.get('/api/v1/items')).json();
   const locations=await (await page.request.get('/api/v1/locations')).json();
   const response=await page.request.post('/api/v1/reservations',{headers,data:{
     project_id:project,item_id:items.find((row:{code:string})=>row.code==='GER-02').id,
-    location_id:locations.find((row:{name:string})=>row.name==='Hauptlager').id,
+    location_id:locations.find((row:{name:string})=>row.name===warehouse).id,
     starts_at:`${start}:00+02:00`,ends_at:`${end}:00+02:00`,quantity:1,
   }});
   expect(response.status(),await response.text()).toBe(201);
@@ -100,6 +100,9 @@ test('Buchungslink lädt Projekt und Buchung aus einer zweiten Sitzung und hebt 
     const project=await response.json();
     const first=await book(other,project.id,'2028-05-17T10:30','2028-05-17T11:30');
     const second=await book(other,project.id,'2028-05-17T13:30','2028-05-17T14:30');
+    const line=await other.request.post('/api/v1/lines',{headers:{Origin:new URL(other.url()).origin},
+      data:{project_id:project.id,kind:'sell',name:'Montagepauschale',quantity:1,unit_cents:5000}});
+    expect(line.status(),await line.text()).toBe(201);
 
     await openWeek(page);
     await timeLink(page,'10:30–11:30').click();
@@ -113,6 +116,19 @@ test('Buchungslink lädt Projekt und Buchung aus einer zweiten Sitzung und hebt 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(selected(page)).toBeFocused();
     await expect(selected(page)).toContainText('13:30');
+
+    await page.getByText('Position bearbeiten',{exact:true}).click();
+    await page.getByRole('button',{name:'Position entfernen',exact:true}).click();
+    await expect(page.getByRole('dialog',{name:'Kalkulationsposition entfernen'})).toBeVisible();
+    await changeHash(first.id);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(selected(page)).toBeFocused();
+    await expect(page.getByText('Montagepauschale',{exact:true})).toBeVisible();
+    await page.getByRole('button',{name:'Angebotspositionen exportieren'}).click();
+    await expect(page.getByRole('dialog',{name:'Angebotspositionen'})).toBeVisible();
+    await changeHash(second.id);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(selected(page)).toBeFocused();
 
     const location=page.getByRole('combobox',{name:'Lagerort',exact:true});
     await location.selectOption(first.location_id);
@@ -169,4 +185,54 @@ test('Buchungslink unterscheidet Fehler, abgelaufene Anmeldung und fehlende Ziel
   await page.getByRole('button',{name:'Anmelden',exact:true}).click();
   await expect(page.getByText('Dieses Projekt ist nicht verfügbar.',{exact:true})).toBeFocused();
   expect(new URL(page.url()).hash).toBe(hash);
+});
+
+test('Buchungslink nutzt den übernommenen Datenstand einer parallelen Buchung',async({page})=>{
+  await signIn(page);
+  const project=await projectByName(page,office);
+  const booking=await book(page,project.id,'2028-05-17T17:30','2028-05-17T18:30','Werkstatt');
+  await page.evaluate(hash=>{location.hash=hash;},reservationHash(project.id,booking.id));
+  await expect(selected(page)).toBeFocused();
+
+  const write=holdRoute();
+  const lookup=holdRoute();
+  await page.route(`**/api/v1/reservations/${booking.id}`,route=>write.resolve(route),{times:1});
+  await page.route(reservationsRoute,route=>lookup.resolve(route),{times:1});
+  await selected(page).locator('xpath=ancestor::tr').getByRole('button',{name:'Fest reservieren',exact:true}).click();
+  const pendingWrite=await write.request;
+  const missing='b5c5a2a3-c3f2-4ed7-a97d-d3f60e32d5c3';
+  await page.evaluate(hash=>{location.hash=hash;},reservationHash(project.id,missing));
+  const pendingLookup=await lookup.request;
+  await expect(page.getByText('Reservierung wird geladen …',{exact:true})).toBeVisible();
+
+  await pendingWrite.continue();
+  await expect(page.getByText('Fest reserviert.',{exact:true})).toBeVisible();
+  const result=page.getByText('Diese Reservierung ist in diesem Projekt nicht verfügbar.',{exact:true});
+  await expect(result).toBeFocused();
+  await settleResponse(page,pendingLookup,[]);
+  await expect(result).toBeFocused();
+  await expect(page.getByRole('button',{name:'Reservierung erneut laden'})).toHaveCount(0);
+});
+
+test('Buchungslink wartet nach erneuter Anmeldung desselben Kontos auf seinen Abruf',async({page})=>{
+  await signIn(page);
+  const project=await projectByName(page,office);
+  const missing='8da52744-4891-4fcb-8b2a-0d8caa60e16a';
+  await page.evaluate(hash=>{location.hash=hash;},reservationHash(project.id,missing));
+  const result=page.getByText('Diese Reservierung ist in diesem Projekt nicht verfügbar.',{exact:true});
+  await expect(result).toBeFocused();
+  await page.getByRole('button',{name:'Abmelden',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+
+  const lookup=holdRoute();
+  let requests=0;
+  await page.route(reservationsRoute,route=>++requests===1 ? route.continue() : lookup.resolve(route));
+  await page.getByLabel('E-Mail').fill('mira@example.test');
+  await page.getByLabel('Passwort').fill(process.env.DESK_DEMO_PASSWORD!);
+  await page.getByRole('button',{name:'Anmelden',exact:true}).click();
+  const pending=await lookup.request;
+  await expect(page.getByText('Reservierung wird geladen …',{exact:true})).toBeVisible();
+  await expect(result).toHaveCount(0);
+  await settleResponse(page,pending,[]);
+  await expect(result).toBeFocused();
 });

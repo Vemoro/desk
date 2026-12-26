@@ -26,7 +26,7 @@ export function Desk() {
   const [theme,setTheme]=useState('light');
   const contactDraft=useRef<RequestContactSwitch>(null);
   const closeSearch=useRef<()=>void>(null);
-  const {person,data,dataVersion,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
+  const {person,data,dataVersion,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
     setProjectFilters(defaultProjectFilters);
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
@@ -36,9 +36,9 @@ export function Desk() {
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
 
-  const lookup=useReservationLookup(reservationLink,person?.id,
+  const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
-    loadLinkedReservation);
+    appliedRead,failedRead,loadLinkedReservation);
 
   useEffect(()=>{
     const current=localStorage.getItem('desk-theme');

@@ -23,7 +23,7 @@ function loadCollection(collection:typeof collections[number]) {
 
 export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
-  const [snapshot,setSnapshot]=useState({data:initialData,version:0});
+  const [snapshot,setSnapshot]=useState({data:initialData,version:0,appliedRead:0,failedRead:0});
   const visibleProjects=useRef<Row[]>([]);
   const [flags,setFlags]=useState({haben:false,zammad:false});
   const [notice,setNotice]=useState({message:'',error:false});
@@ -49,12 +49,13 @@ export function useDeskData(resetUi:()=>void) {
       setFlags(integrations);
       const data=Object.fromEntries(collections.map((key,index)=>[key,result[index]])) as unknown as Data;
       visibleProjects.current=data.projects;
-      setSnapshot({data,version:saved});
+      setSnapshot({data,version:saved,appliedRead:request,failedRead:0});
       displayedSavedVersion.current=saved;
       setRefreshRequired(false);
       return true;
     } catch(error) {
       if(!isCurrent()) return false;
+      setSnapshot(previous=>({...previous,failedRead:request}));
       throw error;
     }
   }
@@ -66,7 +67,7 @@ export function useDeskData(resetUi:()=>void) {
     visibleProjects.current=[];
     displayedSavedVersion.current=savedVersion.current;
     setPerson(null);
-    setSnapshot({data:initialData,version:savedVersion.current});
+    setSnapshot({data:initialData,version:savedVersion.current,appliedRead:0,failedRead:0});
     resetUi();
     setFlags({haben:false,zammad:false});
     setRefreshRequired(false);
@@ -103,8 +104,6 @@ export function useDeskData(resetUi:()=>void) {
     }
   }
 
-  const retryRefresh=deskRefresh(sessionVersion,setRefreshing,refreshSavedData);
-
   const run=deskAction({sessionVersion,savedVersion,displayedSavedVersion,load,refreshSavedData,endSession,setNotice});
 
   const writeFieldsForProject=(projectId:string)=>projectFieldWriter(projectId,run,projectFieldRequests.current,
@@ -116,8 +115,8 @@ export function useDeskData(resetUi:()=>void) {
     },
   );
   const {signIn,logout}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
-  return {person,data:snapshot.data,dataVersion:snapshot.version,flags,notice,setNotice,refreshRequired,refreshing,
-    confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
+  return {person,data:snapshot.data,dataVersion:snapshot.version,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
+    confirmationRequests,signIn,logout,endSession,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
 
 type LoadDeskData = (session:number)=>Promise<boolean>;

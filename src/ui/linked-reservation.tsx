@@ -4,23 +4,26 @@ import type { ReservationLink } from './project-views';
 type LookupState='loading'|'ready'|'missing'|'error';
 export type ReservationLookup={link:ReservationLink;state:LookupState;retry:()=>void};
 
-export function useReservationLookup(link:ReservationLink|undefined,accountId:string|undefined,available:boolean,load:()=>Promise<boolean>):ReservationLookup|undefined {
+export function useReservationLookup(link:ReservationLink|undefined,session:number|undefined,available:boolean,appliedRead:number,failedRead:number,load:()=>Promise<boolean>):ReservationLookup|undefined {
   const [attempt,setAttempt]=useState(0);
-  const [result,setResult]=useState<{link:ReservationLink;accountId:string;attempt:number;loaded:boolean}>();
-  const loadIfMissing=useEffectEvent(()=>available ? Promise.resolve(true) : load());
+  const [request,setRequest]=useState<{link:ReservationLink;session:number;attempt:number;after:number}>();
+  const begin=useEffectEvent(()=>{
+    const after=Math.max(appliedRead,failedRead);
+    if(!available) void load();
+    return after;
+  });
 
   useEffect(()=>{
-    if(!link || !accountId) return;
-    let active=true;
-    void loadIfMissing().then(loaded=>{
-      if(active) setResult({link,accountId,attempt,loaded});
-    });
-    return ()=>{active=false;};
-  },[link,accountId,attempt]);
+    if(link && session!==undefined) setRequest({link,session,attempt,after:begin()});
+  },[link,session,attempt]);
 
   if(!link) return undefined;
-  const settled=result?.link===link && result.accountId===accountId && result.attempt===attempt;
-  const state=available ? 'ready' : !settled ? 'loading' : result.loaded ? 'missing' : 'error';
+  let state:LookupState=available ? 'ready' : 'loading';
+  if(!available && request?.link===link && request.session===session && request.attempt===attempt) {
+    // Only the newest accepted read can confirm absence. An older response can still be in flight.
+    if(appliedRead>request.after) state='missing';
+    else if(failedRead>request.after) state='error';
+  }
   return {link,state,retry:()=>setAttempt(value=>value+1)};
 }
 
@@ -57,7 +60,7 @@ export function useLinkedReservationRow(link:ReservationLink|undefined,visible:b
       if(!row.current) return;
       row.current.closest('tr')?.scrollIntoView({block:'nearest'});
       row.current.focus({preventScroll:true});
-      handled.current=link;
+      if(document.activeElement===row.current) handled.current=link;
     });
     return ()=>cancelAnimationFrame(frame);
   },[link,visible,modalOpen]);

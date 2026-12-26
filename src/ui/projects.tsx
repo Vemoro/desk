@@ -351,14 +351,20 @@ function CalculationTotals({lines}:{lines:Row[]}) {
   </div>;
 }
 
-function ProjectCalculation({project,data,dataVersion,run}:Omit<ProjectPlanningProps,'accountId'>) {
+function ProjectCalculation({project,data,dataVersion,run,lookup}:Omit<ProjectPlanningProps,'accountId'>) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
+  const link=lookup?.link;
+  const [previousLink,setPreviousLink]=useState(link);
+  if(previousLink!==link) {
+    setPreviousLink(link);
+    if(link) setConfirmation(undefined);
+  }
   const calculationPanel=useRef<HTMLElement>(null);
   const lines=data.lines.filter((row)=>row.project_id===project.id);
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const customer=contact && {name:contact.name,haben_id:contact.haben_id};
   return <>
-    <Panel title="Kalkulation" focusRef={calculationPanel} action={<OfferExport project={project} customer={customer} run={run}/>}>
+    <Panel title="Kalkulation" focusRef={calculationPanel} action={<OfferExport key={link?.id} project={project} customer={customer} run={run}/>}>
       <div className="panel-body">
         <CalculationTotals lines={lines}/>
         <Expand title="Position anlegen"><Form caption="Position speichern" fields={[
