@@ -127,6 +127,7 @@ export type Confirmation = {
   actionKey:string;
   title:string;
   description:string;
+  detail?:string;
   actionLabel:string;
   danger?:boolean;
   trigger:HTMLButtonElement;
@@ -146,13 +147,14 @@ function cycleConfirmationFocus(event:KeyboardEvent<HTMLDialogElement>,content:H
   stops[next]?.focus();
 }
 
-export function ConfirmationFrame({dialogRef,cancelRef,title,description,cancelLabel,actionLabel,danger,pending,blocked,message,cancel,confirm}:{
+export function ConfirmationFrame({dialogRef,cancelRef,title,description,detail,cancelLabel,actionLabel,danger,pending,blocked,message,cancel,confirm}:{
   dialogRef:RefObject<HTMLDialogElement|null>;cancelRef:RefObject<HTMLButtonElement|null>;
-  title:string;description:string;cancelLabel:string;actionLabel:string;danger?:boolean;
+  title:string;description:string;detail?:string;cancelLabel:string;actionLabel:string;danger?:boolean;
   pending?:boolean;blocked?:boolean;message?:string;cancel:()=>void;confirm:()=>void;
 }) {
   const titleId=useId();
   const descriptionId=useId();
+  const detailId=`${descriptionId}-detail`;
   const contentRef=useRef<HTMLDivElement>(null);
   const confirmRef=useRef<HTMLButtonElement>(null);
 
@@ -163,12 +165,13 @@ export function ConfirmationFrame({dialogRef,cancelRef,title,description,cancelL
     return ()=>dialog?.close();
   },[dialogRef,cancelRef]);
 
-  return <dialog ref={dialogRef} className="confirm-dialog action-confirmation" aria-labelledby={titleId} aria-describedby={descriptionId}
+  return <dialog ref={dialogRef} className="confirm-dialog action-confirmation" aria-labelledby={titleId} aria-describedby={detail ? `${descriptionId} ${detailId}` : descriptionId}
     onCancel={event=>{event.preventDefault();cancel();}}
     onKeyDown={event=>cycleConfirmationFocus(event,contentRef.current,[cancelRef.current,blocked?null:confirmRef.current])}>
     <header className="confirm-dialog-title"><h2 id={titleId}>{title}</h2></header>
     <div className="dialog-content" ref={contentRef} role="region" aria-label="Folgen der Aktion" tabIndex={-1}>
       <p id={descriptionId}>{description}</p>
+      {detail && <p id={detailId}>{detail}</p>}
       {message && <p className="inline-error" role="alert">{message}</p>}
     </div>
     <div className="actions">
@@ -239,6 +242,7 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
   }
 
   return <ConfirmationFrame dialogRef={dialogRef} cancelRef={cancelRef} title={confirmation.title} description={confirmation.description}
+    detail={confirmation.detail}
     cancelLabel={message?'Schließen':'Abbrechen'} actionLabel={pending?'Wird ausgeführt …':confirmation.actionLabel}
     danger={confirmation.danger} pending={pending} blocked={Boolean(request || problem)} message={message} cancel={()=>close()} confirm={confirm}/>;
 }

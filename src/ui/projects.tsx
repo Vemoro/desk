@@ -201,7 +201,8 @@ function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;ru
     <Panel title="Auftrag und Abrechnung" headingRef={stageHeading}><div className="panel-body">
       <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
       <ProjectReferenceForm project={project} run={run}/>
-      <ProjectStageActions project={project} run={run} fallbackFocus={stageHeading}/>
+      <ProjectStageActions project={project} run={run} fallbackFocus={stageHeading}
+        openTaskCount={data.tasks.filter(task=>task.project_id===project.id && task.status!=='done').length}/>
       {haben && <Expand title="Haben-Angebot">
         {project.haben_offer && <p><a href={project.haben_offer.url} target="_blank" rel="noreferrer">Angebot öffnen</a> · {project.haben_offer.status}</p>}
         <Form caption="Angebot abgleichen" revealError
