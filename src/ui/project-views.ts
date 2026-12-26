@@ -21,4 +21,10 @@ export function projectTaskHash(projectId:string,taskId:string) {
   return `${projectHash(projectId,'tasks')}/${taskId}`;
 }
 
+export function projectReservationHash(projectId:string,reservationId:string) {
+  return `${projectHash(projectId,'planning')}/${reservationId}`;
+}
+
+export type ReservationLink={projectId:string;id:string};
+
 export type KanbanCardLink={id:string};

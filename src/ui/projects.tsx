@@ -1,6 +1,5 @@
 import { Field } from './field';
 import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
-import { microsecondsWithinMillisecond } from '../time';
 import { api, calendarDate, downloadBlob, euros, inventoryLabel, inventoryName, isOpenProject, moment, money, name, projectStages, reservationDurationLabel, reservationStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
@@ -15,9 +14,10 @@ import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type KanbanCardLink, type ProjectView } from './project-views';
 import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
-import { localDayRange, useLocalDay } from './local-day';
+import { useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
-import { emptyReservationFilters, matchesReservationQuery, ReservationFilters } from './reservation-filters';
+import { emptyReservationFilters, reservationFilter, ReservationFilters } from './reservation-filters';
+import { ReservationLookupNotice, useLinkedReservationRow, type ReservationLookup } from './linked-reservation';
 import { ReservationExport } from './reservation-export';
 import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
 import { localTimeProblem, parseLocalMinute } from './reservation-period-time';
@@ -161,9 +161,9 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
   return {filtered,contacts,selectedContact,projects,contactOptionLabel};
 }
 
-export function Project({project,data,dataVersion,run,writeFields,flags,accountId,back,tab,cardLink}:{
+export function Project({project,data,dataVersion,run,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
   project:Row;data:Data;dataVersion:number;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
-  tab:ProjectView;cardLink?:KanbanCardLink;
+  tab:ProjectView;cardLink?:KanbanCardLink;reservationLookup?:ReservationLookup;
 }) {
   const title=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{title.current?.focus();},[]);
@@ -176,7 +176,7 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
     {tab==='overview' && <Overview project={project} data={data} run={run} writeFields={writeFields} haben={flags.haben}/>}
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} projects={data.projects} contacts={data.contacts} dataVersion={dataVersion}
       users={data.users} run={run} cardLink={cardLink}/>}
-    {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId}/>}
+    {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId} lookup={reservationLookup}/>}
     {tab==='finance' && <Controlling project={project} data={data} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
     {tab==='history' && <ProjectHistory key={project.id} projectId={project.id}/>}
@@ -215,39 +215,34 @@ function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;ru
   </div>;
 }
 
-type ProjectPlanningProps={project:Row;data:Data;dataVersion:number;run:Run;accountId:string};
+type ProjectPlanningProps={project:Row;data:Data;dataVersion:number;run:Run;accountId:string;lookup?:ReservationLookup};
 
 function Planning(props:ProjectPlanningProps) {
   return <><ProjectReservations {...props}/><ProjectCalculation {...props}/></>;
 }
 
-function overlapsReservationDay(row:Row,{start,end}:ReturnType<typeof localDayRange>) {
-  const bookingEnd=Date.parse(row.ends_at);
-  const submillisecond=row.ends_at_submillisecond ?? microsecondsWithinMillisecond(row.ends_at);
-  return start<end && Date.parse(row.starts_at)<end
-    && (bookingEnd>start || (bookingEnd===start && submillisecond>0));
-}
-
-function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) {
+function ProjectReservations({project,data,run,accountId,lookup}:ProjectPlanningProps) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const [periodEdit,setPeriodEdit]=useState<PeriodEdit>();
   const [filters,setFilters]=useState(emptyReservationFilters);
   const resourceSelector=useRef<HTMLSelectElement>(null);
   const focusedStatusAction=useRef<HTMLButtonElement>(null);
-  const {resource,location,status,day,onlyCheckedOut}=filters;
-  const query=filters.query.trim().toLowerCase();
-  const dayRange=day ? localDayRange(day) : undefined;
+  const link=lookup?.link;
+  const [previousLink,setPreviousLink]=useState(link);
+  if(previousLink!==link) {
+    setPreviousLink(link);
+    if(link) {setConfirmation(undefined);setPeriodEdit(undefined);}
+  }
+
   const equipmentIds=new Set(data.items.filter(item=>item.kind==='equipment').map(item=>item.id));
   const usedReservations=new Set(data.movements.map(movement=>movement.reservation_id));
-  const visibleReservations=data.reservations.filter((row)=>
-    row.project_id===project.id
-    && (!resource || (row.user_id?'user':'item')===resource)
-    && (!location || (!row.user_id && row.location_id===location))
-    && (!status || row.status===status)
-    && (!onlyCheckedOut || (equipmentIds.has(row.item_id) && row.checked_out>0))
-    && (!dayRange || overlapsReservationDay(row,dayRange))
-    && (!query || matchesReservationQuery(row,data.users,data.items,query)));
-  const filtered=Boolean(query || resource || location || status || day || onlyCheckedOut);
+  const filter=reservationFilter(filters,data,equipmentIds);
+  const reservations=data.reservations.filter(row=>row.project_id===project.id);
+  const visibleReservations=reservations.filter(filter.matches);
+  const filtered=Boolean(filters.query.trim() || filters.resource || filters.location || filters.status || filters.day || filters.onlyCheckedOut);
+  const target=link && reservations.find(row=>row.id===link.id);
+  const targetRef=useLinkedReservationRow(target ? link : undefined,Boolean(target && filter.matches(target)),
+    Boolean(confirmation || periodEdit),()=>{if(target) setFilters(filter.show(target));});
 
   useEffect(()=>{
     const button=focusedStatusAction.current;
@@ -280,6 +275,7 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
     {name:'ends_at',label:'Bis',type:'datetime-local',required:true,describedBy,validate:localTimeProblem},
   ];
   return <Panel title="Ressourcenplanung" action={<ReservationExport rows={visibleReservations} data={data}/>}>
+      {lookup && lookup.state!=='ready' && <div className="panel-body"><ReservationLookupNotice lookup={lookup}/></div>}
       <ReservationFilters filters={filters} onChange={setFilters} resourceSelector={resourceSelector}
         locations={data.locations} count={visibleReservations.length} timeZone={timeZone}/>
       <div className="panel-body compact-actions reservation-forms">
@@ -298,7 +294,10 @@ function ProjectReservations({project,data,run,accountId}:ProjectPlanningProps) 
     </div>{filtered && !visibleReservations.length ? <p className="empty">Keine Reservierungen für diese Filter.</p>
     : <Table numeric={[2,3]} headers={['Ressource','Zeitraum','Menge','Noch ausgegeben','Status','Aktion']} rows={visibleReservations.map((row)=>({
       key:row.id,cells:[row.user_id ? name(data.users,row.user_id) : <><span>{inventoryName(data.items,row.item_id)}</span><small>{name(data.locations,row.location_id)}</small></>,
-        <>{moment(row.starts_at)}<small>bis {moment(row.ends_at)}</small>
+        <><span ref={target?.id===row.id ? targetRef : undefined} tabIndex={target?.id===row.id ? -1 : undefined}
+          data-linked-reservation={target?.id===row.id ? '' : undefined}>{target?.id===row.id &&
+            <span className="sr-only">Verlinkte Reservierung · {row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)} · </span>}
+          {moment(row.starts_at)}</span><small>bis {moment(row.ends_at)}</small>
           {Number.isSafeInteger(row.duration_minutes) && row.duration_minutes>=0 && <small>{reservationDurationLabel(row.duration_minutes)}</small>}
         </>,row.quantity,
         equipmentIds.has(row.item_id) ? row.checked_out ?? '–' : '–',

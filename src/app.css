@@ -149,6 +149,8 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .week-booking { display:grid; gap:4px; min-width:0; padding:8px; border:1px solid var(--border); border-radius:7px; background:var(--soft); font-size: var(--text-14); }
 .week-booking.week-firm { background:var(--tint); }
 .week-booking .text-button { line-height:1.35; overflow-wrap:anywhere; }
+.week-booking .week-period { justify-self:start; text-decoration:underline; text-underline-offset:2px; }
+tr:has([data-linked-reservation]) > td { background:var(--tint); }
 @media(max-width:1100px) {
   .week-grid { grid-template-columns:1fr; padding:12px 16px; }
   .week-day-empty { display:none; }

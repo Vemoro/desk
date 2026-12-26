@@ -85,7 +85,7 @@ export function useDeskData(resetUi:()=>void) {
     })();
   },[]);
 
-  async function refreshSavedData(session:number) {
+  async function refreshSavedData(session:number,purpose:'after-save'|'reservation'='after-save') {
     const version=savedVersion.current;
     try {
       return await load(session);
@@ -93,8 +93,10 @@ export function useDeskData(resetUi:()=>void) {
       if(session!==sessionVersion.current || version!==savedVersion.current) return false;
       if(error instanceof ApiError && error.status===401) {
         endSession();
-        setNotice({message:'Die Änderung wurde gespeichert. Bitte erneut anmelden, um die Ansicht zu aktualisieren.',error:false});
-      } else {
+        const message=purpose==='reservation' ? 'Bitte erneut anmelden, um die Reservierung zu öffnen.'
+          : 'Die Änderung wurde gespeichert. Bitte erneut anmelden, um die Ansicht zu aktualisieren.';
+        setNotice({message,error:false});
+      } else if(purpose==='after-save' || displayedSavedVersion.current!==version) {
         setRefreshRequired(true);
       }
       return false;
@@ -115,7 +117,7 @@ export function useDeskData(resetUi:()=>void) {
   );
   const {signIn,logout}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
   return {person,data:snapshot.data,dataVersion:snapshot.version,flags,notice,setNotice,refreshRequired,refreshing,
-    confirmationRequests,signIn,logout,endSession,retryRefresh,run,writeFieldsForProject};
+    confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
 
 type LoadDeskData = (session:number)=>Promise<boolean>;

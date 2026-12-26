@@ -15,6 +15,7 @@ import { Navigation, sections } from './navigation';
 import { settingsArea } from './settings-navigation';
 import { useDeskLocation } from './desk-location';
 import type { RequestContactSwitch } from './contact-draft-navigation';
+import { ReservationLookupNotice, useReservationLookup } from './linked-reservation';
 import type { SearchTarget } from './global-search';
 
 export function Desk() {
@@ -25,15 +26,19 @@ export function Desk() {
   const [theme,setTheme]=useState('light');
   const contactDraft=useRef<RequestContactSwitch>(null);
   const closeSearch=useRef<()=>void>(null);
-  const {person,data,dataVersion,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,run,writeFieldsForProject}=useDeskData(()=>{
+  const {person,data,dataVersion,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
     setProjectFilters(defaultProjectFilters);
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
     setPlanningSearch('');
   });
-  const {section,detailId,view,cardLink,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
+  const {section,detailId,view,cardLink,reservationLink,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
+
+  const lookup=useReservationLookup(reservationLink,person?.id,
+    Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
+    loadLinkedReservation);
 
   useEffect(()=>{
     const current=localStorage.getItem('desk-theme');
@@ -72,8 +77,10 @@ export function Desk() {
       {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
       {section==='dashboard' && <Dashboard data={data} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
-      {section==='projects' && projectId && !project && <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>}
-      {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} project={project} data={data} dataVersion={dataVersion}
+      {section==='projects' && projectId && !project && (lookup
+        ? <ReservationLookupNotice lookup={lookup} missingProject/>
+        : <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>)}
+      {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} reservationLookup={lookup} project={project} data={data} dataVersion={dataVersion}
         run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
         :<Projects accountId={person.id} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
           select={(id)=>navigate('projects',id)} openContacts={()=>{
@@ -82,7 +89,7 @@ export function Desk() {
             window.scrollTo(0,0);
           }}/>)}
       {section==='planning' && <WeeklyPlanning selectedWeek={planningWeek} onWeek={setPlanningWeek}
-        search={planningSearch} onSearch={setPlanningSearch} onSessionExpired={()=>{
+        search={planningSearch} onSearch={setPlanningSearch} returnLink={planningReturn} onSessionExpired={()=>{
         endSession();
         setNotice({message:'Bitte erneut anmelden, um die Wochenplanung zu öffnen.',error:false});
       }} openProject={id=>{
