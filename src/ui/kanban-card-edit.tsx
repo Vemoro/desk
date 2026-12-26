@@ -2,6 +2,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { taskFieldConflictResponse, taskFieldNames, taskStatus, type TaskFieldValues } from '../server/contracts';
 import { isNoteText, normalizeNotes, notesLimit } from '../text-notes';
 import { ApiError, calendarDate, taskStages, type Row } from './client';
+import { Field } from './field';
+import { projectTaskHash } from './project-views';
 import { Form, options } from './widgets';
 
 export type TaskFields=Required<TaskFieldValues>;
@@ -61,8 +63,8 @@ function conflictValue(field:keyof TaskFields,value:string|null,users:Row[]) {
   return value;
 }
 
-export function EditCardForm({task,users,submit,refreshBoard}:{
-  task:Row;users:Row[];submit:(patch:Patch|undefined)=>Promise<boolean>;refreshBoard:()=>Promise<boolean>;
+export function EditCardForm({projectId,task,users,submit,refreshBoard}:{
+  projectId:string;task:Row;users:Row[];submit:(patch:Patch|undefined)=>Promise<boolean>;refreshBoard:()=>Promise<boolean>;
 }) {
   const [baseline,setBaseline]=useState(()=>taskFields(task));
   const [draft,setDraft]=useState(()=>visibleValues(baseline));
@@ -127,5 +129,40 @@ export function EditCardForm({task,users,submit,refreshBoard}:{
         <button type="button" onClick={()=>adopt(true)}>Entwurf behalten</button>
       </div>
     </>}
+    <CardLinkCopy key={task.id} projectId={projectId} taskId={task.id}/>
   </Form>;
+}
+
+type CopyFeedback = {state:'idle'|'pending'|'copied'} | {state:'manual';url:string};
+const copyMessages={
+  idle:'',
+  pending:'Kartenlink wird kopiert …',
+  copied:'Kartenlink kopiert.',
+  manual:'Adresse im Feld auswählen und kopieren.',
+};
+
+function CardLinkCopy({projectId,taskId}:{projectId:string;taskId:string}) {
+  const [feedback,setFeedback]=useState<CopyFeedback>({state:'idle'});
+
+  async function copy() {
+    if(feedback.state==='pending') return;
+    const url=new URL(window.location.origin);
+    url.pathname=window.location.pathname;
+    url.hash=projectTaskHash(projectId,taskId);
+    setFeedback({state:'pending'});
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setFeedback({state:'copied'});
+    } catch {
+      setFeedback({state:'manual',url:url.href});
+    }
+  }
+
+  return <div className="task-link-copy">
+    <button type="button" aria-disabled={feedback.state==='pending' || undefined} onClick={copy}>Link zur Karte kopieren</button>
+    <small role="status">{copyMessages[feedback.state]}</small>
+    {feedback.state==='manual' && <Field label="Adresse der Karte">{props=>
+      <textarea {...props} rows={2} readOnly value={feedback.url} onFocus={event=>event.currentTarget.select()}/>
+    }</Field>}
+  </div>;
 }
