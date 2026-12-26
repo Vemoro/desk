@@ -264,8 +264,13 @@ test('Bestandsminderung erhält offene Verbrauchsmengen und die höchste gleichz
   for(const kind of ['equipment','consumable'] as const) {
     const desk=await warehouse(kind);
     await body(await desk.receive(10),201);
-    const firstBooking=await desk.reserve(3,'2001-07-12T10:00:00Z','2097-07-12T12:00:00Z');
-    const nextBooking=await desk.reserve(5,'2097-07-12T12:00:00Z','2097-07-12T18:00:00Z');
+    // Keep active bookings short so other tests can query an unrelated week.
+    const now=Date.now();
+    const starts=new Date(now-3_600_000).toISOString();
+    const changeover=new Date(now+3_600_000).toISOString();
+    const ends=new Date(now+7_200_000).toISOString();
+    const firstBooking=await desk.reserve(3,starts,changeover);
+    const nextBooking=await desk.reserve(5,changeover,ends);
     await body(await desk.setFirm(firstBooking));
     await body(await desk.setFirm(nextBooking));
     const state=await desk.read();
@@ -429,7 +434,8 @@ test('Rückgabe und Verbrauchskorrektur bleiben am vollen Lagerplatz vollständi
   for(const kind of ['equipment','consumable'] as const) {
     const desk=await warehouse(kind);
     await body(await desk.receive(2),201);
-    const booking=await desk.reserve(2,'2001-07-12T10:00:00Z','2097-07-12T12:00:00Z');
+    const now=Date.now();
+    const booking=await desk.reserve(2,new Date(now-3_600_000).toISOString(),new Date(now+3_600_000).toISOString());
     await body(await desk.setFirm(booking));
     const outgoing=await body<{id:string}>(await desk.movement(kind==='equipment'?'issue':'consume',booking),201);
     await body(await desk.submit((await desk.read()).revision,maxCount),201);
