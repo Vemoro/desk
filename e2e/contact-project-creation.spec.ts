@@ -141,7 +141,8 @@ test.describe('Projektanlage per Touch',()=>{
     await openContact(page,'Kontor West');
     const region=contactProjects(page);
     const detail=page.getByRole('region',{name:'Kontor West',exact:true});
-    const note=detail.getByRole('textbox',{name:'Notiz',exact:true});
+    const note=detail.getByLabel('Notiz',{exact:true});
+    await expect(note).toHaveCount(1);
     await note.fill('Entwurf der Kontaktnotiz');
     await region.getByLabel('Projektnamen suchen').fill('Ausblendender Filter');
     await region.getByLabel('Projektstatus filtern').selectOption('closed');
@@ -149,7 +150,8 @@ test.describe('Projektanlage per Touch',()=>{
     const entry=region.getByText('Neues Projekt',{exact:true});
     await entry.tap();
     await region.getByRole('button',{name:'Schließen',exact:true}).tap();
-    await expect(region.getByLabel('Projektname',{exact:true})).toBeHidden();
+    await expect(region.getByLabel('Projektname',{exact:true})).toHaveCount(0);
+    await expect(note).toHaveCount(1);
     await expect(entry).toBeFocused();
     expect(await storedProjects(page,'Muster Touch-Projekt')).toEqual([]);
 

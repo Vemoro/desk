@@ -8,6 +8,7 @@ export function ProjectCreation({accountId,contacts=[],contact,details,run,selec
   run:Run; select:(id:string,name:string)=>void; confirmedId?:string;
 }) {
   const selectedContact=contact && contactChoices([contact])[0];
+  const [expanded,setExpanded]=useState(false);
   const retryScope=`projects:${accountId}:create` + (contact?':'+contact.id:'');
   useEffect(()=>{
     if(details.current && hasPendingWrite(retryScope)) details.current.open=true;
@@ -28,16 +29,18 @@ export function ProjectCreation({accountId,contacts=[],contact,details,run,selec
     return saved;
   }
 
-  return <Expand title={contact?'Neues Projekt':'Projekt anlegen'} detailsRef={details}>
-    {selectedContact && <p className="subtle">Interessent <strong>{[selectedContact.label,selectedContact.detail].filter(Boolean).join(' · ')}</strong></p>}
-    <Form key={confirmedId} caption="Projekt speichern" retryScope={retryScope} retryNote="Ein neuer Vorgang kann ein weiteres Projekt anlegen."
-      rejectionStatuses={[400,403,409]} revealError fields={[
-      {name:'name',label:'Projektname',required:true},
-      ...(contact?[]:[{name:'contact_id',label:'Interessent',searchChoices:contactChoices(contacts),required:true}]),
-      {name:'due',label:'Termin',type:'date'},
-      {name:'notes',label:'Notiz',type:'textarea'},
-    ]} submit={submit}/>
-    {contact && <button type="button" onClick={()=>closeProjectForm(details.current,true)}>Schließen</button>}
+  return <Expand title={contact?'Neues Projekt':'Projekt anlegen'} detailsRef={details} onToggle={contact?setExpanded:undefined}>
+    {(!contact || expanded) && <>
+      {selectedContact && <p className="subtle">Interessent <strong>{[selectedContact.label,selectedContact.detail].filter(Boolean).join(' · ')}</strong></p>}
+      <Form key={confirmedId} caption="Projekt speichern" retryScope={retryScope} retryNote="Ein neuer Vorgang kann ein weiteres Projekt anlegen."
+        rejectionStatuses={[400,403,409]} revealError fields={[
+        {name:'name',label:'Projektname',required:true},
+        ...(contact?[]:[{name:'contact_id',label:'Interessent',searchChoices:contactChoices(contacts),required:true}]),
+        {name:'due',label:'Termin',type:'date'},
+        {name:'notes',label:'Notiz',type:'textarea'},
+      ]} submit={submit}/>
+      {contact && <button type="button" onClick={()=>closeProjectForm(details.current,true)}>Schließen</button>}
+    </>}
   </Expand>;
 }
 
