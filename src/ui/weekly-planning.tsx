@@ -89,11 +89,11 @@ function WeekSearch({search,setSearch}:{search:string;setSearch:(value:string)=>
   </>;
 }
 
-export function WeeklyPlanning({selectedWeek,onWeek,openProject,onSessionExpired}:{
-  selectedWeek:string | undefined; onWeek:(week:string)=>void; openProject:(id:string)=>void; onSessionExpired:()=>void;
+export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,onSessionExpired}:{
+  selectedWeek:string | undefined; onWeek:(week:string)=>void; search:string; onSearch:(value:string)=>void;
+  openProject:(id:string)=>void; onSessionExpired:()=>void;
 }) {
   const [attempt,setAttempt]=useState(0);
-  const [search,setSearch]=useState('');
   const [result,setResult]=useState<{from:string; bookings:PlanningBooking[]; error:string}>();
   const today=selectedWeek?new Date(`${selectedWeek}T12:00:00`):new Date();
   const monday=startOfWeek(today);
@@ -144,7 +144,7 @@ export function WeeklyPlanning({selectedWeek,onWeek,openProject,onSessionExpired
           </div>
           <Field label="Datum der Woche">{props=><input {...props} type="date" value={days[0].key} onChange={event=>choose(new Date(`${event.target.value}T12:00:00`))}/>}</Field>
         </div>
-        <WeekSearch search={search} setSearch={setSearch}/>
+        <WeekSearch search={search} setSearch={onSearch}/>
         {!current && <p className="subtle" role="status">Reservierungen werden geladen …</p>}
         {current?.error && <div className="actions">
           <p className="inline-error" role="alert">{current.error}</p>
