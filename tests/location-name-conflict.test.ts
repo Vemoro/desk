@@ -1,4 +1,5 @@
 import { expect,test } from 'bun:test';
+import type { StockBalance } from '../src/server/stock-minimum-contracts';
 
 if(!process.env.DATABASE_URL || !new URL(process.env.DATABASE_URL).pathname.endsWith('_test')) {
   throw new Error('Tests benötigen eine isolierte DATABASE_URL mit Endung _test.');
@@ -195,15 +196,13 @@ test('Umbenennen erhält Lagerort-ID, Bestand, Reservierung und Bewegung',()=>wi
     const stock=async ()=>{
       const response=await request('/stock',writer);
       expect(response.status).toBe(200);
-      const entries=await response.json() as {
-        item_id:string;location_id:string;physical:number;reserved:number;free:number;
-      }[];
+      const entries=await response.json() as StockBalance[];
       return entries.find(row=>row.location_id===id);
     };
     const booking=()=>first(db,'SELECT * FROM reservations WHERE id=$1',[reservation]);
     const receipt=()=>first(db,'SELECT * FROM movements WHERE id=$1',[movement]);
     const [beforeStock,beforeBooking,beforeReceipt]=await Promise.all([stock(),booking(),receipt()]);
-    expect(beforeStock).toEqual({item_id:item,location_id:id,physical:8,reserved:3,free:5});
+    expect(beforeStock).toEqual({item_id:item,location_id:id,physical:8,reserved:3,free:5,minimum:null,below_minimum:false});
     expect(beforeBooking).toMatchObject({id:reservation,location_id:id});
     expect(beforeReceipt).toMatchObject({id:movement,location_id:id});
 
