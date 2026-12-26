@@ -9,6 +9,8 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { projectHash } from './project-views';
 import { articleChoices } from './object-choice';
 import { WarehouseBooking } from './warehouse-booking';
+import { WarehouseCount } from './warehouse-count';
+import { CountMovementAction, CountMovementDialog } from './warehouse-count-history';
 import { WarehouseLocationRename } from './warehouse-location-rename';
 import { PhysicalStock, WarehouseMinimum } from './warehouse-minimum';
 import { WarehouseTransfer } from './warehouse-transfer';
@@ -21,7 +23,7 @@ export function Warehouse(props:WarehouseMovementProps) {
   return <>
     <WarehouseStock {...props} bookings={bookings}/>
     <OpenCheckouts data={props.data} bookings={bookings}/>
-    <WarehouseMovements {...props}/>
+    <WarehouseMovements key={props.accountId} {...props}/>
   </>;
 }
 
@@ -58,6 +60,7 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
     <Panel title="Bestand je Lagerort" action={<div className="actions">
       <WarehouseLocationRename locations={data.locations} run={run}/>
       <WarehouseMinimum key={accountId} items={data.items} locations={data.locations} run={run} accountId={accountId}/>
+      <WarehouseCount key={`count:${accountId}`} data={data} run={run} accountId={accountId}/>
     </div>}>
     <div className="panel-body compact-actions">
       <Expand title="Lagerort anlegen" detailsRef={addLocation}><Form caption="Lagerort speichern" fields={[{name:'name',label:'Lagerort',required:true}]}
@@ -255,18 +258,13 @@ function correctionTotals(movements:Data['movements']) {
   return totals;
 }
 
-function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovementProps) {
-  const [correctionId,setCorrectionId]=useState('');
-  const [writingCorrection,setWritingCorrection]=useState('');
-  const restoreFocus=useCorrectionFocus(data.movements,correctionId,writingCorrection);
-  const correctionProgress=writingCorrection ? `korrektur-laeuft-${writingCorrection}` : undefined;
+function filterMovements(data:Data,filters:MovementFilterValues) {
   const {kind,project,location}=filters;
   const from=Number(filters.from.replaceAll('-',''));
   const to=Number(filters.to.replaceAll('-',''));
   const invalidRange=Boolean(from && to && from>to);
   const term=filters.query.trim().toLowerCase();
   const items=new Map(data.items.map(item=>[item.id,item]));
-  const projectsById=new Map(data.projects.map(project=>[project.id,project]));
   const visibleMovements=invalidRange ? [] : data.movements.filter(row=>{
     const item=items.get(row.item_id);
     return (!kind || row.action===kind)
@@ -276,6 +274,17 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
       && (!term || [item?.name,item?.code,item?.inventory_number,row.delivery_reference]
         .some(value=>value?.toLowerCase().includes(term)));
   });
+  return {visibleMovements,invalidRange};
+}
+
+function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovementProps) {
+  const [openedCount,setOpenedCount]=useState<{id:string;trigger:HTMLButtonElement}>();
+  const [correctionId,setCorrectionId]=useState('');
+  const [writingCorrection,setWritingCorrection]=useState('');
+  const restoreFocus=useCorrectionFocus(data.movements,correctionId,writingCorrection);
+  const correctionProgress=writingCorrection ? `korrektur-laeuft-${writingCorrection}` : undefined;
+  const projectsById=new Map(data.projects.map(project=>[project.id,project]));
+  const {visibleMovements,invalidRange}=filterMovements(data,filters);
   const visibleMovementIds=new Set(visibleMovements.map(row=>row.id));
   const progressOutsideRow=Boolean(writingCorrection && !visibleMovementIds.has(writingCorrection));
   // Keep an open correction mounted until it closes, including while its row is filtered out.
@@ -312,6 +321,7 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
           <span id={`artikel-bewegung-${row.id}`}>{inventoryName(data.items,row.item_id)}</span>,name(data.locations,row.location_id),
           linkedProject ? <a href={projectHash(linkedProject.id)}>{linkedProject.name}</a> : '–',row.quantity,
           row.delivery_reference ? <span className="delivery-reference">{row.delivery_reference}</span> : '–',name(data.users,row.actor_id),
+          row.stock_count_id ? <CountMovementAction row={row} open={setOpenedCount}/> :
           correctable && (remaining > 0 || hasPendingWrite(correctionScope) ? <div>
             <RowActions><button type="button" data-correction-action aria-expanded={correctionId===row.id} disabled={Boolean(writingCorrection)}
               aria-describedby={correctionProgress??`artikel-bewegung-${row.id} bewegung-${row.id}`}
@@ -339,6 +349,8 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
             : row.transfer_id ? '–' : <span className="subtle">Vollständig korrigiert</span>),
         ]};
       })}/>}
+      {openedCount && <CountMovementDialog countId={openedCount.id} trigger={openedCount.trigger}
+        dismiss={()=>setOpenedCount(undefined)} data={data}/>}
       {!invalidRange && visibleMovements.length===0 && <p className="empty" role="status">{data.movements.length?'Keine Lagerbewegungen für diese Filter.':'Es gibt keine Lagerbewegungen.'}</p>}
     </Panel>;
 }

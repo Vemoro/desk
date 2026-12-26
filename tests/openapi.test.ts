@@ -229,7 +229,8 @@ test('OpenAPI verlangt die angezeigte Haben-Adresse bei einer Konfliktentscheidu
 
 test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
-  const paginated=new Set(['contacts','projects','projects~1{id}~1history','projects~1{id}~1timeline','tasks','lines','locations','items','reservations','planning~1reservations','movements','costs']);
+  const paginated=new Set(['contacts','projects','projects~1{id}~1history','projects~1{id}~1timeline','tasks','lines','locations','items','reservations','planning~1reservations','movements','costs',
+    'stock~1counts~1{item_id}~1{location_id}~1history']);
   for(const [path,value] of byPath){
     const operation=/^\/paths\/~1([^/]+)\/(?:get|post|patch|delete)\/parameters$/.exec(path);
     if(!operation) continue;

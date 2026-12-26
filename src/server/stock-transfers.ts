@@ -2,7 +2,8 @@ import type { z } from 'zod';
 import type { stockTransferInput } from './contracts';
 import { first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
-import { item, physical, planningWrite, reservedCapacity } from './stock';
+import { item, planningWrite, reservedCapacity } from './stock';
+import { physical, requirePhysicalRoom } from './stock-balance';
 
 type Transfer = z.infer<typeof stockTransferInput>;
 type TransferMovement = {id:string;action:'transfer_out'|'transfer_in'};
@@ -29,10 +30,8 @@ export async function transferStock(query:Query,input:Transfer,actorId:string,ke
     if (count-reserved<quantity) {
       throw new DeskError(409,'Am Quellort reicht der Bestand nach Abzug der Festreservierungen nicht aus.');
     }
-    const destinationCount=await physical(transaction,item_id,destination_location_id);
-    if (destinationCount>2_147_483_647-quantity) {
-      throw new DeskError(409,'Am Zielort würde der maximal darstellbare Bestand überschritten.');
-    }
+    await requirePhysicalRoom(transaction,item_id,destination_location_id,quantity,
+      'Am Zielort würde der maximal darstellbare Bestand überschritten.');
     const transfer_id=crypto.randomUUID();
     const movements=await rows<TransferMovement>(transaction,
       `INSERT INTO movements (item_id,location_id,actor_id,action,quantity,transfer_id,created_at)

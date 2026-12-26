@@ -5,17 +5,17 @@ import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
-import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, stockTransferInput, stockTransferResponse, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
+import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
 import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
-import { confirmReservationBatch, correctMovement, createMovement, createReservation, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
-import { listMovements } from './stock-ledger';
-import { transferStock } from './stock-transfers';
-import { changeStockMinimum, readStockMinimum, StockMinimumConflict } from './stock-minimums';
-import { stockMinimumInput, stockMinimumState, stockMinimumConflictResponse, stockResponse } from './stock-minimum-contracts';
+import { confirmReservationBatch, createReservation, listPlanningReservations, listReservations, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { StockMinimumConflict } from './stock-minimums';
+import { StockCountConflict } from './stock-counts';
+import { registerStockRoutes } from './api-stock-routes';
+
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchResponse } from './reservation-batch-contract';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
@@ -194,23 +194,11 @@ get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
   ({path})=>readReservationPeriod(id.parse(path[1])),{response:reservationPeriodResponse});
 action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
   ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),{response:reservationPeriodResponse});
-get('/stock','Lagerbestand je Lagerort',()=>listStock(),{response:stockResponse});
-const stockMinimumPath='/stock/minimums/{item_id}/{location_id}';
-get(stockMinimumPath,'Mindestbestand für Artikel und Lagerort lesen',
-  ({path,query})=>readStockMinimum(query,path[2],path[3]),{response:stockMinimumState,notFound:'Artikel oder Lagerort fehlt'});
-action('PATCH',stockMinimumPath,'Mindestbestand setzen oder entfernen',stockMinimumInput,
-  ({path,query},input)=>changeStockMinimum(query,path[2],path[3],input),
-  {expectAccount:true,accountAccess:'shared',response:stockMinimumState,conflictResponse:stockMinimumConflictResponse,notFound:'Artikel oder Lagerort fehlt'});
-action('POST','/stock/transfers','Bestand zwischen Lagerorten umlagern',stockTransferInput,
-  ({actor,requestKey,query},input)=>transferStock(query,input,actor.id,requestKey),
-  {keyed:true,expectAccount:true,accountAccess:'shared',response:stockTransferResponse,notFound:'Artikel oder Lagerort fehlt'});
-get('/movements','Lagerbewegungen',context=>listMovements(context.limit,context.offset,readListCursor(context)),{
-  pageOrder:'Zeitpunkt absteigend, ID',
-  queryParameters:{cursor:movementCursor},
-});
-action('POST','/movements','Lagerbewegung erfassen',movementInput,({actor,requestKey},input)=>createMovement(input,actor.id,requestKey),{keyed:true});
-action('POST','/movements/{id}/corrections','Wareneingang oder Verbrauch korrigieren',movementCorrection,({path,actor,requestKey},input)=>
-  correctMovement(path[1],input,actor.id,requestKey),{keyed:true});
+export type StockRouteRegistration={
+  get:typeof get;action:typeof action;readListCursor:typeof readListCursor;movementCursor:typeof movementCursor;
+};
+
+registerStockRoutes({get,action,readListCursor,movementCursor});
 get('/costs','Ist-Kosten und offene Zuordnungen',context=>listWithCursor('costs',context),{
   pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID ohne cursor',
   queryParameters:{cursor:listCursor},
@@ -318,7 +306,7 @@ export async function handle(request: Request) {
     if(error instanceof CostAssignmentConflict) return json({
       error:error.message,code:error.code,current_assignment:error.current,
     },error.status);
-    if(error instanceof StockMinimumConflict) return json({
+    if(error instanceof StockMinimumConflict || error instanceof StockCountConflict) return json({
       error:error.message,code:error.code,current:error.current,
     },error.status);
     if(error instanceof LocationNameConflict) return json({
