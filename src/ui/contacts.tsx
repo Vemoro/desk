@@ -7,6 +7,7 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { Expand, Form, noWrite, Panel, Pill, Table, type Run } from './widgets';
 import { ContactCreation } from './contact-creation';
 import { ContactEditForm } from './contact-edit';
+import { ContactProjectCreation,type CreatedContactProject } from './project-creation';
 import type { RequestContactSwitch } from './contact-draft-navigation';
 
 function focusContactDetail(panel:HTMLElement|null) {
@@ -79,7 +80,7 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
       <ContactResults visible={visible} search={search} openContact={chooseContact} openCreation={openCreation}
         resetSearch={()=>{setSearch('');contactSearch.current?.focus();}}/>
     </Panel>
-    {contact&&<div id="desk-contact-detail"><ContactDetail contact={contact} dataVersion={dataVersion} projects={projects} run={run} haben={haben}
+    {contact&&<div id="desk-contact-detail"><ContactDetail accountId={accountId} contact={contact} dataVersion={dataVersion} projects={projects} run={run} haben={haben}
       comparison={comparison} sync={sync} detailRef={contactDetail} draftNavigation={draftNavigation} openProject={openProject}/></div>}
   </>;
 }
@@ -116,11 +117,12 @@ function ContactResults({visible,search,openContact,openCreation,resetSearch}:{
   </ListEmpty>;
 }
 
-function ContactDetail({contact,dataVersion,projects,run,haben,comparison,sync,detailRef,draftNavigation,openProject}:{
-  contact:Row; dataVersion:number; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
+function ContactDetail({accountId,contact,dataVersion,projects,run,haben,comparison,sync,detailRef,draftNavigation,openProject}:{
+  accountId:string; contact:Row; dataVersion:number; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
   sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>;
   draftNavigation:RefObject<RequestContactSwitch|null>; openProject:(id:string)=>void;
 }) {
+  const [createdProjects,setCreatedProjects]=useState(()=>new Map<string,CreatedContactProject>());
   return <Panel title={contact.name} focusRef={detailRef}><div className="panel-body">
       <ContactEditForm key={contact.id} contact={contact} dataVersion={dataVersion} run={run} draftNavigation={draftNavigation}/>
       {haben&&<Expand title="Haben-Kontakt">
@@ -139,11 +141,15 @@ function ContactDetail({contact,dataVersion,projects,run,haben,comparison,sync,d
         {comparison&&comparison.action!=='conflict'&&<p role="status">Abgleich abgeschlossen.</p>}
       </Expand>}
     </div>
-      <ContactProjects key={contact.id} projects={projects} openProject={openProject}/>
+      <ContactProjects key={contact.id} accountId={accountId} contact={contact} projects={projects} run={run} openProject={openProject}
+        created={createdProjects.get(contact.id)} onCreated={project=>setCreatedProjects(previous=>new Map(previous).set(contact.id,project))}/>
     </Panel>;
 }
 
-function ContactProjects({projects,openProject}:{projects:Row[];openProject:(id:string)=>void}) {
+function ContactProjects({accountId,contact,projects,run,openProject,created,onCreated}:{
+  accountId:string; contact:Row; projects:Row[]; run:Run; openProject:(id:string)=>void;
+  created?:CreatedContactProject; onCreated:(project:CreatedContactProject)=>void;
+}) {
   const [search,setSearch]=useState('');
   const [status,setStatus]=useState('all');
   const searchFilter=useRef<HTMLInputElement>(null);
@@ -154,6 +160,8 @@ function ContactProjects({projects,openProject}:{projects:Row[];openProject:(id:
   return <section className="contact-projects" aria-labelledby="contact-projects-title">
     <div className="panel-body">
       <h3 id="contact-projects-title">Zugehörige Projekte</h3>
+      <ContactProjectCreation accountId={accountId} contact={contact} run={run} openProject={openProject}
+        created={created} available={projects.some(project=>project.id===created?.id)} onCreated={onCreated}/>
       {projects.length>0&&<Field label="Projektnamen suchen" className="filter">{props=><input {...props} ref={searchFilter}
         type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)}/>}</Field>}
       {projects.length>0&&<Field label="Projektstatus filtern" className="filter">{props=><select {...props} ref={statusFilter} value={status}

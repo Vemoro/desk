@@ -96,8 +96,12 @@ export function Panel({title,subtitle,headingIcon,children,action,focusRef,headi
   </section>;
 }
 
-export function Expand({title,children,detailsRef}:{title:string;children:ReactNode;detailsRef?:RefObject<HTMLDetailsElement|null>}) {
-  return <details className="expand" ref={detailsRef}><summary>{title}</summary><div className="expand-body">{children}</div></details>;
+export function Expand({title,children,detailsRef,onToggle}:{title:string;children:ReactNode;
+  detailsRef?:RefObject<HTMLDetailsElement|null>; onToggle?:(open:boolean)=>void;
+}) {
+  return <details className="expand" ref={detailsRef} onToggle={event=>onToggle?.(event.currentTarget.open)}>
+    <summary>{title}</summary><div className="expand-body">{children}</div>
+  </details>;
 }
 
 export function Table({headers,rows,hidden,numeric=[]}:{
