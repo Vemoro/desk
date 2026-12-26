@@ -157,6 +157,12 @@ Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_projec
 
 Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/timeline?limit=50&cursor=start`. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
 
+### Bestandsliste als CSV herunterladen
+
+Wähle im **Projektlager** unter **Bestand je Lagerort** die gewünschten Filter. **Sichtbaren Bestand als CSV herunterladen** gibt die gefilterten Zeilen in Tabellenreihenfolge aus. Bei leerer Liste ist die Aktion deaktiviert. **Unter Mindestbestand** hilft dir, fehlende Mengen für die Einkaufsabstimmung zu sammeln. Lass **Nur mit freiem Bestand** deaktiviert, wenn Artikel mit Bestand 0 enthalten sein sollen.
+
+Die Datei enthält Artikelnummer, Name, Inventarnummer, Lagerort und die Mengen aus der Liste. Die Fehlmenge entspricht dem Abstand vom physischen Bestand zum Mindestwert und beträgt 0, sobald der Mindestwert erreicht ist. Ohne Mindestwert bleiben beide Felder leer. Die Datei enthält den angezeigten Stand zum Zeitpunkt des Downloads.
+
 ### Bestand je Lagerort abgleichen
 
 Wähle im **Projektlager** unter **Bestand je Lagerort** die Aktion **Bestand abgleichen**. Wähle Artikel und Lagerort, trage die tatsächlich gezählte Menge als ganze Zahl ab 0 ein und begründe die Zählung. **Abweichung prüfen** zeigt den Buchbestand, die gezählte Menge und die Differenz. Prüfe die Angaben und wähle **Zählung speichern**.
