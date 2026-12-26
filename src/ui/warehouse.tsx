@@ -14,6 +14,7 @@ import { CountMovementAction, CountMovementDialog } from './warehouse-count-hist
 import { WarehouseLocationRename } from './warehouse-location-rename';
 import { PhysicalStock, WarehouseMinimum } from './warehouse-minimum';
 import { WarehouseTransfer } from './warehouse-transfer';
+import { downloadWarehouseStock } from './warehouse-stock-export';
 
 type WarehouseProps={data:Data;run:Run;accountId:string};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
@@ -94,6 +95,11 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
         onClick={()=>{
           setStockQuery('');setStockLocation('');setOnlyAvailable(false);setOnlyBelowMinimum(false);stockSearch.current?.focus();
         }}>Filter zurücksetzen</button>
+      <div className="form-action">
+        <button type="button" disabled={!visibleStock.length} onClick={()=>downloadWarehouseStock(visibleStock,data)}>
+          Sichtbaren Bestand als CSV herunterladen
+        </button>
+      </div>
     </div>
     {visibleStock.length ? <Table numeric={[2,3,4]} headers={['Artikel','Lagerort','Physisch','Reserviert','Frei']} rows={visibleStock.map((row)=>({key:`${row.item_id}/${row.location_id}`,cells:[
       inventoryName(data.items,row.item_id),name(data.locations,row.location_id),<PhysicalStock row={row}/>,row.reserved,<strong>{row.free}</strong>,
