@@ -4,6 +4,7 @@ import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
 import { getProject, lockPlanning } from './core';
 import { recordReservation } from './project-history';
+import { ReservationBatchConflict, type reservationBatchInput } from './reservation-batch-contract';
 import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput } from './contracts';
 
 type Reservation = {
@@ -118,10 +119,48 @@ export async function setReservation(id: string, status: 'firm' | 'released', ac
       if (!['confirmed','running'].includes(project.stage)) throw new DeskError(409, 'Zuerst den Auftrag bestätigen.');
       await reserveCapacity(transaction, current);
     }
-    const updated = await first(transaction, `UPDATE reservations SET status=$2 WHERE id=$1 RETURNING ${reservationColumns}`, [id,status]);
-    await recordReservation(transaction,current.project_id,id,actorId,status);
-    return updated;
+    return updateReservationStatus(transaction,current,status,actorId);
   });
+}
+
+async function updateReservationStatus(query:Query,current:Reservation,status:'firm'|'released',actorId?:string) {
+  const updated=await first(query,`UPDATE reservations SET status=$2 WHERE id=$1 RETURNING ${reservationColumns}`,[current.id,status]);
+  await recordReservation(query,current.project_id,current.id,actorId,status);
+  return updated;
+}
+
+export function confirmReservationBatch(transaction:Query,projectId:string,input:z.infer<typeof reservationBatchInput>,actorId:string,key?:string) {
+  const project_id=projectId.toLowerCase();
+  const reservations=input.reservations.map(entry=>({id:entry.id.toLowerCase(),revision:entry.revision.toLowerCase()}))
+    .sort((left,right)=>left.id.localeCompare(right.id,'en'));
+  return planningWrite('reservation-batch',key ? {actorId,key} : undefined,{project_id,reservations},async query=>{
+    const project=await getProject(project_id,query);
+    if(!['confirmed','running'].includes(project.stage)) throw new DeskError(409,'Für die Festbuchung muss der Auftrag bestätigt oder in Durchführung sein.','reservation_batch_project_status');
+    const candidates=await rows<Reservation & {period_revision:string}>(query,
+      `SELECT ${reservationColumns},period_revision FROM reservations WHERE project_id=$1 AND id=ANY($2::uuid[])`,
+      [project_id,reservations.map(entry=>entry.id)]);
+    const byId=new Map(candidates.map(entry=>[entry.id,entry]));
+    const confirmed:string[]=[];
+    const already_firm:string[]=[];
+    for(const entry of reservations) {
+      const current=byId.get(entry.id);
+      if(!current) throw new ReservationBatchConflict(entry.id,'unavailable','Die ausgewählte Reservierung ist in diesem Projekt nicht verfügbar.');
+      if(current.period_revision!==entry.revision) throw new ReservationBatchConflict(entry.id,'changed_period','Der Zeitraum der ausgewählten Reservierung wurde geändert.');
+      if(current.status==='released') throw new ReservationBatchConflict(entry.id,'released','Die ausgewählte Reservierung wurde freigegeben.');
+      if(current.status==='firm') {
+        already_firm.push(entry.id);
+        continue;
+      }
+      try { await reserveCapacity(query,current); }
+      catch(error) {
+        if(error instanceof DeskError && error.status===409) throw new ReservationBatchConflict(entry.id,'capacity',error.message);
+        throw error;
+      }
+      await updateReservationStatus(query,current,'firm',actorId);
+      confirmed.push(entry.id);
+    }
+    return {confirmed,already_firm};
+  },transaction);
 }
 
 type Period = z.infer<typeof reservationPeriodInput>;
@@ -183,8 +222,8 @@ export async function rescheduleReservation(id: string, input: Period, actorId: 
 }
 
 async function planningWrite<T extends object>(operation:string, request:WriteRequest | undefined, input:object | ((query:Query)=>Promise<object>),
-  write:(transaction:Query)=>Promise<T | undefined>) {
-  return db.begin(async (transaction) => {
+  write:(transaction:Query)=>Promise<T | undefined>,existingTransaction?:Query) {
+  async function apply(transaction:Query) {
     await lockPlanning(transaction);
     if (!request) return write(transaction);
     const identity = [request.actorId,operation,request.key];
@@ -201,7 +240,8 @@ async function planningWrite<T extends object>(operation:string, request:WriteRe
       `INSERT INTO stock_write_requests(actor_id,operation,request_key,request_data,response_data)
        VALUES($1,$2,$3,$4::jsonb,$5::jsonb)`,[...identity,payload,response]);
     return response;
-  });
+  }
+  return existingTransaction ? apply(existingTransaction) : db.begin(apply);
 }
 
 export async function createMovement(input: z.infer<typeof movementInput>, actor: string, requestKey?:string) {
@@ -297,7 +337,7 @@ export function listReservations(limit:number,offset:number,cursor?:string) {
   const order=cursor===undefined?'r.starts_at,(r.user_id IS NULL),r.id':'r.id';
   const values=cursor===undefined?[limit,offset]:continuation?[limit,cursor]:[limit];
   return rows(db, `WITH page AS (
-    SELECT ${reservationColumns} FROM reservations r
+    SELECT ${reservationColumns},period_revision FROM reservations r
     ${continuation ? 'WHERE r.id>$2' : ''}
     ORDER BY ${order} LIMIT $1 ${cursor===undefined ? 'OFFSET $2' : ''}
   ), stock_keys AS (

@@ -159,6 +159,12 @@ tr:has([data-linked-reservation]) > td { background:var(--tint); }
 .stock-correction-form { margin-top:12px; }
 .form-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); align-items:end; }
 .reservation-forms .form-grid { align-items:start; }
+.reservation-batch-cell { display:flex; align-items:center; gap:8px; }
+.reservation-batch-check { display:grid; place-items:center; flex:0 0 44px; min-height:44px; cursor:pointer; }
+.reservation-batch-check input { width:18px; height:18px; min-height:0; margin:0; accent-color:var(--accent); }
+.reservation-batch-review { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
+.reservation-batch-result .reservation-batch-review { max-block-size:16rem; overflow:auto; }
+.reservation-batch-review li { display:grid; gap:4px; padding:8px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere; }
 .project-reference-form > label { align-self:start; }
 .project-reference-form .form-action { scroll-margin-block:4px; }
 .movement-filters { grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr)); align-items:start; }

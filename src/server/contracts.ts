@@ -140,6 +140,7 @@ export const reservationListResponse = z.array(z.strictObject({
     + 'Bei Personal und bei vorläufigen oder freigegebenen Reservierungen gilt 0. Das Ausgabezeitfenster gilt separat.'),
   starts_at_submillisecond:z.number().int().min(0).max(999), ends_at_submillisecond:z.number().int().min(0).max(999),
   duration_minutes:z.number().int().nonnegative(),
+  period_revision:id.describe('Zeitraumrevision aus derselben Momentaufnahme wie Beginn und Ende.'),
 }));
 const planningTimestamp = z.iso.datetime({offset:true})
   .regex(/^(?!0000-)(?!.*\.\d{7})/,'Ein Zeitstempel im Jahr 0001 bis 9999 mit bis zu sechs Nachkommastellen ist erforderlich.')

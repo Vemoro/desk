@@ -1,10 +1,10 @@
 import { Field } from './field';
-import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
-import { api, calendarDate, downloadBlob, euros, inventoryLabel, inventoryName, isOpenProject, moment, money, name, projectStages, reservationDurationLabel, reservationStages, type Row } from './client';
+import { useEffect, useId, useRef, useState } from 'react';
+import { api, calendarDate, downloadBlob, euros, isOpenProject, money, name, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
 import { CalculationLineEditor, calculationLineKinds } from './calculation-line-editor';
-import { ConfirmDialog, Expand, Form, options, Panel, Pill, RowActions, Table, type Confirmation, type Run } from './widgets';
+import { ConfirmDialog, Expand, Form, options, Panel, Pill, Table, type Confirmation, type Run } from './widgets';
 import { ProjectHistory } from './project-history';
 import { ProjectReferenceForm } from './project-reference-form';
 import { ProjectStageActions } from './project-stage-actions';
@@ -16,26 +16,16 @@ import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
 import { useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
-import { emptyReservationFilters, reservationFilter, ReservationFilters } from './reservation-filters';
-import { ReservationLookupNotice, useLinkedReservationRow, type ReservationLookup } from './linked-reservation';
-import { ReservationExport } from './reservation-export';
-import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
-import { localTimeProblem, parseLocalMinute } from './reservation-period-time';
-import { WorkStatus } from './work-status';
+import type { ReservationLookup } from './linked-reservation';
+import { ProjectReservations } from './project-reservations';
 import { contactChoices } from './object-choice';
+import { WorkStatus } from './work-status';
 import { ProjectCreation } from './project-creation';
 import { ProjectEditForm } from './project-edit-form';
 import type { ProjectFieldWriter } from './project-field-write';
 
 export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'costs'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
-
-function reservationTimes(values:Record<string,string>) {
-  const start=parseLocalMinute(values.starts_at);
-  const end=parseLocalMinute(values.ends_at);
-  if(!(end>start)) throw new Error('Das Ende muss nach dem Beginn liegen.');
-  return {...values,starts_at:start.toISOString(),ends_at:end.toISOString()};
-}
 
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };
 export const defaultProjectFilters:ProjectFilters = {query:'',stage:'all',due:'all',contactId:'',sort:'standard'};
@@ -219,122 +209,6 @@ type ProjectPlanningProps={project:Row;data:Data;dataVersion:number;run:Run;acco
 
 function Planning(props:ProjectPlanningProps) {
   return <><ProjectReservations {...props}/><ProjectCalculation {...props}/></>;
-}
-
-function ProjectReservations({project,data,run,accountId,lookup}:ProjectPlanningProps) {
-  const [confirmation,setConfirmation]=useState<Confirmation>();
-  const [periodEdit,setPeriodEdit]=useState<PeriodEdit>();
-  const [filters,setFilters]=useState(emptyReservationFilters);
-  const resourceSelector=useRef<HTMLSelectElement>(null);
-  const focusedStatusAction=useRef<HTMLButtonElement>(null);
-  const link=lookup?.link;
-  const [previousLink,setPreviousLink]=useState(link);
-  if(previousLink!==link) {
-    setPreviousLink(link);
-    if(link) {setConfirmation(undefined);setPeriodEdit(undefined);}
-  }
-
-  const equipmentIds=new Set(data.items.filter(item=>item.kind==='equipment').map(item=>item.id));
-  const usedReservations=new Set(data.movements.map(movement=>movement.reservation_id));
-  const filter=reservationFilter(filters,data,equipmentIds);
-  const reservations=data.reservations.filter(row=>row.project_id===project.id);
-  const visibleReservations=reservations.filter(filter.matches);
-  const filtered=Boolean(filters.query.trim() || filters.resource || filters.location || filters.status || filters.day || filters.onlyCheckedOut);
-  const target=link && reservations.find(row=>row.id===link.id);
-  const targetRef=useLinkedReservationRow(target ? link : undefined,Boolean(target && filter.matches(target)),
-    Boolean(confirmation || periodEdit),()=>{if(target) setFilters(filter.show(target));});
-
-  useEffect(()=>{
-    const button=focusedStatusAction.current;
-    if(!button || button.isConnected) return;
-    focusedStatusAction.current=null;
-    if(document.activeElement===document.body) {
-      resourceSelector.current?.focus();
-    }
-  },[data.reservations]);
-
-  function rememberStatusFocus(event:FocusEvent<HTMLButtonElement>) {
-    focusedStatusAction.current=event.currentTarget;
-  }
-
-  function forgetStatusFocus(event:FocusEvent<HTMLButtonElement>) {
-    if(event.relatedTarget && focusedStatusAction.current===event.currentTarget) {
-      focusedStatusAction.current=null;
-    }
-  }
-
-  const activePeople=options(data.users.filter(person=>!person.blocked));
-  const blockedPeople=new Set(data.users.filter(person=>person.blocked).map(person=>person.id));
-  const personTimeZoneId=useId();
-  const inventoryTimeZoneId=useId();
-  const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const timeZoneHint=`Die Zeitzone für neue Eingaben ist ${timeZone}.`;
-  const retryNote='Die Wiederholung verwendet die ursprünglich bestätigten Zeitpunkte.';
-  const timeFields=(describedBy:string)=>[
-    {name:'starts_at',label:'Von',type:'datetime-local',required:true,describedBy,validate:localTimeProblem},
-    {name:'ends_at',label:'Bis',type:'datetime-local',required:true,describedBy,validate:localTimeProblem},
-  ];
-  return <Panel title="Ressourcenplanung" action={<ReservationExport rows={visibleReservations} data={data}/>}>
-      {lookup && lookup.state!=='ready' && <div className="panel-body"><ReservationLookupNotice lookup={lookup}/></div>}
-      <ReservationFilters filters={filters} onChange={setFilters} resourceSelector={resourceSelector}
-        locations={data.locations} count={visibleReservations.length} timeZone={timeZone}/>
-      <div className="panel-body compact-actions reservation-forms">
-      <Expand title="Personal vormerken"><Form caption="Person vormerken" retryScope={`reservations:${accountId}:${project.id}:person`} prepare={reservationTimes} retryNote={retryNote} fields={[
-        {name:'user_id',label:'Person',choices:activePeople,required:true},...timeFields(personTimeZoneId),
-      ]} submit={(v,key)=>run(()=>api('reservations','POST',{...v,project_id:project.id,quantity:1},key),'Person vorgemerkt.',{reportWriteRejection:true})}>
-        <p id={personTimeZoneId} className="subtle wide">{timeZoneHint}</p>
-      </Form></Expand>
-      <Expand title="Inventar vormerken"><Form caption="Inventar vormerken" retryScope={`reservations:${accountId}:${project.id}:item`} prepare={reservationTimes} retryNote={retryNote} fields={[
-        {name:'item_id',label:'Artikel',choices:options(data.items,inventoryLabel),required:true},
-        {name:'location_id',label:'Lagerort',choices:options(data.locations),required:true},
-        {name:'quantity',label:'Menge',type:'number',value:1,min:1,required:true},...timeFields(inventoryTimeZoneId),
-      ]} submit={(v,key)=>run(()=>api('reservations','POST',{...v,project_id:project.id,quantity:Number(v.quantity)},key),'Inventar vorgemerkt.',{reportWriteRejection:true})}>
-        <p id={inventoryTimeZoneId} className="subtle wide">{timeZoneHint}</p>
-      </Form></Expand>
-    </div>{filtered && !visibleReservations.length ? <p className="empty">Keine Reservierungen für diese Filter.</p>
-    : <Table numeric={[2,3]} headers={['Ressource','Zeitraum','Menge','Noch ausgegeben','Status','Aktion']} rows={visibleReservations.map((row)=>({
-      key:row.id,cells:[row.user_id ? name(data.users,row.user_id) : <><span>{inventoryName(data.items,row.item_id)}</span><small>{name(data.locations,row.location_id)}</small></>,
-        <><span ref={target?.id===row.id ? targetRef : undefined} tabIndex={target?.id===row.id ? -1 : undefined}
-          data-linked-reservation={target?.id===row.id ? '' : undefined}>{target?.id===row.id &&
-            <span className="sr-only">Verlinkte Reservierung · {row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)} · </span>}
-          {moment(row.starts_at)}</span><small>bis {moment(row.ends_at)}</small>
-          {Number.isSafeInteger(row.duration_minutes) && row.duration_minutes>=0 && <small>{reservationDurationLabel(row.duration_minutes)}</small>}
-        </>,row.quantity,
-        equipmentIds.has(row.item_id) ? row.checked_out ?? '–' : '–',
-        <WorkStatus label={reservationStages[row.status]} role={row.status==='tentative'?'waiting':row.status==='firm'?'active':'neutral'}/>,
-        <ReservationActions row={row} resource={row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)}
-          location={row.item_id?name(data.locations,row.location_id):undefined}
-          canBook={['confirmed','running'].includes(project.stage)} blocked={blockedPeople.has(row.user_id)}
-          canReschedule={isOpenProject(project.stage) && !usedReservations.has(row.id)}
-          onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation} editPeriod={setPeriodEdit}/>],
-    }))}/>}{confirmation && <ConfirmDialog confirmation={confirmation} run={run}
-      dismiss={()=>setConfirmation(undefined)} fallbackFocus={resourceSelector}/>}
-    {periodEdit && <ReservationPeriodDialog edit={periodEdit} run={run}
-      dismiss={()=>setPeriodEdit(undefined)} fallbackFocus={resourceSelector}/>}</Panel>;
-}
-
-function ReservationActions({row,resource,location,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
-  row:Row;resource:string;location?:string;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
-  confirm:(confirmation:Confirmation)=>void;editPeriod:(edit:PeriodEdit)=>void;
-  onFocus:(event:FocusEvent<HTMLButtonElement>)=>void;onBlur:(event:FocusEvent<HTMLButtonElement>)=>void;
-}) {
-  const context=useId();
-  if(row.status==='released') return null;
-  const reservation=[resource,location,`${moment(row.starts_at)} bis ${moment(row.ends_at)}`].filter(Boolean).join(' · ');
-  return <RowActions>
-    <span id={context} className="sr-only">{reservation}</span>
-    {canReschedule && !blocked && Date.parse(row.starts_at)>Date.now() &&
-      <button type="button" aria-describedby={context} onFocus={onFocus} onBlur={onBlur}
-        onClick={event=>editPeriod({id:row.id,resource,trigger:event.currentTarget})}>Zeitraum ändern</button>}
-    <button type="button" className="danger" aria-describedby={context} onFocus={onFocus} onBlur={onBlur} onClick={event=>confirm({
-      actionKey:`reservation-release:${row.id}`,title:'Reservierung freigeben',actionLabel:'Reservierung freigeben',danger:true,
-      description:`Die Reservierung „${reservation}“ wird freigegeben. Wenn du die Ressource wieder einplanen möchtest, lege eine neue Reservierung an.`,
-      trigger:event.currentTarget,submit:()=>api(`reservations/${row.id}`,'PATCH',{status:'released'}),feedback:'Reservierung freigegeben.',
-    })}>Freigeben</button>
-    {row.status==='tentative' && canBook && (blocked ? <span className="subtle">Konto gesperrt</span>
-      : <button type="button" aria-describedby={context} onFocus={onFocus} onBlur={onBlur}
-        onClick={()=>run(()=>api(`reservations/${row.id}`,'PATCH',{status:'firm'}),'Fest reserviert.')}>Fest reservieren</button>)}
-  </RowActions>;
 }
 
 function CalculationTotals({lines}:{lines:Row[]}) {

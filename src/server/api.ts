@@ -11,7 +11,8 @@ import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskR
 import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
-import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { confirmReservationBatch, correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchResponse } from './reservation-batch-contract';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
 import { checkZammadConnection, conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
@@ -181,6 +182,9 @@ get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',contex
 action('POST','/reservations','Ressource vormerken',reservationInput,({actor,requestKey},input)=>
   createReservation(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true});
 action('PATCH','/reservations/{id}','Reservierung festlegen oder freigeben',reservationStatus,({actor,path},input)=>setReservation(path[1],input.status,actor.id));
+action('POST','/projects/{id}/reservations/confirm','Vormerkungen gemeinsam fest reservieren',reservationBatchInput,
+  ({actor,path,requestKey,query},input)=>confirmReservationBatch(query,id.parse(path[1]),input,actor.id,requestKey),
+  {keyed:true,expectAccount:true,accountAccess:'shared',successStatus:200,response:reservationBatchResponse,conflictResponse:reservationBatchConflictResponse});
 get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
   ({path})=>readReservationPeriod(id.parse(path[1])),{response:reservationPeriodResponse});
 action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
@@ -306,6 +310,9 @@ export async function handle(request: Request) {
     if(error instanceof ContactFieldConflict || error instanceof TaskFieldConflict) return json({
       error:error.message,code:error.code,current_fields:error.currentFields,
     },error.status);
+    if(error instanceof ReservationBatchConflict) return json({
+      error:error.message,code:error.code,reservation_id:error.reservationId,reason:error.reason,
+    },error.status);
     if (error instanceof DeskError) return json({ error:error.message, ...(error.code ? {code:error.code} : {}) },error.status);
     if (error instanceof z.ZodError) return json({ error:error.issues.map((issue)=>`${issue.path.join('.') || 'Eingabe'}: ${issue.message}`).join('; '),code:'invalid_input' },400);
     const databaseError = error as { errno?:string; code?:string; constraint?:string };
@@ -349,7 +356,7 @@ function openApi() {
         ...(op.keyed ? [{name:requestKeyHeader,in:'header',required:false,schema:z.toJSONSchema(requestKeySchema.unwrap()),
           description:'Für Wiederholungen derselben Eingabe beibehalten. Ein Schlüssel gilt pro Konto und Endpunkt. Desk liefert die ursprüngliche Antwort. Andere gültige Angaben ergeben HTTP 409, wenn sie sich nach der Normalisierung unterscheiden. Ein ungültiger Request-Body ergibt HTTP 400.'}] : []),
         ...(op.expectAccount ? [{name:expectedAccountHeader,in:'header',required:false,schema:z.toJSONSchema(id),
-          description:'Erwartete Konto-ID. Bei einem anderen angemeldeten Konto wird die Anlage mit HTTP 403 abgewiesen.'}] : []),
+          description:'Erwartete Konto-ID. Bei einem anderen angemeldeten Konto wird die Aktion mit HTTP 403 abgewiesen.'}] : []),
       ],
       ...(op.input ? { requestBody:{ required:true,content:{'application/json':{schema:z.toJSONSchema(op.input,{target:'draft-2020-12',io:'input'})}} } } : {}),
       responses:{ [op.successStatus ?? (op.method === 'POST' ? 201 : 200)]:{
