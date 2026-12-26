@@ -10,11 +10,12 @@ const transitions:Record<string,string[]> = {
 
 type ProjectStageActionsProps = {
   project:Row;
+  openTaskCount:number;
   run:Run;
   fallbackFocus:RefObject<HTMLHeadingElement|null>;
 };
 
-export function ProjectStageActions({project,run,fallbackFocus}:ProjectStageActionsProps) {
+export function ProjectStageActions({project,openTaskCount,run,fallbackFocus}:ProjectStageActionsProps) {
   const hintId=useId();
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const stages=(transitions[project.stage]??[]).map(stage=>({
@@ -31,10 +32,12 @@ export function ProjectStageActions({project,run,fallbackFocus}:ProjectStageActi
       return;
     }
     const cancelled=stage==='cancelled';
+    const taskNotice=openTaskCount===1?'Für dieses Projekt ist 1 Aufgabe offen.':`Für dieses Projekt sind ${openTaskCount} Aufgaben offen.`;
     setConfirmation({
       actionKey:`project-stage:${project.id}`,
       title:cancelled?'Projekt absagen?':'Projekt abrechnen?',
       description:`„${project.name}“ erhält den Status „${projectStages[stage]}“. Desk gibt offene Reservierungen frei. Bereits ausgegebene Geräte bleiben bis zur Rückgabe sichtbar.`,
+      detail:openTaskCount ? `${taskNotice} Die Karten bleiben im Kanban. Offene Aufgaben dieses Projekts mit Termin fallen danach aus „Fällige Aufgaben“ in der Übersicht.` : undefined,
       actionLabel:cancelled?'Absage bestätigen':'Abrechnung bestätigen',
       danger:true,
       trigger,
