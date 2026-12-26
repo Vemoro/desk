@@ -70,10 +70,17 @@ for(const variant of [
       const minimum=panel.getByRole('checkbox',{name:'Unter Mindestbestand'});
       await expect(panel.locator('tbody tr')).toHaveCount(4);
       const beforeDownload=stockReads;
+      if(!phone) {
+        await minimum.focus();
+        await page.keyboard.press('Tab');
+        await expect(csv).toBeFocused();
+      }
       expect(await download(page,csv,phone)).toBe(contents(empty,untracked,high,reached));
 
       await search.fill('=1+1');
       expect(await download(page,csv,phone)).toBe(contents(untracked));
+      await search.fill('Kabelbinder');
+      expect(await download(page,csv,phone)).toBe(contents(empty,high,reached));
       await search.fill('KB-01');
       await minimum.check();
       await expect(panel.locator('tbody tr')).toHaveCount(2);
