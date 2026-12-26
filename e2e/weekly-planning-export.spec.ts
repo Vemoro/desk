@@ -123,6 +123,23 @@ test('Wochen-CSV lässt freigegebene Buchungen und beide Wochenrandkontakte aus'
   expect(rows[1]).toContain('"2029-01-08T16:00:00+01:00";"2029-01-08T16:30:00+01:00";1;"Vorgemerkt"');
 });
 
+test.describe('Wochen-CSV mit historischem Offset',()=>{
+  test.use({timezoneId:'Asia/Colombo'});
+
+  test('erhält neben der Ortszeit auch die Sekunden des UTC-Offsets',async({page})=>{
+    await signIn(page);
+    await page.route(bookingsRoute,route=>route.fulfill({json:[{
+      ...baseBooking,starts_at:'1879-12-31T18:41:28.123456Z',ends_at:'1879-12-31T19:40:28.000000Z',
+    }]}));
+    const historicalWeek='1879-12-29';
+    await page.getByRole('button',{name:'Wochenplanung',exact:true}).click();
+    await page.getByLabel('Datum der Woche').fill(historicalWeek);
+    await expect(downloadAction(page)).toBeEnabled();
+    const text=await downloadedText(page,()=>downloadAction(page).click(),historicalWeek);
+    expect(text).toContain('"1880-01-01T00:01:00.123456+05:19:32";"1880-01-01T01:00:00+05:19:32"');
+  });
+});
+
 test.describe('Wochen-CSV auf dem Smartphone',()=>{
   test.use({hasTouch:true,viewport:{width:375,height:812}});
 
