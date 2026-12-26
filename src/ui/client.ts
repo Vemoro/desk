@@ -13,6 +13,7 @@ export const reservationStages: Record<string,string> = {tentative:'Vorgemerkt',
 export const movementStages: Record<string,string> = {
   receive:'Wareneingang',issue:'Ausgabe',return:'Rückgabe',consume:'Verbrauch',
   correct_receive:'Korrektur Wareneingang',correct_consume:'Korrektur Verbrauch',
+  transfer_out:'Umlagerung (Abgang)',transfer_in:'Umlagerung (Zugang)',
 };
 export const euros = (cents:number) => new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(cents / 100);
 export const date = (value?:string) => value ? new Intl.DateTimeFormat('de-DE',{dateStyle:'medium'}).format(new Date(value)) : '–';

@@ -5,13 +5,15 @@ import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
-import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
+import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, movementInput, movementCorrection, stockTransferInput, stockTransferResponse, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
 import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
-import { confirmReservationBatch, correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { confirmReservationBatch, correctMovement, createMovement, createReservation, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { listMovements } from './stock-ledger';
+import { transferStock } from './stock-transfers';
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchResponse } from './reservation-batch-contract';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
@@ -38,6 +40,7 @@ type Operation = {
   conflictResponse?: z.ZodType;
   successStatus?: 200;
   fileResponse?: boolean;
+  notFound?: string;
   keyed?: boolean;
   expectAccount?: boolean;
   adminSession?: boolean;
@@ -65,7 +68,7 @@ function get(path: string, summary: string, run: (context: Context) => Promise<u
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
-function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'|'conflictResponse'|'successStatus'> = {}) {
+function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'|'conflictResponse'|'successStatus'|'notFound'> = {}) {
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
@@ -190,6 +193,9 @@ get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
 action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
   ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),{response:reservationPeriodResponse});
 get('/stock','Lagerbestand je Lagerort',()=>listStock());
+action('POST','/stock/transfers','Bestand zwischen Lagerorten umlagern',stockTransferInput,
+  ({actor,requestKey,query},input)=>transferStock(query,input,actor.id,requestKey),
+  {keyed:true,expectAccount:true,accountAccess:'shared',response:stockTransferResponse,notFound:'Artikel oder Lagerort fehlt'});
 get('/movements','Lagerbewegungen',context=>listMovements(context.limit,context.offset,readListCursor(context)),{
   pageOrder:'Zeitpunkt absteigend, ID',
   queryParameters:{cursor:movementCursor},
@@ -365,7 +371,7 @@ function openApi() {
         ...(op.fileResponse ? {content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}} : {}),
       }, 400:{description:'Ungültige Eingabe'},
         401:{description:'Anmeldung erforderlich'},403:{description:'Zugriff verweigert'},
-        ...(op.fileResponse ? {404:{description:'Anhang im verknüpften Ticket nicht verfügbar'}} : {}),
+        ...(op.fileResponse || op.notFound ? {404:{description:op.notFound ?? 'Anhang im verknüpften Ticket nicht verfügbar'}} : {}),
         409:{description:'Konflikt',
           ...(op.conflictResponse ? {content:{'application/json':{schema:z.toJSONSchema(op.conflictResponse,{target:'draft-2020-12'})}}} : {})} },
     };

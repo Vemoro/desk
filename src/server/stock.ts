@@ -12,19 +12,20 @@ type Reservation = {
   quantity: number; starts_at: Date; ends_at: Date; status: 'tentative' | 'firm' | 'released';
 };
 type Item = { id: string; kind: 'equipment' | 'consumable'; inventory_number: string | null };
-type Movement = {
+export type Movement = {
   id: string; item_id: string; location_id: string; project_id: string | null; reservation_id: string | null;
   actor_id: string; action: string; quantity: number; created_at: Date | string; delivery_reference: string | null;
 };
 type Stock = { item_id: string; location_id: string; physical: number; reserved: number; free: number };
 type WriteRequest = { actorId:string; key:string };
-const item = async (query: Query, id: string) =>
+export const item = async (query: Query, id: string) =>
   required(await first<Item>(query, 'SELECT id,kind,inventory_number FROM items WHERE id=$1', [id]), 'Artikel fehlt.');
+const movementColumns='id,item_id,location_id,project_id,reservation_id,actor_id,action,quantity,created_at,corrects_movement_id,correction_reason,delivery_reference';
 const reservationColumns='id,project_id,user_id,item_id,location_id,quantity,starts_at,ends_at,status';
 const reservation = async (query: Query, id: string) =>
   required(await first<Reservation>(query, `SELECT ${reservationColumns} FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
 
-const physicalDelta = "CASE WHEN action IN ('receive','return','correct_consume') THEN quantity ELSE -quantity END";
+const physicalDelta = "CASE WHEN action IN ('receive','return','correct_consume','transfer_in') THEN quantity ELSE -quantity END";
 const physicalCount = `COALESCE(sum(${physicalDelta}),0)`;
 const consumedDelta = "CASE WHEN action='consume' THEN quantity WHEN action='correct_consume' THEN -quantity ELSE 0 END";
 const movementTotals = `COALESCE(sum(quantity) FILTER (WHERE action='issue'),0) AS issued,
@@ -38,13 +39,13 @@ const activeHolds = `
   FROM reservations r WHERE r.status='firm'
 `;
 
-async function physical(query: Query, itemId: string, locationId: string) {
+export async function physical(query: Query, itemId: string, locationId: string) {
   const stock = await first<{ count: number }>(query, `SELECT ${physicalCount}::integer AS count
     FROM movements WHERE item_id=$1 AND location_id=$2`, [itemId, locationId]);
   return stock?.count ?? 0;
 }
 
-async function reservedCapacity(query: Query, material: Item, locationId: string, reservationId: string | null = null) {
+export async function reservedCapacity(query: Query, material: Item, locationId: string, reservationId: string | null = null) {
   // PostgreSQL timestamps preserve the full precision of the half-open time windows.
   const count = await first<{count:number}>(query,`
     WITH holds AS (${activeHolds}), reference AS (
@@ -221,7 +222,7 @@ export async function rescheduleReservation(id: string, input: Period, actorId: 
   });
 }
 
-async function planningWrite<T extends object>(operation:string, request:WriteRequest | undefined, input:object | ((query:Query)=>Promise<object>),
+export async function planningWrite<T extends object>(operation:string, request:WriteRequest | undefined, input:object | ((query:Query)=>Promise<object>),
   write:(transaction:Query)=>Promise<T | undefined>,existingTransaction?:Query) {
   async function apply(transaction:Query) {
     await lockPlanning(transaction);
@@ -308,7 +309,7 @@ export async function correctMovement(id: string, input: z.infer<typeof movement
     const action = original.action === 'receive' ? 'correct_receive' : 'correct_consume';
     return first<Movement>(transaction,`INSERT INTO movements
       (item_id,location_id,project_id,reservation_id,actor_id,action,quantity,corrects_movement_id,correction_reason)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${movementColumns}`,
       [original.item_id,original.location_id,original.project_id,original.reservation_id,actor,action,input.quantity,original.id,input.reason]);
   });
 }
@@ -316,7 +317,7 @@ export async function correctMovement(id: string, input: z.infer<typeof movement
 function insertMovement(query: Query, material: string, location: string, project: string | null, booking: string | null,
   actor: string, action: string, quantity: number, deliveryReference: string | null = null) {
   return first<Movement>(query, `INSERT INTO movements(item_id,location_id,project_id,reservation_id,actor_id,action,quantity,delivery_reference)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [material,location,project,booking,actor,action,quantity,deliveryReference]);
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${movementColumns}`, [material,location,project,booking,actor,action,quantity,deliveryReference]);
 }
 
 export async function listStock() {
@@ -380,17 +381,4 @@ export function listPlanningReservations(from:string,to:string,limit:number,offs
       ${continuation ? 'AND r.id>$4' : ''}
     ${page.clause}
   `,page.values);
-}
-
-export async function listMovements(limit: number, offset: number, cursor?:string) {
-  const order='ORDER BY created_at DESC,id';
-  if(cursor===undefined || cursor==='start') {
-    return rows(db, `SELECT * FROM movements ${order} LIMIT $1 OFFSET $2`, [limit,offset]);
-  }
-  // Ein JavaScript-Date würde Mikrosekunden am Seitenende abschneiden.
-  const anchor=await first<{created_at:string}>(db,'SELECT created_at::text FROM movements WHERE id=$1',[cursor]);
-  if(!anchor) throw new DeskError(400,'Die Lagerbewegung für die Fortsetzung wurde nicht gefunden.');
-  return rows(db, `SELECT * FROM movements
-    WHERE created_at<$2::timestamptz OR (created_at=$2::timestamptz AND id>$3)
-    ${order} LIMIT $1`, [limit,anchor.created_at,cursor]);
 }

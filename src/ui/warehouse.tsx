@@ -10,6 +10,7 @@ import { projectHash } from './project-views';
 import { articleChoices } from './object-choice';
 import { WarehouseBooking } from './warehouse-booking';
 import { WarehouseLocationRename } from './warehouse-location-rename';
+import { WarehouseTransfer } from './warehouse-transfer';
 
 type WarehouseProps={data:Data;run:Run;accountId:string};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
@@ -68,6 +69,7 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
         quantity:Number(input.quantity),project_id:input.project_id||undefined,
         delivery_reference:input.delivery_reference||undefined},key),'Wareneingang erfasst.',{reportWriteRejection:true})}/></Expand>
       <WarehouseBooking data={data} bookings={bookings} run={run} accountId={accountId}/>
+      <WarehouseTransfer key={accountId} data={data} run={run} accountId={accountId}/>
     </div>
     <div className="panel-body form-grid">
       <Field label="Bestand suchen">{props=><input {...props} ref={stockSearch} type="search" value={stockQuery} onChange={(event)=>setStockQuery(event.target.value)}/>}</Field>
@@ -297,6 +299,7 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
               target?.focus({preventScroll:true});
               target?.scrollIntoView({block:'center'});
             }}>{originalLabel}</a> : originalLabel}</small>}
+            {row.transfer_location_id && <small>{row.action==='transfer_out'?'Nach':'Aus'} {name(data.locations,row.transfer_location_id)}</small>}
             {row.correction_reason && <small>{row.correction_reason}</small>}</div>,
           <span id={`artikel-bewegung-${row.id}`}>{inventoryName(data.items,row.item_id)}</span>,name(data.locations,row.location_id),
           linkedProject ? <a href={projectHash(linkedProject.id)}>{linkedProject.name}</a> : '–',row.quantity,
@@ -325,7 +328,7 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
                 }
               }}/></div>}
           </div>
-            : <span className="subtle">Vollständig korrigiert</span>),
+            : row.transfer_id ? '–' : <span className="subtle">Vollständig korrigiert</span>),
         ]};
       })}/>}
       {!invalidRange && visibleMovements.length===0 && <p className="empty" role="status">{data.movements.length?'Keine Lagerbewegungen für diese Filter.':'Es gibt keine Lagerbewegungen.'}</p>}
