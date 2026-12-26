@@ -37,7 +37,7 @@ async function saveChecklist(query:Query,projectId:string,source:string,cards:Ch
   if(projects.length!==2) throw new DeskError(404,'Quell- oder Zielprojekt nicht gefunden.');
   const sourceTasks=await rows<{id:string;name:string}>(query,`
     SELECT id,name FROM tasks WHERE project_id=$1 AND id IN (
-      SELECT value::uuid FROM jsonb_array_elements_text($2::jsonb)
+      SELECT value::uuid FROM jsonb_array_elements_text($2::text::jsonb)
     )`,[source,JSON.stringify(cards.map(card=>card.id))]);
   const names=new Map(sourceTasks.map(card=>[card.id,card.name]));
   if(cards.some(card=>names.get(card.id)!==card.name)) {
@@ -48,7 +48,7 @@ async function saveChecklist(query:Query,projectId:string,source:string,cards:Ch
   const tasks=await rows<CreatedTask>(query,`
     WITH selected AS (
       SELECT gen_random_uuid() AS id, value AS name, ($3::integer + ordinality - 1)::integer AS position
-      FROM jsonb_array_elements_text($2::jsonb) WITH ORDINALITY
+      FROM jsonb_array_elements_text($2::text::jsonb) WITH ORDINALITY
     ), created AS (
       INSERT INTO tasks(id,project_id,name) SELECT id,$1,name FROM selected RETURNING id,name
     ), positioned AS (

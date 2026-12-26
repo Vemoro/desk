@@ -30,11 +30,12 @@ async function fixture() {
 }
 
 function send(project:string,input:object,token?:string,key?:string,expectedAccount?:string) {
-  const headers=new Headers({'Content-Type':'application/json'});
+  const origin=process.env.DESK_ORIGIN || 'http://desk.local';
+  const headers=new Headers({Origin:origin,'Content-Type':'application/json'});
   if(token) headers.set('Authorization',`Bearer ${token}`);
   if(key) headers.set('Idempotency-Key',key);
   if(expectedAccount) headers.set('Desk-Expected-Account',expectedAccount);
-  return handle(new Request(`http://desk.local/api/v1/projects/${project}/kanban/checklist`,{
+  return handle(new Request(`${origin}/api/v1/projects/${project}/kanban/checklist`,{
     method:'POST',headers,body:JSON.stringify(input),
   }));
 }
