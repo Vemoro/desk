@@ -1,3 +1,4 @@
+import type { PlanningBooking } from '../server/contracts';
 import { downloadBlob,inventoryName,name,reservationStages,type Row } from './client';
 import { csvFile,csvText } from './csv';
 import type { Data } from './projects';
@@ -28,4 +29,19 @@ export function ReservationExport({rows,data}:{rows:Row[];data:Pick<Data,'users'
   }
 
   return <button type="button" disabled={!rows.length} onClick={download}>Vormerkungen als CSV herunterladen</button>;
+}
+
+export function WeeklyBookingExport({bookings,week}:{bookings:PlanningBooking[];week:string}) {
+  function download() {
+    const lines=bookings.map(booking=>[
+      csvText(booking.project_name),csvText(booking.resource_kind==='person'?'Personal':'Inventar'),
+      csvText(booking.resource_name),csvText(booking.inventory_number??''),csvText(booking.location_name??''),
+      csvText(localTimestamp(booking.starts_at)),csvText(localTimestamp(booking.ends_at)),booking.quantity,
+      csvText(reservationStages[booking.status]??'–'),
+    ].join(';'));
+    const header='Projekt;Ressourcentyp;Ressource;Inventarnummer;Lagerort;Beginn;Ende;Menge;Status';
+    downloadBlob(`wochenplanung-${week}.csv`,csvFile([header,...lines]));
+  }
+
+  return <button type="button" disabled={!bookings.length} onClick={download}>Wochenbuchungen als CSV herunterladen</button>;
 }

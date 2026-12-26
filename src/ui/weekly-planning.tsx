@@ -4,6 +4,7 @@ import type { PlanningBooking } from '../server/contracts';
 import { microsecondsWithinMillisecond } from '../time';
 import { ApiError, date, reservationStages } from './client';
 import { loadCursorList } from './cursor-list-data';
+import { WeeklyBookingExport } from './reservation-export';
 import { Panel } from './widgets';
 
 const weekday=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'numeric'});
@@ -131,7 +132,8 @@ export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,
     onWeek(selected);
   }
 
-  const resources=current ? assignDays(filterBookings(current.bookings,search),days) : [];
+  const bookings=current && !current.error ? filterBookings(current.bookings,search) : [];
+  const resources=assignDays(bookings,days);
   return <>
     <Panel title={`${date(from)} bis ${date(days[6].starts.toISOString())}`}
       action={<span className="subtle">{Intl.DateTimeFormat().resolvedOptions().timeZone}</span>}>
@@ -145,6 +147,7 @@ export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,
           <Field label="Datum der Woche">{props=><input {...props} type="date" value={days[0].key} onChange={event=>choose(new Date(`${event.target.value}T12:00:00`))}/>}</Field>
         </div>
         <WeekSearch search={search} setSearch={onSearch}/>
+        <div className="actions"><WeeklyBookingExport bookings={bookings} week={days[0].key}/></div>
         {!current && <p className="subtle" role="status">Reservierungen werden geladen …</p>}
         {current?.error && <div className="actions">
           <p className="inline-error" role="alert">{current.error}</p>

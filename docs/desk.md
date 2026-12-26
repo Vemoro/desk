@@ -133,6 +133,8 @@ Unter **Wochenplanung** siehst du offene Reservierungen aus allen Projekten. Wä
 
 Wähle den Projektnamen im Eintrag, um den Projektüberblick zu öffnen. Zum Bearbeiten der Reservierung wechsle dort zu **Ressourcen & Kalkulation**. Wenn du über den Browser oder das Seitenmenü zur Wochenplanung zurückkehrst, behält Desk die ausgewählte Woche und den Suchtext. Nach dem Neuladen oder am Ende der Anmeldung wird die Suche zurückgesetzt.
 
+Mit **Wochenbuchungen als CSV herunterladen** exportierst du alle Treffer der ausgewählten Woche projektübergreifend in chronologischer Reihenfolge. Eine Buchung erscheint einmal in der Datei, auch wenn sie in der Wochenansicht an mehreren Tagen steht. Beginn und Ende geben den vollständigen Buchungszeitraum mit dem jeweiligen UTC-Offset der Browser-Zeitzone an. Die Datei enthält Projekt, Ressourcentyp, Ressource, Inventarnummer, Lagerort, Zeiten, Menge und Status. Während des Ladens, bei einem Abruffehler oder ohne Treffer ist der Download deaktiviert.
+
 Für denselben Datensatz liefert `GET /api/v1/planning/reservations` die offenen Reservierungen für ein angegebenes Zeitfenster projektübergreifend. Übergib `from` und `to` als ISO-Zeitstempel mit Zeitzone für die Jahre 0001 bis 9999 und mit bis zu sechs Nachkommastellen. UTC-Offsets von −15:59 bis +15:59 sind möglich. `to` muss nach `from` liegen. Die Antwort enthält Buchungen, die vor `to` beginnen und nach `from` enden. Die Seitennavigation verwendet `limit` und entweder `offset` oder `cursor`.
 
 ### Projektverlauf ansehen
