@@ -6,13 +6,13 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 
 ### Aufgaben und Projektabschluss
 
-- Übernimm ausgewählte Aufgabentitel aus einem bestehenden Projekt als Checkliste ins Kanban. Desk zeigt die Titel vor dem Speichern an und hängt die ausgewählten Karten an die Spalte **Offen** an. Eine veraltete Auswahl lässt sich vor der Übernahme aktualisieren.
+- Übernimm ausgewählte Aufgabentitel aus einem anderen Projekt als Checkliste ins Kanban. Desk zeigt die Titel vor dem Speichern an und hängt die ausgewählten Karten an die Spalte **Offen** an. Eine veraltete Auswahl lässt sich vor der Übernahme aktualisieren.
 - Blättere in der Übersicht durch alle passenden fälligen Aufgaben. Mit **Ohne Termin** findest du offene Aufgaben aktiver Projekte, die noch eingeplant werden müssen. Beide Ansichten lassen sich nach Zuständigkeit filtern.
-- Prüfe vor dem Abrechnen oder Absagen, wie viele Kanban-Aufgaben noch offen sind. Die Karten bleiben im Projekt erhalten. Aufgaben mit Termin fallen nach dem Wechsel aus **Fällige Aufgaben** in der Übersicht. [Desk-Anleitung](docs/desk.md#ein-auftrag)
+- Sind beim Abrechnen oder Absagen noch Kanban-Aufgaben offen, zeigt Desk ihre Anzahl im Bestätigungsdialog. Die Karten bleiben im Projekt erhalten. Aufgaben mit Termin fallen nach dem Wechsel aus **Fällige Aufgaben** in der Übersicht. [Desk-Anleitung](docs/desk.md#ein-auftrag)
 
 ### Aktualisierung
 
-Sichere die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im Laufzeit-Image die Migration `022_kanban_checklist_requests.sql` an. Sie speichert Vorgangsbelege, damit eine wiederholte Übernahme dieselben Karten liefert. Für den Rückwechsel zu 0.4.0.0 verwende die passende Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
+Sichere die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im Laufzeit-Image die Migration `022_kanban_checklist_requests.sql` an. Die neuen Vorgangsbelege stellen sicher, dass ein erneuter Sendeversuch für dieselbe bereits gespeicherte Übernahme dieselben Karten bestätigt. Für den Rückwechsel zu 0.4.0.0 verwende die passende Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
 
 Die PWA-Abnahme auf einem echten iPhone und der lesende Abruf projektbezogener Ist-Kosten aus Haben bleiben offen. Ist-Kosten lassen sich in Desk weiter per CSV übernehmen oder manuell zuordnen. [iPhone-Abnahme](https://github.com/Vemoro/desk/issues/85) · [Haben-Ist-Kosten](https://github.com/Vemoro/desk/issues/6)
 
