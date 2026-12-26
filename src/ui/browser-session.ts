@@ -2,7 +2,15 @@ const sessionChange='desk-session-change';
 const oidcPending='desk-oidc-pending';
 
 export function browserSessionChange() {
-  return localStorage.getItem(sessionChange);
+  try {
+    const current=localStorage.getItem(sessionChange);
+    if(current!==null) return current;
+    const initial=crypto.randomUUID();
+    localStorage.setItem(sessionChange,initial);
+    return initial;
+  } catch {
+    throw new Error('Der Kalenderdownload benötigt verfügbaren Browser-Speicher.');
+  }
 }
 
 export function recordBrowserSessionChange() {

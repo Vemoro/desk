@@ -182,3 +182,26 @@ test('Ein Kontowechsel im zweiten Tab verwirft die bereits erzeugte Sitzungsantw
   await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible({timeout:3000});
   expect(downloads).toEqual([]);
 });
+
+test('Ein fehlender Sitzungshinweis bei voller Browser-Quota blockiert den Kalenderexport',async({page})=>{
+  await signIn(page);
+  const own=await ownBooking(page);
+  await page.route(routePattern,route=>route.fulfill({json:[own]}));
+  await openWeek(page);
+  await expect(action(page)).toBeEnabled();
+
+  await page.evaluate(()=>{
+    localStorage.removeItem('desk-session-change');
+    const setItem=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value) {
+      if(key==='desk-session-change') throw new DOMException('Quota überschritten','QuotaExceededError');
+      return setItem.call(this,key,value);
+    };
+  });
+
+  const downloads:string[]=[];
+  page.on('download',download=>downloads.push(download.suggestedFilename()));
+  await action(page).press('Enter');
+  await expect(page.getByRole('alert')).toHaveText('Der Kalenderdownload benötigt verfügbaren Browser-Speicher.');
+  expect(downloads).toEqual([]);
+});
