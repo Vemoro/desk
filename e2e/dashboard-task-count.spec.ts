@@ -42,7 +42,7 @@ test('Die Übersicht zählt alle Treffer vor dem Limit und aktualisiert sie um l
   const rows=panel.getByRole('row').filter({has:page.getByRole('cell')});
   const period=panel.getByRole('combobox',{name:'Aufgabentermine filtern'});
   const assignee=panel.getByRole('combobox',{name:'Aufgaben anzeigen'});
-  await expect(count).toHaveText('10 von 17 Aufgaben angezeigt');
+  await expect(count).toHaveText('1–10 von 17 Aufgaben angezeigt');
   await expect(rows).toHaveCount(10);
   const requests:string[]=[];
   const track=(request:Request)=>{
@@ -50,13 +50,13 @@ test('Die Übersicht zählt alle Treffer vor dem Limit und aktualisiert sie um l
   };
   page.on('request',track);
   await period.selectOption('today');
-  await expect(count).toHaveText('10 von 14 Aufgaben angezeigt');
+  await expect(count).toHaveText('1–10 von 14 Aufgaben angezeigt');
   await expect(rows).toHaveCount(10);
   await assignee.selectOption('unassigned');
-  await expect(count).toHaveText('10 Aufgaben');
+  await expect(count).toHaveText('1–10 von 10 Aufgaben angezeigt');
   await expect(rows).toHaveCount(10);
   await period.selectOption('later');
-  await expect(count).toHaveText('1 Aufgabe');
+  await expect(count).toHaveText('1 von 1 Aufgabe angezeigt');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Lieferung annehmen');
   await period.selectOption('overdue');
@@ -65,13 +65,13 @@ test('Die Übersicht zählt alle Treffer vor dem Limit und aktualisiert sie um l
 
   await period.selectOption('today');
   await assignee.selectOption('me');
-  await expect(count).toHaveText('3 Aufgaben');
+  await expect(count).toHaveText('1–3 von 3 Aufgaben angezeigt');
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toContainText('Eigene Vorbereitung 0');
   await page.clock.fastForward(45_000);
   await expect(period).toHaveValue('today');
   await expect(assignee).toHaveValue('me');
-  await expect(count).toHaveText('2 Aufgaben');
+  await expect(count).toHaveText('1–2 von 2 Aufgaben angezeigt');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('Abnahme vorbereiten');
   await expect(rows.last()).toContainText('Material zurückgeben');

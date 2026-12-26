@@ -51,7 +51,7 @@ test('Die Kennzahl zählt vor den Tabellenfiltern und aktualisiert sich um lokal
   const assignee=panel.getByRole('combobox',{name:'Aufgaben anzeigen'});
   await expect(metric).toHaveText('11');
   await expect(rows).toHaveCount(10);
-  await expect(panel.getByRole('status')).toHaveText('10 von 13 Aufgaben angezeigt');
+  await expect(panel.getByRole('status')).toHaveText('1–10 von 13 Aufgaben angezeigt');
   const requests:string[]=[];
   const track=(request:Request)=>{
     if(new URL(request.url()).pathname.startsWith('/api/v1/')) requests.push(request.url());
