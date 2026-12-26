@@ -12,7 +12,7 @@ import { ProjectStageActions } from './project-stage-actions';
 import { OfferExport } from './offer-export';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
-import { projectHash, projectViews, type ProjectView } from './project-views';
+import { projectHash, projectViews, type KanbanCardLink, type ProjectView } from './project-views';
 import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
 import { localDayRange, useLocalDay } from './local-day';
@@ -161,8 +161,9 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
   return {filtered,contacts,selectedContact,projects,contactOptionLabel};
 }
 
-export function Project({project,data,dataVersion,run,writeFields,flags,accountId,back,tab}:{
-  project:Row;data:Data;dataVersion:number;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;tab:ProjectView;
+export function Project({project,data,dataVersion,run,writeFields,flags,accountId,back,tab,cardLink}:{
+  project:Row;data:Data;dataVersion:number;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
+  tab:ProjectView;cardLink?:KanbanCardLink;
 }) {
   const title=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{title.current?.focus();},[]);
@@ -174,7 +175,7 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
     )}</nav>
     {tab==='overview' && <Overview project={project} data={data} run={run} writeFields={writeFields} haben={flags.haben}/>}
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} projects={data.projects} contacts={data.contacts} dataVersion={dataVersion}
-      users={data.users} run={run}/>}
+      users={data.users} run={run} cardLink={cardLink}/>}
     {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId}/>}
     {tab==='finance' && <Controlling project={project} data={data} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}

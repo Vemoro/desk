@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { calendarDate, name } from './client';
 import { Field } from './field';
-import { projectHash } from './project-views';
+import { projectTaskHash } from './project-views';
 import type { Data } from './projects';
 import { Panel, Pill, Table } from './widgets';
 
@@ -110,7 +110,7 @@ export function DashboardTasks({data,accountId,select,openTasks,today,taskList,p
 
 function DashboardTaskTable({tasks,today,data,select}:Pick<DashboardTasksProps,'today'|'data'|'select'> & {tasks:OpenTask[]}) {
   return <Table headers={['Aufgabe','Projekt','Verantwortlich','Termin']} rows={tasks.map(({task,due})=>({
-    key:task.id,cells:[<a href={projectHash(task.project_id,'tasks')}>{task.name}</a>,
+    key:task.id,cells:[<a href={projectTaskHash(task.project_id,task.id)}>{task.name}</a>,
       <button className="text-button" onClick={()=>select(task.project_id)}>{name(data.projects,task.project_id)}</button>,
       name(data.users,task.assignee_id),<div className="actions">{calendarDate(due)}
         {due && due<=today && <Pill label={due<today?'Überfällig':'Heute'} tone="accent"/>}

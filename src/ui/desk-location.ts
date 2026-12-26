@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import type { SearchTarget } from './global-search';
 import { sections, type Section } from './navigation-targets';
-import { projectHash, projectView, type ProjectView } from './project-views';
+import { projectHash, projectView, type KanbanCardLink, type ProjectView } from './project-views';
 
 export function useDeskLocation(setNotice:(notice:{message:string;error:boolean})=>void) {
   const [section,setSection]=useState<Section>('dashboard');
   const [detailId,setDetailId]=useState('');
   const [view,setView]=useState<ProjectView>('overview');
+  const [cardLink,setCardLink]=useState<KanbanCardLink>();
   const [searchFocus,setSearchFocus]=useState<SearchTarget>();
 
   useEffect(()=>{
     function onHash(event?:HashChangeEvent) {
-      const [route,id,requestedView]=location.hash.slice(1).split('/');
+      const [route,id,requestedView,taskId,...extra]=location.hash.slice(1).split('/');
       if(route==='desk-main') return;
       const [oldRoute,oldId]=event ? new URL(event.oldURL).hash.slice(1).split('/') : [route,id];
       if(oldRoute!==route || (route==='settings' && id!==oldId)) setNotice({message:'',error:false});
@@ -19,6 +20,7 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
       setSection(next);
       setDetailId(next==='projects'||next==='contacts'||next==='settings' ? id ?? '' : '');
       setView(projectView(next==='projects' && id ? requestedView : undefined));
+      setCardLink(next==='projects' && id && requestedView==='tasks' && taskId && !extra.length ? {id:taskId} : undefined);
     }
     onHash();
     window.addEventListener('hashchange',onHash);
@@ -42,6 +44,7 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setSection(to);
     setDetailId(id);
     setView('overview');
+    setCardLink(undefined);
     location.hash=id && to==='projects' ? projectHash(id) : id && to==='contacts' ? '#contacts/'+id : to;
   }
 
@@ -50,5 +53,5 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setSearchFocus({...target});
   }
 
-  return {section,detailId,view,navigate,searchNavigate};
+  return {section,detailId,view,cardLink,navigate,searchNavigate};
 }

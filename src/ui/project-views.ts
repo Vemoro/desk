@@ -16,3 +16,9 @@ export function projectView(value:string|undefined):ProjectView {
 export function projectHash(id:string, view:ProjectView='overview') {
   return view==='overview' ? `#projects/${id}` : `#projects/${id}/${view}`;
 }
+
+export function projectTaskHash(projectId:string,taskId:string) {
+  return `${projectHash(projectId,'tasks')}/${taskId}`;
+}
+
+export type KanbanCardLink={id:string};

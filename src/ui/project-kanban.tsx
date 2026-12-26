@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent, type ReactNode } from 'react';
 import { api, ApiError, calendarDate, name, taskStages, type Row } from './client';
 import { Icon } from './icons';
 import { Form, FormDialog, hasPendingWrite, noWrite, type Run } from './widgets';
@@ -7,6 +7,9 @@ import { useLocalDayWithFocus } from './local-day';
 import type { TaskStatus } from '../server/contracts';
 import { EditCardForm, taskFields, type TaskFields } from './kanban-card-edit';
 import { KanbanChecklist } from './kanban-checklist';
+import { KanbanViewFeedback } from './kanban-filter-feedback';
+import { useLinkedKanbanCard } from './kanban-linked-card';
+import type { KanbanCardLink } from './project-views';
 
 const statusChoices=Object.entries(taskStages).map(([value,label])=>({value,label}));
 const columnEnd='end';
@@ -97,30 +100,9 @@ function KanbanHeading({count,filters,search,sort,filterControl,searchControl,du
         <span className="subtle" role="status">{count} {count===1?'Aufgabe':'Aufgaben'}</span>
       </div>
     </header>
-    <KanbanViewFeedback count={count} filters={filters} sort={sort}/>
+    <KanbanViewFeedback count={count} searchActive={Boolean(filters.term)} assigneeActive={filters.assignee!=='all'}
+      dueActive={filters.due!=='all'} sortedByDue={sort==='due'}/>
   </>;
-}
-
-function KanbanViewFeedback({count,filters,sort}:{
-  count:number;filters:Filters;sort:KanbanSort;
-}) {
-  const hasAssigneeFilter=filters.assignee!=='all';
-  const hasDueFilter=filters.due!=='all';
-  const steps=[
-    sort==='due' ? 'wähle „Standard“' : '',
-    filters.term ? 'leere die Suche' : '',
-    hasAssigneeFilter ? 'wähle „Alle“' : '',
-    hasDueFilter ? 'wähle „Alle Termine“' : '',
-  ].filter(Boolean);
-  if(!steps.length) return null;
-  const instruction=new Intl.ListFormat('de').format(steps);
-  return <div className="kanban-filter-feedback">
-    <p className="subtle">{hasAssigneeFilter && !filters.term && 'Der Filter kann Karten ausblenden. '}
-      Zum Umordnen {instruction}.</p>
-    {count===0 && hasDueFilter && <p>Keine Aufgaben für diese Filter.</p>}
-    {count===0 && !hasDueFilter && filters.term && <p>Keine Aufgaben für diese Suche.</p>}
-    {count===0 && !hasDueFilter && !filters.term && hasAssigneeFilter && <p>Keine Aufgaben für diesen Filter.</p>}
-  </div>;
 }
 
 function MoveCardForm({task,columns,submit}:{task:Row;columns:Record<string,Row[]>;submit:(position:DropPosition)=>Promise<boolean>}) {
@@ -269,8 +251,8 @@ function KanbanMoveNotice({message}:{message:string}) {
   return <p ref={notice} role="alert" className="inline-error wide">{message}</p>;
 }
 
-export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,contacts,dataVersion,users,run}:{
-  projectId:string;accountId:string;tasks:Row[];projects:Row[];contacts:Row[];dataVersion:number;users:Row[];run:Run;
+export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,contacts,dataVersion,users,run,cardLink}:{
+  projectId:string;accountId:string;tasks:Row[];projects:Row[];contacts:Row[];dataVersion:number;users:Row[];run:Run;cardLink?:KanbanCardLink;
 }) {
   const [assignee,setAssignee]=useState<AssigneeFilter>('all');
   const [search,setSearch]=useState('');
@@ -291,6 +273,19 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
   const [dropPosition,setDropPosition]=useState<DropPosition>();
   const [dragConflict,setDragConflict]=useState<MoveConflict>();
   const move=kanbanMover(projectId,run,setDragConflict);
+  const linkedCard=cardLink && allTasks.find(task=>task.id===cardLink.id && task.project_id===projectId);
+  const clearDrop=useCallback(()=>{
+    dragging.current=undefined;
+    setDropPosition(undefined);
+  },[]);
+  const resetFilters=useCallback(()=>{
+    clearDrop();
+    setSearch('');
+    setAssignee('all');
+    setDue('all');
+  },[clearDrop]);
+  useLinkedKanbanCard({board,link:cardLink,hidden:Boolean(linkedCard && hiddenByFilter(taskFields(linkedCard),accountId,filters)),
+    editing:Boolean(editor),reveal:resetFilters});
 
   function dismiss() {
     if(!editor) return;
@@ -304,11 +299,6 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
     event.stopPropagation();
     event.dataTransfer.dropEffect='move';
     setDropPosition(current=>current?.status===position.status && current.beforeTaskId===position.beforeTaskId?current:position);
-  }
-
-  function clearDrop() {
-    dragging.current=undefined;
-    setDropPosition(undefined);
   }
 
   function drop(event:DragEvent,position:DropPosition) {
@@ -328,15 +318,11 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
       onSearch={value=>{clearDrop();setSearch(value);}}
       onDue={value=>{clearDrop();setDue(value);}}
       onSort={value=>{clearDrop();setSort(value);}}
-      onReset={()=>{
-        clearDrop();
-        setSearch('');
-        setAssignee('all');
-        setDue('all');
-      }}/>
+      onReset={resetFilters}/>
+    {cardLink && !linkedCard && <p className="notice" role="status">Diese Kanban-Karte ist in diesem Projekt nicht verfügbar.</p>}
     {dragConflict && !tasks.some(task=>task.id===dragConflict.taskId) && <KanbanMoveNotice message={dragConflict.message}/>}
     <KanbanColumns board={board} columns={columns} dropPosition={dropPosition} dragging={dragging} projectId={projectId} accountId={accountId}
-      canReorder={canReorder} filters={filters} dragConflict={dragConflict}
+      canReorder={canReorder} filters={filters} dragConflict={dragConflict} linkedCardId={linkedCard?.id}
       run={run} users={users} setEditor={setEditor} markDrop={markDrop}
       setDropPosition={setDropPosition} drop={drop} clearDrop={clearDrop}/>
     {editor && <FormDialog title={editor.move?'Karte verschieben':'Karte bearbeiten'} trigger={editor.trigger} dismiss={dismiss}>{save=>
@@ -353,9 +339,10 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
 }
 
 function KanbanColumns({board,columns,dropPosition,dragging,projectId,accountId,canReorder,filters,dragConflict,run,users,setEditor,markDrop,
-  setDropPosition,drop,clearDrop}:{
+  setDropPosition,drop,clearDrop,linkedCardId}:{
   board:RefObject<HTMLDivElement|null>; columns:Record<string,Row[]>; dropPosition?:DropPosition; dragging:RefObject<MoveSource|undefined>;
-  projectId:string; accountId:string; canReorder:boolean; filters:Filters; dragConflict?:MoveConflict; run:Run; users:Row[]; setEditor:(editor:{task:Row;trigger:HTMLButtonElement;move?:boolean})=>void;
+  projectId:string; accountId:string; canReorder:boolean; filters:Filters; dragConflict?:MoveConflict; linkedCardId?:string;
+  run:Run; users:Row[]; setEditor:(editor:{task:Row;trigger:HTMLButtonElement;move?:boolean})=>void;
   markDrop:(event:DragEvent,position:DropPosition)=>void;
   setDropPosition:Dispatch<SetStateAction<DropPosition|undefined>>; drop:(event:DragEvent,position:DropPosition)=>void; clearDrop:()=>void;
 }) {
@@ -371,13 +358,15 @@ function KanbanColumns({board,columns,dropPosition,dragging,projectId,accountId,
           }} onDrop={event=>{ if(dragging.current) drop(event,positionAtPointer(event,status,dragging.current.id)); }}>
           <h3>{label} <span>{cards.length}</span></h3>
           {cards.map(task=><article key={task.id} className="task" data-kanban-card={task.id} draggable={canReorder}
+            data-linked-card={task.id===linkedCardId?'':undefined}
             data-drop-before={dropPosition?.beforeTaskId===task.id?'':undefined}
             onDragStart={canReorder ? event=>{
               dragging.current={id:task.id,status:task.status};
               event.dataTransfer.effectAllowed='move';
               event.dataTransfer.setData('text/plain',task.id);
             } : undefined} onDragEnd={clearDrop}>
-            <button type="button" className="task-card" data-task-id={task.id} onClick={event=>setEditor({task,trigger:event.currentTarget})}>
+            <button type="button" className="task-card" data-task-id={task.id} aria-current={task.id===linkedCardId || undefined}
+              onClick={event=>setEditor({task,trigger:event.currentTarget})}>
               <strong id={`kanban-title-${task.id}`}>{task.name}</strong>
               {task.assignee_id && <span className="subtle">{name(users,task.assignee_id)}</span>}
               {task.due && <span className="subtle">Fällig am {calendarDate(task.due)}</span>}

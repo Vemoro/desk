@@ -59,7 +59,7 @@ test('Die Übersicht blättert durch sämtliche Aufgaben des gewählten Zeitraum
   await previous.press('Enter');
   await expect(previous).toBeFocused();
   await expect(previous).toBeDisabled();
-  await expect(links.first()).toHaveAttribute('href',/#projects\/.+\/tasks$/);
+  await expect(links.first()).toHaveAttribute('href',/#projects\/[^/]+\/tasks\/[^/]+$/);
   await next.click();
   await assignee.selectOption('unassigned');
   await expect(status).toHaveText('1–10 von 23 Aufgaben angezeigt');
