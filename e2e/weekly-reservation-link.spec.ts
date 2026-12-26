@@ -197,7 +197,8 @@ test('Buchungslink nutzt den übernommenen Datenstand einer parallelen Buchung',
   const write=holdRoute();
   const lookup=holdRoute();
   await page.route(`**/api/v1/reservations/${booking.id}`,route=>write.resolve(route),{times:1});
-  await page.route(reservationsRoute,route=>lookup.resolve(route),{times:1});
+  let reads=0;
+  await page.route(reservationsRoute,route=>++reads===1 ? lookup.resolve(route) : route.continue());
   await selected(page).locator('xpath=ancestor::tr').getByRole('button',{name:'Fest reservieren',exact:true}).click();
   const pendingWrite=await write.request;
   const missing='b5c5a2a3-c3f2-4ed7-a97d-d3f60e32d5c3';
