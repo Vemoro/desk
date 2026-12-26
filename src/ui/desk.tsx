@@ -29,7 +29,7 @@ export function Desk() {
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
   });
-  const {section,detailId,view,cardLink,navigate,searchNavigate}=useDeskLocation(setNotice);
+  const {section,detailId,view,cardLink,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
 

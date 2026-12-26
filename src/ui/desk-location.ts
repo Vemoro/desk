@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import type { SearchTarget } from './global-search';
 import { sections, type Section } from './navigation-targets';
 import { projectHash, projectView, type KanbanCardLink, type ProjectView } from './project-views';
 
-export function useDeskLocation(setNotice:(notice:{message:string;error:boolean})=>void) {
+export function useDeskLocation(setNotice:(notice:{message:string;error:boolean})=>void,closeSearch:RefObject<(()=>void)|null>) {
   const [section,setSection]=useState<Section>('dashboard');
   const [detailId,setDetailId]=useState('');
   const [view,setView]=useState<ProjectView>('overview');
@@ -20,12 +20,14 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
       setSection(next);
       setDetailId(next==='projects'||next==='contacts'||next==='settings' ? id ?? '' : '');
       setView(projectView(next==='projects' && id ? requestedView : undefined));
-      setCardLink(next==='projects' && id && requestedView==='tasks' && taskId && !extra.length ? {id:taskId} : undefined);
+      const link=next==='projects' && id && requestedView==='tasks' && taskId && !extra.length ? {id:taskId} : undefined;
+      if(link) closeSearch.current?.();
+      setCardLink(link);
     }
     onHash();
     window.addEventListener('hashchange',onHash);
     return ()=>window.removeEventListener('hashchange',onHash);
-  },[setNotice]);
+  },[setNotice,closeSearch]);
 
   useEffect(()=>{
     if(!searchFocus) return;

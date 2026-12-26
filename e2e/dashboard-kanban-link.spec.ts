@@ -105,6 +105,22 @@ test('Zurück zu einem Kartenlink schließt die überlagernde Checklisten-Auswah
   await expect(first).toBeFocused();
 });
 
+test('Zurück zu einem Kartenlink schließt die globale Suche',async({page})=>{
+  await mockTasks(page);
+  await signIn(page);
+  const first=target(page,'task-a');
+  await page.getByRole('link',{name:doubleTitle,exact:true}).first().click();
+  await expect(first).toBeFocused();
+  await page.evaluate(hash=>{location.hash=hash;},cardPath);
+  await expect(target(page)).toBeFocused();
+  await page.getByRole('button',{name:'Suchen in Desk',exact:true}).click();
+  const search=page.getByRole('dialog',{name:'Desk durchsuchen'});
+  await expect(search).toBeVisible();
+  await page.goBack();
+  await expect(search).toHaveCount(0);
+  await expect(first).toBeFocused();
+});
+
 test('Ein Kartenlink setzt Filter nur zurück, wenn sie das Ziel ausblenden',async({page})=>{
   await mockTasks(page);
   await signIn(page);
