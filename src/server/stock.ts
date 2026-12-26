@@ -5,6 +5,7 @@ import { requireAvailableAssignee } from './accounts';
 import { getProject, lockPlanning } from './core';
 import { recordReservation } from './project-history';
 import { ReservationBatchConflict, type reservationBatchInput } from './reservation-batch-contract';
+import { physical, physicalCount, physicalDelta, requirePhysicalRoom } from './stock-balance';
 import type { StockBalance } from './stock-minimum-contracts';
 import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput } from './contracts';
 
@@ -25,8 +26,6 @@ const reservationColumns='id,project_id,user_id,item_id,location_id,quantity,sta
 const reservation = async (query: Query, id: string) =>
   required(await first<Reservation>(query, `SELECT ${reservationColumns} FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
 
-const physicalDelta = "CASE WHEN action IN ('receive','return','correct_consume','transfer_in') THEN quantity ELSE -quantity END";
-const physicalCount = `COALESCE(sum(${physicalDelta}),0)`;
 const consumedDelta = "CASE WHEN action='consume' THEN quantity WHEN action='correct_consume' THEN -quantity ELSE 0 END";
 const movementTotals = `COALESCE(sum(quantity) FILTER (WHERE action='issue'),0) AS issued,
                         COALESCE(sum(quantity) FILTER (WHERE action='return'),0) AS returned,
@@ -38,12 +37,6 @@ const activeHolds = `
       FROM movements m WHERE m.reservation_id=r.id),0))::integer AS hold
   FROM reservations r WHERE r.status='firm'
 `;
-
-export async function physical(query: Query, itemId: string, locationId: string) {
-  const stock = await first<{ count: number }>(query, `SELECT ${physicalCount}::integer AS count
-    FROM movements WHERE item_id=$1 AND location_id=$2`, [itemId, locationId]);
-  return stock?.count ?? 0;
-}
 
 export async function reservedCapacity(query: Query, material: Item, locationId: string, reservationId: string | null = null) {
   // PostgreSQL timestamps preserve the full precision of the half-open time windows.
@@ -259,6 +252,7 @@ export async function createMovement(input: z.infer<typeof movementInput>, actor
           FROM movements WHERE item_id=$1 AND action IN ('receive','correct_receive')`,[input.item_id]);
         if (input.quantity !== 1 || received?.count) throw new DeskError(409, 'Für dieses Einzelgerät besteht bereits ein wirksamer Wareneingang.');
       }
+      await requirePhysicalRoom(transaction,input.item_id,input.location_id,input.quantity);
       return insertMovement(transaction, input.item_id, input.location_id, input.project_id ?? null, null, actor,
         input.action, input.quantity, input.delivery_reference || null);
     }
@@ -271,6 +265,7 @@ export async function createMovement(input: z.infer<typeof movementInput>, actor
     const issued = (counts?.issued ?? 0) - (counts?.returned ?? 0);
     if (input.action === 'return') {
       if (input.quantity > issued) throw new DeskError(409, 'Die Rückgabe übersteigt die offene Ausgabe.');
+      await requirePhysicalRoom(transaction,current.item_id,current.location_id,input.quantity);
     } else {
       if (current.status !== 'firm') throw new DeskError(409, 'Eine feste Reservierung ist erforderlich.');
       if ((input.action === 'consume') !== (material.kind === 'consumable')) throw new DeskError(400, 'Die Bewegung passt nicht zur Artikelart.');
@@ -305,6 +300,8 @@ export async function correctMovement(id: string, input: z.infer<typeof movement
       if (remaining < await reservedCapacity(transaction,material,original.location_id)) {
         throw new DeskError(409, 'Die Korrektur würde eine feste Reservierung ungedeckt lassen.');
       }
+    } else {
+      await requirePhysicalRoom(transaction,original.item_id,original.location_id,input.quantity);
     }
     const action = original.action === 'receive' ? 'correct_receive' : 'correct_consume';
     return first<Movement>(transaction,`INSERT INTO movements
