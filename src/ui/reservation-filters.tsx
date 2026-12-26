@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type RefObject } from 'react';
 import { reservationStages, type Row } from './client';
+import { microsecondsWithinMillisecond } from '../time';
+import { localDayRange } from './local-day';
 import { Field } from './field';
 import { options } from './widgets';
 
@@ -10,6 +12,41 @@ export function matchesReservationQuery(row:Row,people:Row[],items:Row[],query:s
   const resource=(row.user_id?people:items).find(entry=>entry.id===(row.user_id??row.item_id));
   const inventoryNumber=row.user_id?undefined:resource?.inventory_number;
   return [resource?.name,inventoryNumber].some(value=>typeof value==='string' && value.toLowerCase().includes(query));
+}
+
+function overlapsReservationDay(row:Row,{start,end}:ReturnType<typeof localDayRange>) {
+  const bookingEnd=Date.parse(row.ends_at);
+  const submillisecond=row.ends_at_submillisecond ?? microsecondsWithinMillisecond(row.ends_at);
+  return start<end && Date.parse(row.starts_at)<end
+    && (bookingEnd>start || (bookingEnd===start && submillisecond>0));
+}
+
+export function reservationFilter(filters:ReservationFilterValues,{users,items}:{users:Row[];items:Row[]},equipmentIds:Set<string>) {
+  const {resource,location,status,day,onlyCheckedOut}=filters;
+  const query=filters.query.trim().toLowerCase();
+  const dayRange=day ? localDayRange(day) : undefined;
+  const checks=(row:Row)=>({
+    resource:!resource || (row.user_id?'user':'item')===resource,
+    location:!location || (!row.user_id && row.location_id===location),
+    status:!status || row.status===status,
+    onlyCheckedOut:!onlyCheckedOut || (equipmentIds.has(row.item_id) && row.checked_out>0),
+    day:!dayRange || overlapsReservationDay(row,dayRange),
+    query:!query || matchesReservationQuery(row,users,items,query),
+  });
+  return {
+    matches:(row:Row)=>Object.values(checks(row)).every(Boolean),
+    show:(row:Row):ReservationFilterValues=>{
+      const visible=checks(row);
+      return {
+        resource:visible.resource ? resource : '',
+        location:visible.location ? location : '',
+        status:visible.status ? status : '',
+        onlyCheckedOut:visible.onlyCheckedOut && onlyCheckedOut,
+        day:visible.day ? day : '',
+        query:visible.query ? filters.query : '',
+      };
+    },
+  };
 }
 
 export function ReservationFilters({filters,onChange,resourceSelector,locations,count,timeZone}:{

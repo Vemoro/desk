@@ -1,10 +1,11 @@
 import { Field } from './field';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
 import type { PlanningBooking } from '../server/contracts';
 import { microsecondsWithinMillisecond } from '../time';
 import { ApiError, date, reservationStages } from './client';
 import { loadCursorList } from './cursor-list-data';
 import { WeeklyBookingExport } from './reservation-export';
+import { projectReservationHash, type ReservationLink } from './project-views';
 import { Panel } from './widgets';
 
 const weekday=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'numeric'});
@@ -78,8 +79,7 @@ function compareBookings(left:PlanningBooking,right:PlanningBooking) {
   return left.id<right.id ? -1 : 1;
 }
 
-function WeekSearch({search,setSearch}:{search:string;setSearch:(value:string)=>void}) {
-  const input=useRef<HTMLInputElement>(null);
+function WeekSearch({search,setSearch,input}:{search:string;setSearch:(value:string)=>void;input:RefObject<HTMLInputElement|null>}) {
   return <>
     <div className="week-controls">
       <Field label="Buchungen suchen" describedBy="week-search-hint">{props=><input {...props}
@@ -90,10 +90,25 @@ function WeekSearch({search,setSearch}:{search:string;setSearch:(value:string)=>
   </>;
 }
 
-export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,onSessionExpired}:{
+function useWeekReturnFocus(loaded:boolean,returnLink:ReservationLink|undefined,searchInput:RefObject<HTMLInputElement|null>) {
+  const restored=useRef<ReservationLink>(undefined);
+  useEffect(()=>{
+    if(!loaded || !returnLink || restored.current===returnLink) return;
+    const frame=requestAnimationFrame(()=>{
+      const href=projectReservationHash(returnLink.projectId,returnLink.id);
+      const target=document.querySelector<HTMLAnchorElement>(`.week-booking a[href="${CSS.escape(href)}"]`);
+      (target ?? searchInput.current)?.focus();
+      restored.current=returnLink;
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[loaded,returnLink,searchInput]);
+}
+
+export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,onSessionExpired,returnLink}:{
   selectedWeek:string | undefined; onWeek:(week:string)=>void; search:string; onSearch:(value:string)=>void;
-  openProject:(id:string)=>void; onSessionExpired:()=>void;
+  openProject:(id:string)=>void; onSessionExpired:()=>void; returnLink?:ReservationLink;
 }) {
+  const searchInput=useRef<HTMLInputElement>(null);
   const [attempt,setAttempt]=useState(0);
   const [result,setResult]=useState<{from:string; bookings:PlanningBooking[]; error:string}>();
   const today=selectedWeek?new Date(`${selectedWeek}T12:00:00`):new Date();
@@ -124,6 +139,8 @@ export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,
     return ()=>{active=false;};
   },[from,to,attempt]);
 
+  useWeekReturnFocus(Boolean(current),returnLink,searchInput);
+
   function choose(value:Date) {
     if(!Number.isFinite(value.getTime())) return;
     const selected=localDate(startOfWeek(value));
@@ -146,7 +163,7 @@ export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,
           </div>
           <Field label="Datum der Woche">{props=><input {...props} type="date" value={days[0].key} onChange={event=>choose(new Date(`${event.target.value}T12:00:00`))}/>}</Field>
         </div>
-        <WeekSearch search={search} setSearch={onSearch}/>
+        <WeekSearch search={search} setSearch={onSearch} input={searchInput}/>
         <div className="actions"><WeeklyBookingExport bookings={bookings} week={days[0].key}/></div>
         {!current && <p className="subtle" role="status">Reservierungen werden geladen …</p>}
         {current?.error && <div className="actions">
@@ -165,7 +182,8 @@ export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,
         return <section aria-label={weekday.format(day.starts)} key={day.key} className={`week-day ${slots.length?'':'week-day-empty'}`}>
           <h3><time dateTime={day.key}>{weekday.format(day.starts)}</time></h3>
           {slots.length>0 && <ul>{slots.map(({booking,period})=><li key={booking.id} className={`week-booking week-${booking.status}`}>
-            <span>{period}</span>
+            <a className="text-button week-period" href={projectReservationHash(booking.project_id,booking.id)}
+              aria-label={`${period} · Reservierung für ${resource.label} in ${booking.project_name} öffnen`}>{period}</a>
             <button type="button" className="text-button" onClick={()=>openProject(booking.project_id)}>{booking.project_name}</button>
             <span>{reservationStages[booking.status]}{resource.person?'':` · Menge ${booking.quantity}`}</span>
           </li>)}</ul>}

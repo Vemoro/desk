@@ -1,28 +1,35 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { SearchTarget } from './global-search';
 import { sections, type Section } from './navigation-targets';
-import { projectHash, projectView, type KanbanCardLink, type ProjectView } from './project-views';
+import { projectHash, projectView, type KanbanCardLink, type ProjectView, type ReservationLink } from './project-views';
 
 export function useDeskLocation(setNotice:(notice:{message:string;error:boolean})=>void,closeSearch:RefObject<(()=>void)|null>) {
   const [section,setSection]=useState<Section>('dashboard');
   const [detailId,setDetailId]=useState('');
   const [view,setView]=useState<ProjectView>('overview');
   const [cardLink,setCardLink]=useState<KanbanCardLink>();
+  const [reservationLink,setReservationLink]=useState<ReservationLink>();
+  const [planningReturn,setPlanningReturn]=useState<ReservationLink>();
   const [searchFocus,setSearchFocus]=useState<SearchTarget>();
 
   useEffect(()=>{
     function onHash(event?:HashChangeEvent) {
-      const [route,id,requestedView,taskId,...extra]=location.hash.slice(1).split('/');
+      const [route,id,requestedView,recordId,...extra]=location.hash.slice(1).split('/');
       if(route==='desk-main') return;
-      const [oldRoute,oldId]=event ? new URL(event.oldURL).hash.slice(1).split('/') : [route,id];
+      const [oldRoute,oldId,oldView,oldRecord,...oldExtra]=event ? new URL(event.oldURL).hash.slice(1).split('/') : [route,id];
       if(oldRoute!==route || (route==='settings' && id!==oldId)) setNotice({message:'',error:false});
       const next=Object.hasOwn(sections,route) ? route as Section : 'dashboard';
       setSection(next);
       setDetailId(next==='projects'||next==='contacts'||next==='settings' ? id ?? '' : '');
       setView(projectView(next==='projects' && id ? requestedView : undefined));
-      const link=next==='projects' && id && requestedView==='tasks' && taskId && !extra.length ? {id:taskId} : undefined;
-      if(link) closeSearch.current?.();
-      setCardLink(link);
+      const record=next==='projects' && id && recordId && !extra.length ? {projectId:id,id:recordId} : undefined;
+      const task=requestedView==='tasks' ? record : undefined;
+      const reservation=requestedView==='planning' ? record : undefined;
+      if(task || reservation) closeSearch.current?.();
+      setCardLink(task);
+      setReservationLink(reservation);
+      setPlanningReturn(next==='planning' && oldRoute==='projects' && oldView==='planning'
+        && oldId && oldRecord && !oldExtra.length ? {projectId:oldId,id:oldRecord} : undefined);
     }
     onHash();
     window.addEventListener('hashchange',onHash);
@@ -47,6 +54,7 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setDetailId(id);
     setView('overview');
     setCardLink(undefined);
+    setReservationLink(undefined);
     location.hash=id && to==='projects' ? projectHash(id) : id && to==='contacts' ? '#contacts/'+id : to;
   }
 
@@ -55,5 +63,5 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setSearchFocus({...target});
   }
 
-  return {section,detailId,view,cardLink,navigate,searchNavigate};
+  return {section,detailId,view,cardLink,reservationLink,planningReturn,navigate,searchNavigate};
 }
