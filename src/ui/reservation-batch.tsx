@@ -7,6 +7,8 @@ import type { ReservationLink } from './project-views';
 
 type BatchRow={id:string;revision:string;resource:string;location:string;period:string;quantity:string};
 type BatchDraft={rows:BatchRow[];trigger:HTMLButtonElement};
+type BatchResult={confirmed:string[];already_firm:string[]};
+type BatchOutcome=BatchResult & {rows:BatchRow[]};
 type Labels={users:Row[];items:Row[];locations:Row[]};
 
 function selectionRow(row:Row,labels:Labels):BatchRow {
@@ -49,15 +51,19 @@ function BatchPreview({rows}:{rows:BatchRow[]}) {
 
 function BatchDialog({draft,scope,accountId,projectId,run,fallbackFocus,dismiss,onBooked}:{
   draft:BatchDraft;scope:string;accountId:string;projectId:string;run:Run;
-  fallbackFocus:RefObject<HTMLElement|null>;dismiss:()=>void;onBooked:()=>void;
+  fallbackFocus:RefObject<HTMLElement|null>;dismiss:()=>void;onBooked:(outcome:BatchOutcome)=>void;
 }) {
   async function submit(serialized:string,key?:string) {
     const rows=readBatch(serialized);
     if(!rows.length) return false;
     const reservations=rows.map(({id,revision})=>({id,revision}));
     try {
-      return await run(()=>api(`projects/${projectId}/reservations/confirm`,'POST',{reservations},key,accountId),
-        'Buchung bestätigt. Die Ansicht zeigt die aktuellen Reservierungen.',{reportInlineError:true});
+      let result:BatchResult|undefined;
+      const saved=await run(async()=>{
+        result=await api<BatchResult>(`projects/${projectId}/reservations/confirm`,'POST',{reservations},key,accountId);
+      },undefined,{reportInlineError:true});
+      if(saved && result) onBooked({...result,rows});
+      return saved;
     } catch(error) {
       if(!(error instanceof ApiError)) throw new Error('Die Antwort ist ausgeblieben. Du kannst denselben Buchungsversuch erneut prüfen.');
       if(error.code==='reservation_batch_conflict' || error.code==='reservation_batch_project_status') {
@@ -67,18 +73,14 @@ function BatchDialog({draft,scope,accountId,projectId,run,fallbackFocus,dismiss,
     }
   }
 
-  return <FormDialog title="Vormerkungen fest reservieren" trigger={draft.trigger} dismiss={dismiss} fallbackFocus={fallbackFocus}>{save=>
+  return <FormDialog title="Vormerkungen fest reservieren" trigger={draft.trigger} dismiss={dismiss} fallbackFocus={fallbackFocus} focusFallbackAfterSave>{save=>
     <Form fields={[]} caption="Festbuchung bestätigen" busyCaption="Auswahl wird fest reserviert …"
       submitBlockedBy={draft.rows.length ? undefined : 'reservation-batch-empty'} retryScope={scope}
       revealError rejectionStatuses={[400,403,409]}
       definitiveRetryCodes={['invalid_input','reservation_batch_conflict','reservation_batch_project_status']}
       retryNote="Bei der Wiederholung prüft Desk denselben Buchungsversuch mit der ursprünglichen Auswahl."
       prepare={()=>({selection:JSON.stringify(draft.rows)})}
-      submit={(values,key)=>save(async()=>{
-        const saved=await submit(values.selection,key);
-        if(saved) onBooked();
-        return saved;
-      })}>
+      submit={(values,key)=>save(()=>submit(values.selection,key))}>
       {({pendingValues})=><BatchPreview rows={pendingValues ? readBatch(pendingValues.selection) : draft.rows}/>}
     </Form>
   }</FormDialog>;
@@ -89,11 +91,12 @@ export function useReservationBatch({project,accountId,visible,labels,blockedPeo
   fallbackFocus:RefObject<HTMLElement|null>;
 }) {
   const [picked,setPicked]=useState<string[]>([]);
+  const [outcome,setOutcome]=useState<BatchOutcome>();
   const [draft,setDraft]=useState<BatchDraft>();
   const [previousLink,setPreviousLink]=useState(link);
   if(previousLink!==link) {
     setPreviousLink(link);
-    if(link) {setDraft(undefined);setPicked([]);}
+    if(link) {setDraft(undefined);setPicked([]);setOutcome(undefined);}
   }
   const eligible=['confirmed','running'].includes(project.stage);
   const candidates=eligible ? visible.filter(row=>row.status==='tentative' && row.period_revision && !blockedPeople.has(row.user_id)) : [];
@@ -107,6 +110,7 @@ export function useReservationBatch({project,accountId,visible,labels,blockedPeo
   },[selected,picked]);
 
   function start(event:MouseEvent<HTMLButtonElement>) {
+    setOutcome(undefined);
     setDraft({trigger:event.currentTarget,rows:candidates.filter(row=>selected.includes(row.id)).map(row=>selectionRow(row,labels))});
   }
 
@@ -131,11 +135,20 @@ export function useReservationBatch({project,accountId,visible,labels,blockedPeo
     {selected.length>=reservationBatchLimit && <p className="subtle">Du kannst bis zu {reservationBatchLimit} Vormerkungen gleichzeitig buchen.</p>}
   </div>;
   const dialog=draft && <BatchDialog draft={draft} scope={scope} accountId={accountId} projectId={project.id} run={run}
-    dismiss={()=>setDraft(undefined)} onBooked={()=>{
-      setPicked([]);
-      requestAnimationFrame(()=>{
-        if(document.activeElement===document.body) fallbackFocus.current?.focus();
-      });
-    }} fallbackFocus={fallbackFocus}/>;
-  return {check,controls,dialog,isOpen:Boolean(draft)};
+    dismiss={()=>setDraft(undefined)} onBooked={result=>{setPicked([]);setOutcome(result);}} fallbackFocus={fallbackFocus}/>;
+  const result=outcome && <div className="panel-body"><BatchResultNotice outcome={outcome}/></div>;
+  return {check,controls,dialog,result,isOpen:Boolean(draft)};
+}
+
+function BatchResultNotice({outcome}:{outcome:BatchOutcome}) {
+  const confirmed=new Set(outcome.confirmed);
+  return <section className="notice reservation-batch-result" aria-label="Bestätigte Auswahl">
+    <p role="status">Buchung bestätigt. {outcome.confirmed.length} fest gebucht, {outcome.already_firm.length} bereits fest gebucht.</p>
+    <ul className="reservation-batch-review" tabIndex={outcome.rows.length>3 ? 0 : undefined} aria-label="Ergebnis des bestätigten Vorgangs">
+      {outcome.rows.map(row=><li key={row.id}><strong>{row.resource}</strong>
+        <span>{row.period}{row.location && ` · ${row.location}`}</span>
+        <span>{confirmed.has(row.id)?'Im Vorgang fest gebucht':'Beim Vorgang bereits fest gebucht'}</span>
+      </li>)}
+    </ul>
+  </section>;
 }

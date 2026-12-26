@@ -72,7 +72,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
       ]} submit={(v,key)=>run(()=>api('reservations','POST',{...v,project_id:project.id,quantity:Number(v.quantity)},key),'Inventar vorgemerkt.',{reportWriteRejection:true})}>
         <p id={inventoryTimeZoneId} className="subtle wide">{timeZoneHint}</p>
       </Form></Expand>
-    </div>{batch.controls}{filtered && !visibleReservations.length ? <p className="empty">Keine Reservierungen für diese Filter.</p>
+    </div>{batch.controls}{batch.result}{filtered && !visibleReservations.length ? <p className="empty">Keine Reservierungen für diese Filter.</p>
     : <Table numeric={[2,3]} headers={['Ressource','Zeitraum','Menge','Noch ausgegeben','Status','Aktion']} rows={visibleReservations.map((row)=>({
       key:row.id,cells:[<div className="reservation-batch-cell">{batch.check(row)}
         <div>{row.user_id ? name(data.users,row.user_id) : <><span>{inventoryName(data.items,row.item_id)}</span><small>{name(data.locations,row.location_id)}</small></>}</div>

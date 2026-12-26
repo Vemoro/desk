@@ -17,12 +17,17 @@ export const reservationBatchResponse=z.strictObject({
 });
 
 const reasons=z.enum(['unavailable','changed_period','released','capacity']);
-export const reservationBatchConflictResponse=z.strictObject({
-  error:z.string(),
-  code:z.enum(['reservation_batch_conflict','reservation_batch_project_status']).optional(),
-  reservation_id:id.optional(),
-  reason:reasons.optional(),
-});
+export const reservationBatchConflictResponse=z.union([
+  z.strictObject({
+    error:z.string(),
+    code:z.literal('reservation_batch_conflict'),
+    reservation_id:id.describe('Betroffene Reservierung aus der eingereichten Auswahl.'),
+    reason:reasons.describe('Maschinenlesbarer Grund für den Zeilenkonflikt.'),
+  }).describe('Konflikt an einer ausgewählten Reservierung.'),
+  z.strictObject({error:z.string(),code:z.literal('reservation_batch_project_status')})
+    .describe('Das Projekt ist für einen neuen Festbuchungsvorgang nicht im erforderlichen Status.'),
+  z.strictObject({error:z.string()}).describe('Anderer Konflikt, etwa ein vorhandener Vorgangsschlüssel mit abweichenden Angaben.'),
+]);
 
 export class ReservationBatchConflict extends DeskError {
   constructor(public reservationId:string,public reason:z.infer<typeof reasons>,message:string) {

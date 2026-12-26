@@ -69,6 +69,10 @@ for(const mobile of [false,true]) {
       else await confirmation.press('Enter');
       await expect(batchDialog(page)).toHaveCount(0);
       await expect(type).toBeFocused();
+      const result=page.getByRole('region',{name:'Bestätigte Auswahl'});
+      await expect(result.getByText('Montagekoffer',{exact:true})).toBeVisible();
+      await expect(result.getByText('Mira Muster',{exact:true})).toBeVisible();
+      await expect(result.getByRole('status')).toContainText('2 fest gebucht');
       expect(writes).toEqual(['POST']);
       const reservations=await get('reservations');
       for(const row of [equipment,staff]) {

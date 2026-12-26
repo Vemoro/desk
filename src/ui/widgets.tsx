@@ -11,9 +11,9 @@ export function options(records:Row[], label:(record:Row)=>string = record=>reco
 
 export { Form, hasPendingWrite } from './form';
 
-export function FormDialog({title,trigger,dismiss,fallbackFocus,children}:{
+export function FormDialog({title,trigger,dismiss,fallbackFocus,focusFallbackAfterSave,children}:{
   title:string; trigger:HTMLButtonElement; dismiss:()=>void; fallbackFocus?:RefObject<HTMLElement|null>;
-  children:(save:(action:()=>Promise<boolean>)=>Promise<boolean>)=>ReactNode;
+  focusFallbackAfterSave?:boolean;children:(save:(action:()=>Promise<boolean>)=>Promise<boolean>)=>ReactNode;
 }) {
   const titleId=useId();
   const dialog=useRef<HTMLDialogElement>(null);
@@ -27,11 +27,11 @@ export function FormDialog({title,trigger,dismiss,fallbackFocus,children}:{
     return ()=>element?.close();
   },[]);
 
-  function close() {
+  function close(saved=false) {
     dialog.current?.close();
     dismiss();
-    if(trigger.isConnected && !trigger.matches(':disabled')) trigger.focus();
-    else fallbackFocus?.current?.focus();
+    const restoreTrigger=(!saved || !focusFallbackAfterSave) && trigger.isConnected && !trigger.matches(':disabled');
+    (restoreTrigger ? trigger : fallbackFocus?.current)?.focus();
   }
 
   useEffect(()=>{
@@ -44,7 +44,7 @@ export function FormDialog({title,trigger,dismiss,fallbackFocus,children}:{
     setSaving(true);
     try {
       const saved=await action();
-      if(saved && dialog.current) close();
+      if(saved && dialog.current) close(true);
       return saved;
     } finally {
       busy.current=false;
@@ -75,7 +75,7 @@ export function FormDialog({title,trigger,dismiss,fallbackFocus,children}:{
     }}>
     <header className="form-dialog-head">
       <h2 id={titleId}>{title}</h2>
-      <button type="button" disabled={saving} onClick={close}>Schließen</button>
+      <button type="button" disabled={saving} onClick={()=>close()}>Schließen</button>
     </header>
     <div className="dialog-content">{children(save)}</div>
   </dialog>;
