@@ -42,8 +42,9 @@ function emptyTasks(assignee:Assignee,period:Period) {
 }
 
 function taskRange(total:number,offset:number,visible:number) {
-  if(total>pageSize) return `${offset+1}–${offset+visible} von ${total} Aufgaben angezeigt`;
-  return total===1 ? '1 Aufgabe' : `${total} Aufgaben`;
+  const first=offset+1;
+  const range=visible===1 ? String(first) : `${first}–${offset+visible}`;
+  return `${range} von ${total} ${total===1?'Aufgabe':'Aufgaben'} angezeigt`;
 }
 
 type DashboardTasksProps={

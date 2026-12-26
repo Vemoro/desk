@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { PasskeyLogin } from './passkeys';
 import { OidcLogin } from './oidc-login';
 import { useRef, useState } from 'react';
-import { api, calendarDate, euros, name, projectStages } from './client';
+import { api, calendarDate, euros, isOpenProject, name, projectStages } from './client';
 import type { Data } from './projects';
 import { Form, Panel, Pill, Table } from './widgets';
 import { useLocalDayWithFocus } from './local-day';
@@ -42,7 +42,7 @@ function SourceLink() {
 }
 
 export function Dashboard({data,accountId,select,open}:{data:Data;accountId:string;select:(id:string)=>void;open:()=>void}) {
-  const active=data.projects.filter(project=>!['complete','cancelled'].includes(project.stage));
+  const active=data.projects.filter(project=>isOpenProject(project.stage));
   const taskList=useRef<HTMLDivElement>(null);
   const periodField=useRef<HTMLSelectElement>(null);
   const today=useLocalDayWithFocus(taskList,periodField);

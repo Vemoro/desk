@@ -70,12 +70,14 @@ test('Nur offene Aufgaben aktiver Projekte erscheinen unter Ohne Termin',async({
   await period.selectOption('undated');
   await expect(panel.getByRole('heading',{name:'Offene Aufgaben ohne Termin'})).toBeVisible();
   await expect(links).toHaveText(['Abnahme terminieren','Technikübergabe terminieren']);
+  await expect(status).toHaveText('1–2 von 2 Aufgaben angezeigt');
   for(const name of ['Abnahme terminieren','Technikübergabe terminieren']) {
     await expect(panel.getByRole('row').filter({hasText:name}).getByRole('cell').last()).toHaveText('–');
   }
   await expect(next).toHaveCount(0);
   await assignee.selectOption('me');
   await expect(links).toHaveText(['Abnahme terminieren']);
+  await expect(status).toHaveText('1 von 1 Aufgabe angezeigt');
   await assignee.selectOption('unassigned');
   await expect(links).toHaveText(['Technikübergabe terminieren']);
   await period.selectOption('all');
@@ -90,7 +92,7 @@ for (const focus of ['Seitenaktion','Aufgabenzeile'] as const) {
     await expect(status).toHaveText('11–20 von 23 Aufgaben angezeigt');
     if(focus==='Aufgabenzeile') await links.first().focus();
     await page.clock.fastForward(45_000);
-    await expect(status).toHaveText('9 Aufgaben');
+    await expect(status).toHaveText('1–9 von 9 Aufgaben angezeigt');
     await expect(links.first()).toHaveText('Montageaufgabe 24');
     await expect(next).toHaveCount(0);
     await expect(period).toBeFocused();
