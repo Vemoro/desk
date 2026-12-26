@@ -4,6 +4,7 @@ import type { PlanningBooking } from '../server/contracts';
 import { microsecondsWithinMillisecond } from '../time';
 import { ApiError, date, reservationStages } from './client';
 import { loadCursorList } from './cursor-list-data';
+import { WeeklyCalendarExport } from './weekly-calendar-export';
 import { WeeklyBookingExport } from './reservation-export';
 import { projectReservationHash, type ReservationLink } from './project-views';
 import { Panel } from './widgets';
@@ -104,8 +105,8 @@ function useWeekReturnFocus(loaded:boolean,returnLink:ReservationLink|undefined,
   },[loaded,returnLink,searchInput]);
 }
 
-export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,onSessionExpired,returnLink}:{
-  selectedWeek:string | undefined; onWeek:(week:string)=>void; search:string; onSearch:(value:string)=>void;
+export function WeeklyPlanning({accountId,selectedWeek,onWeek,search,onSearch,openProject,onSessionExpired,returnLink}:{
+  accountId:string; selectedWeek:string | undefined; onWeek:(week:string)=>void; search:string; onSearch:(value:string)=>void;
   openProject:(id:string)=>void; onSessionExpired:()=>void; returnLink?:ReservationLink;
 }) {
   const searchInput=useRef<HTMLInputElement>(null);
@@ -164,7 +165,10 @@ export function WeeklyPlanning({selectedWeek,onWeek,search,onSearch,openProject,
           <Field label="Datum der Woche">{props=><input {...props} type="date" value={days[0].key} onChange={event=>choose(new Date(`${event.target.value}T12:00:00`))}/>}</Field>
         </div>
         <WeekSearch search={search} setSearch={onSearch} input={searchInput}/>
-        <div className="actions"><WeeklyBookingExport bookings={bookings} week={days[0].key}/></div>
+        <div className="actions"><WeeklyBookingExport bookings={bookings} week={days[0].key}/>
+          <WeeklyCalendarExport key={JSON.stringify([accountId,from,search,attempt])} accountId={accountId}
+            bookings={bookings} week={days[0].key} onSessionExpired={onSessionExpired}/>
+        </div>
         {!current && <p className="subtle" role="status">Reservierungen werden geladen …</p>}
         {current?.error && <div className="actions">
           <p className="inline-error" role="alert">{current.error}</p>

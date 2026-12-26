@@ -88,7 +88,7 @@ export function Desk() {
             document.getElementById('desk-main')?.focus({preventScroll:true});
             window.scrollTo(0,0);
           }}/>)}
-      {section==='planning' && <WeeklyPlanning selectedWeek={planningWeek} onWeek={setPlanningWeek}
+      {section==='planning' && <WeeklyPlanning accountId={person.id} selectedWeek={planningWeek} onWeek={setPlanningWeek}
         search={planningSearch} onSearch={setPlanningSearch} returnLink={planningReturn} onSessionExpired={()=>{
         endSession();
         setNotice({message:'Bitte erneut anmelden, um die Wochenplanung zu öffnen.',error:false});
