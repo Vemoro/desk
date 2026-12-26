@@ -127,7 +127,8 @@ function useFormAttempt(storageKey:string|undefined,fields:FormFieldDefinition[]
   }
 
 
-  return {pending,setPending,formRef,attempt,clearAttempt};
+  const pendingValues=pending ? (attempt.current?.prepared ?? attempt.current?.values) : undefined;
+  return {pending,pendingValues,setPending,formRef,attempt,clearAttempt};
 }
 
 export function formValues(form:HTMLFormElement) {
@@ -215,7 +216,7 @@ function useConfirmedFormWrite(confirmed:Fields|undefined,locked:boolean,notify:
 
 export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,onConfirmed,rejectionStatuses=[400,409]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
-  children?:ReactNode; className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean; submitBlockedBy?:string;
+  children?:ReactNode|((state:{locked:boolean;pendingValues?:Fields})=>ReactNode); className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean; submitBlockedBy?:string;
   submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
   deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; onConfirmed?:(values:Fields)=>void; rejectionStatuses?:readonly number[];
 }) {
@@ -232,7 +233,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   function saveChoice(name:string,value:string) {
     setChoices(current=>({...current,[name]:value}));
   }
-  const {pending,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice,onConfirmed?setConfirmed:undefined);
+  const {pending,pendingValues,setPending,formRef,attempt,clearAttempt}=useFormAttempt(storageKey,fields,saveChoice,onConfirmed?setConfirmed:undefined);
   useObservedFormWrite(storageKey,submitting,setBusy,setError);
   const fieldsLocked=disabled || Boolean(storageKey && (busy || pending));
 
@@ -309,7 +310,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
   return <form ref={formRef} className={className} onSubmit={onSubmit} noValidate>
     {fields.map(field=><FormField key={field.name} field={field} disabled={fieldsLocked} error={fieldErrors[field.name]}
       recheck={recheck} choiceValue={choices[field.name]??String(field.value??'')} setChoice={value=>saveChoice(field.name,value)}/>)}
-    {children}
+    {typeof children==='function' ? children({locked:fieldsLocked,pendingValues}) : children}
     {error && <p ref={errorRef} id={errorId} role="alert" className="inline-error wide">{error}</p>}
     {pending && <PendingWriteActions busy={busy} note={retryNote} retryRef={retryRef}
       retry={()=>{if(attempt.current) void send(attempt.current.values);}}
