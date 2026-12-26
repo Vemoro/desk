@@ -7,9 +7,12 @@ export async function listMovements(limit: number, offset: number, cursor?:strin
     +' ON paired.transfer_id=m.transfer_id AND paired.action<>m.action';
   const order='ORDER BY m.created_at DESC,m.id';
   async function page(statement:string,values:unknown[]) {
-    const movements=await rows<Movement & {transfer_id:string|null;transfer_location_id:string|null}>(db,statement,values);
-    return movements.map(({transfer_id,transfer_location_id,...movement})=>
-      transfer_id ? {...movement,transfer_id,transfer_location_id} : movement);
+    const movements=await rows<Movement & {transfer_id:string|null;transfer_location_id:string|null;stock_count_id:string|null}>(db,statement,values);
+    return movements.map(({transfer_id,transfer_location_id,stock_count_id,...movement})=>({
+      ...movement,
+      ...(transfer_id ? {transfer_id,transfer_location_id} : {}),
+      ...(stock_count_id ? {stock_count_id} : {}),
+    }));
   }
   if(cursor===undefined || cursor==='start') {
     return page(`${ledger} ${order} LIMIT $1 OFFSET $2`, [limit,offset]);

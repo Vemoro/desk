@@ -157,6 +157,14 @@ Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_projec
 
 Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/timeline?limit=50&cursor=start`. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
 
+### Bestand je Lagerort abgleichen
+
+Wähle im **Projektlager** unter **Bestand je Lagerort** die Aktion **Bestand abgleichen**. Wähle Artikel und Lagerort, trage die tatsächlich gezählte Menge als ganze Zahl ab 0 ein und begründe die Zählung. **Abweichung prüfen** zeigt den Buchbestand, die gezählte Menge und die Differenz. Prüfe die Angaben und wähle **Zählung speichern**.
+
+Wurde am selben Artikel und Lagerort inzwischen eine Bewegung oder Zählung erfasst, hält Desk deine Eingaben bereit und zeigt den aktuellen Buchbestand. Die angezeigte Menge kann gleich geblieben sein. Wähle **Aktuellen Buchstand übernehmen** und prüfe die Differenz erneut. Wenn beim Senden die Verbindung abbricht, wähle im selben Tab mit demselben Konto **Zählung erneut senden**.
+
+Desk erfasst jede bestätigte Zählung mit Zeitpunkt und Konto im **Zählverlauf**, auch bei einer Differenz von 0. Ein Zugang oder Abgang durch Zählung erscheint zusätzlich in den **Lagerbewegungen** und führt über **Zählung ansehen** zum zugehörigen Eintrag. Der Mindestwert und die Projektzuordnungen bleiben bestehen. Eine Bestandsminderung darf keine feste Reservierung ungedeckt lassen. Geräte mit Inventarnummer werden einzeln über ihren Lagerort verfolgt.
+
 ### Mindestbestand je Lagerort
 
 Öffne im **Projektlager** unter **Bestand je Lagerort** die Aktion **Mindestbestand bearbeiten**. Wähle den Artikel und den Lagerort. Gib unter **Mindestbestand in Einheiten** einen ganzen Wert von 1 bis 1.000.000 ein und wähle **Mindestbestand speichern**. Über **Mindestbestand entfernen** löschst du den hinterlegten Wert. Einzelgeräte mit Inventarnummer werden über ihren jeweiligen Standort verfolgt.
@@ -338,6 +346,10 @@ Die Übernahme prüft Ticket-ID und Zuordnungsstand erneut. Eine geänderte oder
 
 Wende `006_stock_corrections.sql` vor dem Start der neuen Version mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Lagerbewegungen bleiben erhalten. Sobald die Datenbank Korrekturbuchungen enthält, verwende mit dieser Datenbank eine Desk-Version mit Unterstützung für Lagerkorrekturen. Für einen Rückweg auf einen älteren Stand stelle eine Sicherung von vor der ersten Korrektur wieder her. Die Wiederherstellung setzt auch andere Änderungen seit der Sicherung zurück.
 
+### Upgrade für den Bestandsabgleich
+
+Wende `025_stock_counts.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Bestände, Bewegungen, Festreservierungen und Mindestwerte bleiben erhalten. Für einen Rückwechsel stelle die zugehörige Sicherung von vor der Migration wieder her. Dadurch gehen spätere Buchungen verloren.
+
 ### Update für Mindestbestände
 
 Wende `024_stock_minimums.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Mengen, Reservierungen und Bewegungen bleiben erhalten. Für den Rückwechsel auf den früheren Build stelle die zugehörige Sicherung von vor der Migration wieder her.
@@ -488,6 +500,12 @@ Rufe den aktuellen Wert und seine `revision` mit `GET /api/v1/stock/minimums/{it
 Die REST-API bucht Umlagerungen mit `POST /api/v1/stock/transfers`. Übermittle `item_id`, `source_location_id`, `destination_location_id` und `quantity` mit einem `Idempotency-Key`. Wiederhole die Anfrage mit demselben Konto, Schlüssel und denselben Angaben, falls die Antwort ausbleibt. Die Antwort enthält `transfer_id`, `outgoing_id` und `incoming_id`. `GET /api/v1/movements` liefert die Bewegungen als `transfer_out` und `transfer_in` mit derselben `transfer_id`. Das Feld `transfer_location_id` nennt den jeweils anderen Lagerort. Die übrigen Bewegungsarten behalten ihre bisherigen Felder.
 
 Für Lagerbewegungen beginne mit `GET /api/v1/movements?limit=200&cursor=start` und verwende nach jeder vollen Seite die letzte Bewegungs-ID als `cursor`. Lass `offset` weg oder setze ihn auf 0. Desk liest den genauen Buchungszeitpunkt aus der gespeicherten Bewegung und setzt die ursprüngliche Reihenfolge fort. Unbekannte Bewegungs-IDs ergeben HTTP 400. Neuere Eingänge vor dem Seitenanker erscheinen beim nächsten vollständigen Abruf. Im Projektlager verwenden die gefilterte Liste, der CSV-Export und die Korrekturmenge den vollständig geladenen Bewegungsbestand.
+
+### Bestandsabgleich über die API
+
+`GET /api/v1/stock/counts/{item_id}/{location_id}` liefert den physischen Buchbestand und die Revision des Artikel-Lagerort-Paars. Sende die Revision als `expected_revision` zusammen mit `counted` und `reason` per `POST` an dieselbe Adresse. Wiederhole eine unveränderte Anfrage mit demselben Konto und `Idempotency-Key`, um die ursprüngliche Antwort zu erhalten. Sie enthält die Zählungs-ID unter `id` und die Bewegungs-ID unter `movement_id`. Bei einer Differenz von 0 ist `movement_id` gleich `null`. Eine weitere Bewegung oder bestätigte Zählung am selben Paar ändert die Revision auch bei gleicher Menge. Bei veralteter Revision liefert HTTP 409 den Code `stock_count_conflict` und den aktuellen Stand unter `current`. Eine Minderung unter den fest reservierten Bedarf liefert HTTP 409 mit `stock_count_capacity`.
+
+Mit `GET /api/v1/stock/counts/{item_id}/{location_id}/history` liest du die bestätigten Zählungen per `limit` und `offset` in absteigender Zeitfolge. `GET /api/v1/stock/counts/{id}` liefert einen einzelnen Eintrag. In `GET /api/v1/movements` sind Buchungen aus Zählungen an `count_increase` oder `count_decrease` und am Feld `stock_count_id` erkennbar.
 
 ## Ansichten
 
