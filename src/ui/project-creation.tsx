@@ -13,6 +13,21 @@ export function ProjectCreation({accountId,contacts=[],contact,details,run,selec
     if(details.current && hasPendingWrite(retryScope)) details.current.open=true;
   },[details,retryScope]);
 
+  async function submit(fields:Record<string,string>,key?:string) {
+    let created:{project:Row;isCurrent:()=>boolean}|undefined;
+    const saved=await run(async(isCurrent)=>{
+      const project=await api<Row>('projects','POST',{...fields,contact_id:contact?.id??fields.contact_id,due:fields.due||null},key,accountId).catch(error=>{
+        if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
+        throw error;
+      });
+      if(!isCurrent()) return;
+      if(contact) created={project,isCurrent};
+      else select(project.id,project.name);
+    },contact?undefined:'Projekt angelegt.',{reportInlineError:true});
+    if(saved && created?.isCurrent()) select(created.project.id,created.project.name);
+    return saved;
+  }
+
   return <Expand title={contact?'Neues Projekt':'Projekt anlegen'} detailsRef={details}>
     {selectedContact && <p className="subtle">Interessent <strong>{[selectedContact.label,selectedContact.detail].filter(Boolean).join(' · ')}</strong></p>}
     <Form caption="Projekt speichern" retryScope={retryScope} retryNote="Ein neuer Vorgang kann ein weiteres Projekt anlegen."
@@ -21,13 +36,7 @@ export function ProjectCreation({accountId,contacts=[],contact,details,run,selec
       ...(contact?[]:[{name:'contact_id',label:'Interessent',searchChoices:contactChoices(contacts),required:true}]),
       {name:'due',label:'Termin',type:'date'},
       {name:'notes',label:'Notiz',type:'textarea'},
-    ]} submit={(fields,key)=>run(async(isCurrent)=>{
-      const project=await api<Row>('projects','POST',{...fields,contact_id:contact?.id??fields.contact_id,due:fields.due||null},key,accountId).catch(error=>{
-        if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
-        throw error;
-      });
-      if(isCurrent()) select(project.id,project.name);
-    },contact?undefined:'Projekt angelegt.',{reportInlineError:true})}/>
+    ]} submit={submit}/>
     {contact && <button type="button" onClick={()=>closeProjectForm(details.current,true)}>Schließen</button>}
   </Expand>;
 }
@@ -38,31 +47,42 @@ function closeProjectForm(details:HTMLDetailsElement|null,restoreFocus:boolean) 
   if(restoreFocus) details.querySelector('summary')?.focus();
 }
 
-export function ContactProjectCreation({accountId,contact,run,openProject}:{
-  accountId:string; contact:Row; run:Run; openProject:(id:string)=>void;
+export type CreatedContactProject={id:string;name:string};
+
+export function ContactProjectCreation({accountId,contact,run,created,available,onCreated,openProject}:{
+  accountId:string; contact:Row; run:Run; created?:CreatedContactProject; available:boolean;
+  onCreated:(project:CreatedContactProject)=>void; openProject:(id:string)=>void;
 }) {
   const details=useRef<HTMLDetailsElement>(null);
   const result=useRef<HTMLButtonElement>(null);
-  const focusResult=useRef(false);
-  const [created,setCreated]=useState<{id:string;name:string}>();
+  const [refreshing,setRefreshing]=useState(false);
+  const previousCreated=useRef(created);
 
   useEffect(()=>{
-    if(created && focusResult.current) result.current?.focus();
+    if(previousCreated.current===created) return;
+    previousCreated.current=created;
+    const form=details.current;
+    if(!created || !form?.open) return;
+    const focused=form.contains(document.activeElement) || document.activeElement===document.body;
+    closeProjectForm(form,false);
+    if(focused) result.current?.focus();
   },[created]);
 
-  function projectSaved(id:string,name:string) {
-    const form=details.current;
-    if(!form?.isConnected) return;
-    focusResult.current=form.open && (form.contains(document.activeElement) || document.activeElement===document.body);
-    closeProjectForm(form,false);
-    setCreated({id,name});
+  async function refreshProjects() {
+    setRefreshing(true);
+    try { await run(async()=>{},undefined,{kind:'read'}); }
+    finally { setRefreshing(false); }
   }
 
   return <>
-    <ProjectCreation accountId={accountId} contact={contact} details={details} run={run} select={projectSaved}/>
+    <ProjectCreation accountId={accountId} contact={contact} details={details} run={run}
+      select={(id,name)=>onCreated({id,name})}/>
     {created && <div className="notice actions">
       <span role="status">Projekt angelegt. {created.name}</span>
-      <button ref={result} type="button" onClick={()=>openProject(created.id)}>Neues Projekt öffnen</button>
+      <button ref={result} type="button" aria-disabled={refreshing || undefined} aria-busy={refreshing || undefined} onClick={()=>{
+        if(available) openProject(created.id);
+        else if(!refreshing) void refreshProjects();
+      }}>{available?'Neues Projekt öffnen':'Projektliste aktualisieren'}</button>
     </div>}
   </>;
 }

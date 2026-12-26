@@ -157,3 +157,40 @@ test.describe('Projektanlage per Touch',()=>{
     await expect(region.getByRole('button',{name:'Muster Touch-Projekt',exact:true})).toHaveCount(0);
   });
 });
+
+test('Nach Rückkehr zum Kontakt erscheint die noch laufende Projektbestätigung',async({page})=>{
+  await signIn(page);
+  await contacts(page);
+  await openContact(page,'Kontor West');
+  const held=holdRoute();
+  await page.route(projectsPath,held.resolve);
+  const submit=await newProject(page,'Muster Rückkehr zum Kontakt');
+  await submit.click();
+  const request=await held.request;
+  const accepted=await request.fetch();
+  expect(accepted.status()).toBe(201);
+  await openContact(page,'Kulturhaus am Park');
+  await openContact(page,'Kontor West');
+  const region=contactProjects(page);
+  await settleResponse(page,request,await accepted.json(),201);
+  await expect(region.getByRole('button',{name:'Neues Projekt öffnen',exact:true})).toBeVisible();
+  expect(await storedProjects(page,'Muster Rückkehr zum Kontakt')).toHaveLength(1);
+});
+
+test('Bestätigtes Projekt lässt sich nach fehlgeschlagenem Listenabruf laden',async({page})=>{
+  await signIn(page);
+  await contacts(page);
+  await openContact(page,'Kontor West');
+  const project='Muster Projekt nach Ladefehler';
+  const submit=await newProject(page,project);
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({status:503,json:{message:'Liste derzeit nicht verfügbar'}}));
+  await submit.click();
+  const region=contactProjects(page);
+  await expect(region.getByRole('status')).toContainText('Projekt angelegt.');
+  await expect(region.getByRole('button',{name:'Neues Projekt öffnen',exact:true})).toHaveCount(0);
+  await page.unroute('**/api/v1/projects?*');
+  await region.getByRole('button',{name:'Projektliste aktualisieren',exact:true}).click();
+  await region.getByRole('button',{name:'Neues Projekt öffnen',exact:true}).click();
+  await expect(page.getByRole('heading',{name:project,exact:true})).toBeVisible();
+  expect(await storedProjects(page,project)).toHaveLength(1);
+});

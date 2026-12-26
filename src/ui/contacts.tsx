@@ -7,7 +7,7 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { Expand, Form, noWrite, Panel, Pill, Table, type Run } from './widgets';
 import { ContactCreation } from './contact-creation';
 import { ContactEditForm } from './contact-edit';
-import { ContactProjectCreation } from './project-creation';
+import { ContactProjectCreation,type CreatedContactProject } from './project-creation';
 import type { RequestContactSwitch } from './contact-draft-navigation';
 
 function focusContactDetail(panel:HTMLElement|null) {
@@ -122,6 +122,7 @@ function ContactDetail({accountId,contact,dataVersion,projects,run,haben,compari
   sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>;
   draftNavigation:RefObject<RequestContactSwitch|null>; openProject:(id:string)=>void;
 }) {
+  const [createdProjects,setCreatedProjects]=useState(()=>new Map<string,CreatedContactProject>());
   return <Panel title={contact.name} focusRef={detailRef}><div className="panel-body">
       <ContactEditForm key={contact.id} contact={contact} dataVersion={dataVersion} run={run} draftNavigation={draftNavigation}/>
       {haben&&<Expand title="Haben-Kontakt">
@@ -140,12 +141,14 @@ function ContactDetail({accountId,contact,dataVersion,projects,run,haben,compari
         {comparison&&comparison.action!=='conflict'&&<p role="status">Abgleich abgeschlossen.</p>}
       </Expand>}
     </div>
-      <ContactProjects key={contact.id} accountId={accountId} contact={contact} projects={projects} run={run} openProject={openProject}/>
+      <ContactProjects key={contact.id} accountId={accountId} contact={contact} projects={projects} run={run} openProject={openProject}
+        created={createdProjects.get(contact.id)} onCreated={project=>setCreatedProjects(previous=>new Map(previous).set(contact.id,project))}/>
     </Panel>;
 }
 
-function ContactProjects({accountId,contact,projects,run,openProject}:{
+function ContactProjects({accountId,contact,projects,run,openProject,created,onCreated}:{
   accountId:string; contact:Row; projects:Row[]; run:Run; openProject:(id:string)=>void;
+  created?:CreatedContactProject; onCreated:(project:CreatedContactProject)=>void;
 }) {
   const [search,setSearch]=useState('');
   const [status,setStatus]=useState('all');
@@ -157,7 +160,8 @@ function ContactProjects({accountId,contact,projects,run,openProject}:{
   return <section className="contact-projects" aria-labelledby="contact-projects-title">
     <div className="panel-body">
       <h3 id="contact-projects-title">Zugehörige Projekte</h3>
-      <ContactProjectCreation accountId={accountId} contact={contact} run={run} openProject={openProject}/>
+      <ContactProjectCreation accountId={accountId} contact={contact} run={run} openProject={openProject}
+        created={created} available={projects.some(project=>project.id===created?.id)} onCreated={onCreated}/>
       {projects.length>0&&<Field label="Projektnamen suchen" className="filter">{props=><input {...props} ref={searchFilter}
         type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)}/>}</Field>}
       {projects.length>0&&<Field label="Projektstatus filtern" className="filter">{props=><select {...props} ref={statusFilter} value={status}
