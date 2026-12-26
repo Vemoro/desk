@@ -147,7 +147,9 @@ test.describe('Kartenlink am Smartphone',()=>{
     await page.getByRole('link',{name:'Übergabe terminieren'}).tap();
     const card=target(page,'task-undated');
     await expect(card).toBeFocused();
-    await expect(card).toBeInViewport({ratio:.9});
+    const article=page.locator('[data-kanban-card="task-undated"]');
+    await expect(article).toBeInViewport({ratio:1});
+    await expect(article.getByRole('button',{name:'Verschieben'})).toBeInViewport({ratio:1});
     await expect(card).toHaveAttribute('aria-current','true');
   });
 });

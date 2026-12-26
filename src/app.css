@@ -204,7 +204,7 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .board-column h3 span { color:var(--muted); }
 .task { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start;
   background:var(--paper); border:1px solid var(--border); border-radius:7px; }
-.task[data-linked-card] { border-color:var(--accent-ink); }
+.task[data-linked-card] { border-color:var(--accent-ink); scroll-margin:4px; }
 .task-card { width:100%; display:grid; gap:4px; text-align:left; overflow-wrap:anywhere; border:0; }
 .task[draggable="true"] .task-card { cursor:grab; }
 .task-card .subtle { font-size: var(--text-13); }

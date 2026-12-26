@@ -19,7 +19,8 @@ export function useLinkedKanbanCard({board,link,hidden,editing,reveal}:{
       const card=board.current.querySelector<HTMLButtonElement>(`[data-task-id="${CSS.escape(link.id)}"]`);
       const target=card ?? board.current;
       handled.current=link;
-      target.scrollIntoView({block:'nearest',inline:'nearest'});
+      const visibleArea=card?.closest('article') ?? target;
+      visibleArea.scrollIntoView({block:'nearest',inline:'nearest'});
       target.focus({preventScroll:true});
     });
     return ()=>cancelAnimationFrame(frame);
