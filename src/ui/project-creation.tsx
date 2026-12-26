@@ -3,9 +3,9 @@ import { api,type Row } from './client';
 import { contactChoices } from './object-choice';
 import { Expand,Form,hasPendingWrite,type Run } from './widgets';
 
-export function ProjectCreation({accountId,contacts=[],contact,details,run,select}:{
+export function ProjectCreation({accountId,contacts=[],contact,details,run,select,confirmedId}:{
   accountId:string; contacts?:Row[]; contact?:Row; details:RefObject<HTMLDetailsElement|null>;
-  run:Run; select:(id:string,name:string)=>void;
+  run:Run; select:(id:string,name:string)=>void; confirmedId?:string;
 }) {
   const selectedContact=contact && contactChoices([contact])[0];
   const retryScope=`projects:${accountId}:create` + (contact?':'+contact.id:'');
@@ -30,7 +30,7 @@ export function ProjectCreation({accountId,contacts=[],contact,details,run,selec
 
   return <Expand title={contact?'Neues Projekt':'Projekt anlegen'} detailsRef={details}>
     {selectedContact && <p className="subtle">Interessent <strong>{[selectedContact.label,selectedContact.detail].filter(Boolean).join(' · ')}</strong></p>}
-    <Form caption="Projekt speichern" retryScope={retryScope} retryNote="Ein neuer Vorgang kann ein weiteres Projekt anlegen."
+    <Form key={confirmedId} caption="Projekt speichern" retryScope={retryScope} retryNote="Ein neuer Vorgang kann ein weiteres Projekt anlegen."
       rejectionStatuses={[400,403,409]} revealError fields={[
       {name:'name',label:'Projektname',required:true},
       ...(contact?[]:[{name:'contact_id',label:'Interessent',searchChoices:contactChoices(contacts),required:true}]),
@@ -75,7 +75,7 @@ export function ContactProjectCreation({accountId,contact,run,created,available,
   }
 
   return <>
-    <ProjectCreation accountId={accountId} contact={contact} details={details} run={run}
+    <ProjectCreation accountId={accountId} contact={contact} details={details} run={run} confirmedId={created?.id}
       select={(id,name)=>onCreated({id,name})}/>
     {created && <div className="notice actions">
       <span role="status">Projekt angelegt. {created.name}</span>

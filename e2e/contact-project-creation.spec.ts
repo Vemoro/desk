@@ -66,6 +66,12 @@ test('Erstes Projekt gehört trotz Namensgleichheit zum geöffneten Kontakt',asy
   expect(saved).toHaveLength(1);
   expect(saved[0]).toMatchObject({contact_id:intended,stage:'inquiry',notes:'Zugang mit dem Musterteam besprechen.'});
   expect(saved[0].due).toMatch(/^2029-01-15/);
+
+  await region.getByText('Neues Projekt',{exact:true}).press('Enter');
+  await expect(region.getByLabel('Projektname',{exact:true})).toBeEmpty();
+  await expect(region.getByLabel('Termin',{exact:true})).toBeEmpty();
+  await expect(region.getByLabel('Notiz',{exact:true})).toBeEmpty();
+  await region.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
   await result.press('Enter');
   await expect(page.getByRole('heading',{name:project,exact:true})).toBeVisible();
 });
