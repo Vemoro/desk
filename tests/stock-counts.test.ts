@@ -270,7 +270,8 @@ test('Bestandsminderung erhält offene Verbrauchsmengen und die höchste gleichz
     await body(await desk.setFirm(nextBooking));
     const state=await desk.read();
     const minimum=kind==='equipment'?5:8;
-    await body(await desk.submit(state.revision,minimum-1),409);
+    expect(await body(await desk.submit(state.revision,minimum-1),409))
+      .toMatchObject({code:'stock_count_capacity'});
     expect(await desk.read()).toEqual(state);
     expect(await desk.journal()).toHaveLength(1);
     expect(await desk.history()).toEqual([]);

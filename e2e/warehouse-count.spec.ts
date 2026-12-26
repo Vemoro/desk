@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect,test,type Locator,type Page } from '@playwright/test';
 import type { StockCountEntry,StockCountResult,StockCountState } from '../src/server/stock-count-contracts';
 import { holdRoute,settleResponse,signIn } from './session';
@@ -183,6 +184,10 @@ test('Konflikt erhält den Zählentwurf und verlangt eine neue Vorschau',async({
   await expect(ui.dialog).toBeHidden();
   expect((await warehouseApi<StockCountState>(page,path(stocked))).physical).toBe(8);
   await expect(ui.journal.getByRole('row').filter({hasText:item.name}).getByText('Bestandsabgleich (Abgang)')).toBeVisible();
+  const download=page.waitForEvent('download');
+  await ui.journal.getByRole('button',{name:'CSV herunterladen'}).click();
+  const csv=await readFile(await (await download).path(),'utf8');
+  expect(csv).toContain(['Bestandsabgleich (Abgang)',item.name,stocked.name].map(value=>JSON.stringify(value)).join(';'));
 });
 
 test('Verlorene Bestätigung lässt sich nach Neuladen mit demselben Vorgang prüfen',async({page})=>{
@@ -248,4 +253,48 @@ test('Verspäteter Buchstand gibt den neu gewählten Lagerort nicht frei',async(
   await settleResponse(page,current,latest);
   await expect(ui.dialog.getByRole('status')).toHaveText('Physischer Buchbestand: 6');
   await expect(ui.quantity).toBeEnabled();
+});
+
+
+test('Abgelehntes Wiederholen gibt die Zählung zur Bearbeitung frei',async({page})=>{
+  await signIn(page);
+  const {item,stocked,path,receive}=await fixture(page);
+  await receive(stocked,10);
+  const initial=await warehouseApi<StockCountState>(page,path(stocked));
+  const contact=await warehouseApi<Entity>(page,'contacts','POST',{name:'Muster Auftragsservice'});
+  const project=await warehouseApi<Entity>(page,'projects','POST',{name:'Muster Büroinstallation',contact_id:contact.id,offer_ref:'ANG-'+crypto.randomUUID()});
+  for(const stage of ['planning','offered','confirmed']) {
+    await warehouseApi(page,'projects/'+project.id+'/stage','PATCH',{stage});
+  }
+  const ui=await openWarehouse(page);
+  let interrupted=false;
+  await page.route('**/api/v1/'+path(stocked),async route=>{
+    if(route.request().method()==='POST' && !interrupted) {
+      interrupted=true;
+      return route.abort('failed');
+    }
+    await route.continue();
+  });
+  await enterCount(page,ui,item,stocked,4,'Fach nachgezählt');
+  await activate(ui.confirm);
+  const retry=ui.dialog.getByRole('button',{name:'Zählung erneut senden',exact:true});
+  await expect(retry).toBeFocused();
+  const booking=await warehouseApi<Entity>(page,'reservations','POST',{
+    project_id:project.id,item_id:item.id,location_id:stocked.id,quantity:8,
+    starts_at:'2097-07-12T10:00:00Z',ends_at:'2097-07-12T12:00:00Z',
+  });
+  await warehouseApi(page,'reservations/'+booking.id,'PATCH',{status:'firm'});
+  expect(await warehouseApi<StockCountState>(page,path(stocked))).toEqual(initial);
+  await activate(retry);
+  await expect(ui.dialog.getByRole('alert')).toContainText('feste Reservierung ungedeckt');
+  await expect(retry).toBeHidden();
+  await expect(ui.quantity).toHaveValue('4');
+  await expect(ui.reason).toHaveValue('Fach nachgezählt');
+  expect(await warehouseApi<StockCountEntry[]>(page,path(stocked)+'/history')).toEqual([]);
+
+  await ui.quantity.fill('8');
+  await activate(ui.review);
+  await activate(ui.confirm);
+  await expect(ui.dialog).toBeHidden();
+  expect((await warehouseApi<StockCountState>(page,path(stocked))).physical).toBe(8);
 });

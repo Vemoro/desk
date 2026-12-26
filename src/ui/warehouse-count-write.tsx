@@ -35,6 +35,11 @@ function conflictRecord(error:unknown) {
   if(parsed.success) return parsed.data.current;
 }
 
+function isRejected(error:ApiError,retrying:boolean) {
+  // A capacity error comes after the server has checked for an existing receipt.
+  return error.code==='stock_count_capacity' || (!retrying && [400,403,404,409].includes(error.status));
+}
+
 async function writeCount(run:Run,attempt:CountAttempt,scope:string,accountId:string,retrying:boolean):Promise<CountWriteState> {
   const input={expected_revision:attempt.record.revision,counted:attempt.counted,reason:attempt.reason};
   const unknown='Die Bestätigung konnte nicht geprüft werden.';
@@ -47,13 +52,13 @@ async function writeCount(run:Run,attempt:CountAttempt,scope:string,accountId:st
     clearAttempt(scope,attempt.key);
     return {kind:'saved'};
   } catch(error) {
-    const message=error instanceof Error?error.message:unknown;
+    const message=error instanceof ApiError?error.message:unknown;
     const record=conflictRecord(error);
     if(record) {
       clearAttempt(scope,attempt.key);
       return {kind:'conflict',record};
     }
-    if(!retrying && error instanceof ApiError && [400,403,404,409].includes(error.status)) {
+    if(error instanceof ApiError && isRejected(error,retrying)) {
       clearAttempt(scope,attempt.key);
       return {kind:'rejected',message};
     }

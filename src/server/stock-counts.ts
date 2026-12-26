@@ -52,7 +52,7 @@ export function confirmStockCount(query:Query,itemId:string,locationId:string,in
     const current=await readCountState(transaction,item_id,location_id);
     if(expected_revision!==current.revision) throw new StockCountConflict(current);
     if(counted<current.physical && counted<await reservedCapacity(transaction,article,location_id)) {
-      throw new DeskError(409,'Der gezählte Bestand würde eine feste Reservierung ungedeckt lassen.');
+      throw new DeskError(409,'Der gezählte Bestand würde eine feste Reservierung ungedeckt lassen.','stock_count_capacity');
     }
     const count=required(await first<{id:string}>(transaction,`
       INSERT INTO stock_counts (item_id,location_id,actor_id,physical,counted,reason)

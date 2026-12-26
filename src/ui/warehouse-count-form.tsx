@@ -93,7 +93,7 @@ export function CountForm({articles,locations,run,accountId,save}:CountPairField
         setErrors(current=>({...current,[field]:undefined}));
       }}/>
       {conflict && <div>
-        <p className="inline-error" role="alert">Der Buchstand wurde inzwischen geändert. Aktueller physischer Buchbestand: {countQuantity(conflict.physical)}.</p>
+        <p className="inline-error" role="alert">Für diesen Artikel und Lagerort wurde inzwischen eine Bewegung oder Zählung erfasst. Aktueller physischer Buchbestand: {countQuantity(conflict.physical)}.</p>
         <button type="button" ref={accept} onClick={()=>{
           setReviewed(conflict);
           setConflict(undefined);

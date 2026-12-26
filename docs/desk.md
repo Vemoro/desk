@@ -161,7 +161,7 @@ Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/timeline?limi
 
 Wähle im **Projektlager** unter **Bestand je Lagerort** die Aktion **Bestand abgleichen**. Wähle Artikel und Lagerort, trage die tatsächlich gezählte Menge als ganze Zahl ab 0 ein und begründe die Zählung. **Abweichung prüfen** zeigt den Buchbestand, die gezählte Menge und die Differenz. Prüfe die Angaben und wähle **Zählung speichern**.
 
-Hat sich der Buchstand währenddessen geändert, zeigt Desk den aktuellen Wert und hält deine Eingaben bereit. Übernimm den aktuellen Stand und prüfe die Differenz erneut. Unterbricht die Verbindung beim Senden, kannst du den unveränderten Vorgang im selben Tab erneut senden.
+Wurde am selben Artikel und Lagerort inzwischen eine Bewegung oder Zählung erfasst, hält Desk deine Eingaben bereit und zeigt den aktuellen Buchbestand. Die angezeigte Menge kann gleich geblieben sein. Wähle **Aktuellen Buchstand übernehmen** und prüfe die Differenz erneut. Wenn beim Senden die Verbindung abbricht, wähle im selben Tab mit demselben Konto **Zählung erneut senden**.
 
 Desk erfasst jede bestätigte Zählung mit Zeitpunkt und Konto im **Zählverlauf**, auch bei einer Differenz von 0. Ein Zugang oder Abgang durch Zählung erscheint zusätzlich in den **Lagerbewegungen** und führt über **Zählung ansehen** zum zugehörigen Eintrag. Der Mindestwert und die Projektzuordnungen bleiben bestehen. Eine Bestandsminderung darf keine feste Reservierung ungedeckt lassen. Geräte mit Inventarnummer werden einzeln über ihren Lagerort verfolgt.
 
@@ -348,7 +348,7 @@ Wende `006_stock_corrections.sql` vor dem Start der neuen Version mit dem unter 
 
 ### Upgrade für den Bestandsabgleich
 
-Wende `025_stock_counts.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Bestände, Bewegungen und Mindestwerte bleiben erhalten. Für einen Rückwechsel stelle die zugehörige Sicherung von vor der Migration wieder her. Dadurch gehen spätere Buchungen verloren.
+Wende `025_stock_counts.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Bestände, Bewegungen, Festreservierungen und Mindestwerte bleiben erhalten. Für einen Rückwechsel stelle die zugehörige Sicherung von vor der Migration wieder her. Dadurch gehen spätere Buchungen verloren.
 
 ### Update für Mindestbestände
 
@@ -503,7 +503,7 @@ Für Lagerbewegungen beginne mit `GET /api/v1/movements?limit=200&cursor=start` 
 
 ### Bestandsabgleich über die API
 
-`GET /api/v1/stock/counts/{item_id}/{location_id}` liefert den physischen Buchbestand und die Revision des Artikel-Lagerort-Paars. Sende die Revision als `expected_revision` zusammen mit `counted` und `reason` per `POST` an dieselbe Adresse. `Idempotency-Key` erlaubt die Wiederholung der unveränderten Anfrage. Die Antwort enthält die Zählungs-ID und gegebenenfalls `movement_id`. Bei veraltetem Buchstand liefert HTTP 409 den Code `stock_count_conflict` und den aktuellen Stand unter `current`. Eine Minderung unter den fest reservierten Bedarf liefert ebenfalls HTTP 409.
+`GET /api/v1/stock/counts/{item_id}/{location_id}` liefert den physischen Buchbestand und die Revision des Artikel-Lagerort-Paars. Sende die Revision als `expected_revision` zusammen mit `counted` und `reason` per `POST` an dieselbe Adresse. Wiederhole eine unveränderte Anfrage mit demselben Konto und `Idempotency-Key`, um die ursprüngliche Antwort zu erhalten. Sie enthält die Zählungs-ID unter `id` und die Bewegungs-ID unter `movement_id`. Bei einer Differenz von 0 ist `movement_id` gleich `null`. Eine weitere Bewegung oder bestätigte Zählung am selben Paar ändert die Revision auch bei gleicher Menge. Bei veralteter Revision liefert HTTP 409 den Code `stock_count_conflict` und den aktuellen Stand unter `current`. Eine Minderung unter den fest reservierten Bedarf liefert HTTP 409 mit `stock_count_capacity`.
 
 Mit `GET /api/v1/stock/counts/{item_id}/{location_id}/history` liest du die bestätigten Zählungen per `limit` und `offset` in absteigender Zeitfolge. `GET /api/v1/stock/counts/{id}` liefert einen einzelnen Eintrag. In `GET /api/v1/movements` sind Buchungen aus Zählungen an `count_increase` oder `count_decrease` und am Feld `stock_count_id` erkennbar.
 

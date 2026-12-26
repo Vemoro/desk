@@ -37,7 +37,7 @@ export function registerStockRoutes({get,action,readListCursor,movementCursor}:S
   action('POST',countPair,'Bestandszählung bestätigen',stockCountInput,
     ({path,query,actor,requestKey},input)=>confirmStockCount(query,path[2],path[3],input,actor.id,requestKey),
     {keyed:true,expectAccount:true,accountAccess:'shared',response:stockCountResult,
-      conflictResponse:stockCountConflictResponse.or(z.strictObject({error:z.string()})),notFound});
+      conflictResponse:z.union([stockCountConflictResponse,z.strictObject({error:z.string(),code:z.literal('stock_count_capacity').optional()})]),notFound});
   get(countPair+'/history','Zählverlauf lesen',
     ({path,query,limit,offset})=>listStockCountHistory(query,path[2],path[3],limit,offset),
     {response:stockCountHistory,pageOrder:'Zeitpunkt absteigend, ID',notFound});
