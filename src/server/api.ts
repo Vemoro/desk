@@ -10,6 +10,7 @@ import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTick
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
 import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
+import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
 import { correctMovement, createMovement, createReservation, listMovements, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
@@ -147,6 +148,9 @@ get('/tasks/kanban','Aufgaben mit Kanban-Positionen aus einem Datenstand laden',
 action('PATCH','/projects/{id}/kanban/{taskId}','Kanban-Karte vor eine Zielkarte oder ans Spaltenende verschieben',kanbanMove,
   ({path},input)=>moveKanbanTask(path[1],path[3],input.status,input.before_task_id,input.expected_status),
   {response:kanbanMoveResponse,conflictResponse:kanbanMoveConflictResponse});
+action('POST','/projects/{id}/kanban/checklist','Aufgabentitel als Checkliste übernehmen',kanbanChecklistInput,
+  ({actor,path,requestKey},input)=>copyKanbanChecklist(path[1],input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),
+  {keyed:true,expectAccount:true,response:kanbanChecklistResponse,conflictResponse:kanbanChecklistConflict});
 get('/projects/{id}/history','Projektverlauf abrufen',async ({path,limit,offset})=>{
   await getProject(path[1]);
   return listProjectHistory(path[1],limit,offset);

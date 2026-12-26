@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type RefObject, type DragEvent, type ReactNode } from 'react';
 import { api, ApiError, calendarDate, name, taskStages, type Row } from './client';
 import { Icon } from './icons';
 import { Form, FormDialog, hasPendingWrite, noWrite, type Run } from './widgets';
@@ -6,6 +6,7 @@ import { Field } from './field';
 import { useLocalDayWithFocus } from './local-day';
 import type { TaskStatus } from '../server/contracts';
 import { EditCardForm, taskFields, type TaskFields } from './kanban-card-edit';
+import { KanbanChecklist } from './kanban-checklist';
 
 const statusChoices=Object.entries(taskStages).map(([value,label])=>({value,label}));
 const columnEnd='end';
@@ -68,15 +69,15 @@ function positionAtPointer(event:DragEvent<HTMLElement>,status:string,draggedTas
   return {status,beforeTaskId:null};
 }
 
-function KanbanHeading({count,filters,search,sort,filterControl,searchControl,dueControl,onFilter,onSearch,onDue,onSort,onReset}:{
+function KanbanHeading({count,filters,search,sort,filterControl,searchControl,dueControl,onFilter,onSearch,onDue,onSort,onReset,checklistAction}:{
   count:number;filters:Filters;search:string;sort:KanbanSort;filterControl:RefObject<HTMLSelectElement|null>;
   searchControl:RefObject<HTMLInputElement|null>;dueControl:RefObject<HTMLSelectElement|null>;
   onFilter:(value:AssigneeFilter)=>void;onSearch:(value:string)=>void;onDue:(value:DueFilter)=>void;
-  onSort:(value:KanbanSort)=>void;onReset:()=>void;
+  onSort:(value:KanbanSort)=>void;onReset:()=>void;checklistAction:ReactNode;
 }) {
   const canReset=Boolean(search) || filters.assignee!=='all' || filters.due!=='all';
   return <>
-    <header className="kanban-heading"><h2>Aufgaben</h2>
+    <header className="kanban-heading"><div className="actions kanban-title"><h2>Aufgaben</h2>{checklistAction}</div>
       <div className="actions">
         <Field label="Aufgaben suchen">{props=><input {...props} ref={searchControl} type="search" value={search}
           onChange={event=>onSearch(event.currentTarget.value)}/>}</Field>
@@ -268,8 +269,8 @@ function KanbanMoveNotice({message}:{message:string}) {
   return <p ref={notice} role="alert" className="inline-error wide">{message}</p>;
 }
 
-export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,users,run}:{
-  projectId:string;accountId:string;tasks:Row[];dataVersion:number;users:Row[];run:Run;
+export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,contacts,dataVersion,users,run}:{
+  projectId:string;accountId:string;tasks:Row[];projects:Row[];contacts:Row[];dataVersion:number;users:Row[];run:Run;
 }) {
   const [assignee,setAssignee]=useState<AssigneeFilter>('all');
   const [search,setSearch]=useState('');
@@ -321,6 +322,7 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,dataVersion,us
 
   return <section className="project-kanban">
     <KanbanHeading count={tasks.length} filters={filters} search={search} sort={sort}
+      checklistAction={<KanbanChecklist key={`${accountId}:${projectId}`} projectId={projectId} accountId={accountId} projects={projects} contacts={contacts} tasks={allTasks} run={run}/>}
       filterControl={filterControl} searchControl={searchControl} dueControl={dueControl}
       onFilter={value=>{clearDrop();setAssignee(value);}}
       onSearch={value=>{clearDrop();setSearch(value);}}
