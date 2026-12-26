@@ -153,3 +153,32 @@ test('Ein später Wochenabruf der vorigen Anmeldung gelangt nicht in den Kalende
   expect(content).toContain('SUMMARY:Musterauftrag B');
   expect(content).not.toContain(office);
 });
+
+test('Ein Kontowechsel im zweiten Tab verwirft die bereits erzeugte Sitzungsantwort',async({page,context})=>{
+  await signIn(page);
+  const own=await ownBooking(page);
+  await page.route(routePattern,route=>route.fulfill({json:[own]}));
+  await openWeek(page);
+  await expect(action(page)).toBeEnabled();
+
+  const other=await context.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
+  const identity=holdRoute();
+  await page.route('**/api/v1/me',async route=>{
+    const verified=await route.fetch();
+    expect((await verified.json()).id).toBe(own.resource_id);
+    identity.resolve(route);
+  });
+  const downloads:string[]=[];
+  page.on('download',download=>downloads.push(download.suggestedFilename()));
+  await action(page).press('Enter');
+  const held=await identity.request;
+  await other.getByRole('button',{name:'Abmelden',exact:true}).click();
+  await expect(other.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(other,'noah@example.test');
+  expect((await ownBooking(page)).resource_id).not.toBe(own.resource_id);
+  await settleResponse(page,held,{id:own.resource_id});
+  await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible({timeout:3000});
+  expect(downloads).toEqual([]);
+});

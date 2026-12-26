@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, ApiError, type Row } from './client';
+import { recordBrowserSessionChange } from './browser-session';
 import { loadCursorList } from './cursor-list-data';
 import { loadActualCosts, loadCalculationLines, loadNamedList } from './named-list-data';
 import { loadReservations } from './reservation-list-data';
@@ -178,6 +179,7 @@ function deskAuthentication({sessionVersion,signInPending,logoutPending,load,end
     const session=sessionVersion.current;
     try {
       await authenticate();
+      recordBrowserSessionChange();
       if(session!==sessionVersion.current) return;
       const current=await api<Person>('me');
       if(await load(session)) {
@@ -195,6 +197,7 @@ function deskAuthentication({sessionVersion,signInPending,logoutPending,load,end
     const session=sessionVersion.current;
     try {
       await api('logout','POST');
+      recordBrowserSessionChange();
       if(session!==sessionVersion.current) return;
       endSession();
       setNotice({message:'',error:false});

@@ -4,6 +4,7 @@ import { PasskeySettings } from './passkeys';
 import { AccountPassword } from './account-password';
 import { defaultMovementFilters, Warehouse } from './warehouse';
 import { useDeskData } from './desk-data';
+import { finishBrowserOidc } from './browser-session';
 import { Contacts } from './contacts';
 import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
 import { Costs, Settings } from './desk-admin';
@@ -39,6 +40,8 @@ export function Desk() {
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
     appliedRead,failedRead,loadLinkedReservation);
+
+  useEffect(finishBrowserOidc,[]);
 
   useEffect(()=>{
     const current=localStorage.getItem('desk-theme');
