@@ -10,6 +10,7 @@ import { projectHash } from './project-views';
 import { articleChoices } from './object-choice';
 import { WarehouseBooking } from './warehouse-booking';
 import { WarehouseLocationRename } from './warehouse-location-rename';
+import { PhysicalStock, WarehouseMinimum } from './warehouse-minimum';
 import { WarehouseTransfer } from './warehouse-transfer';
 
 type WarehouseProps={data:Data;run:Run;accountId:string};
@@ -34,12 +35,14 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
   const [stockQuery,setStockQuery]=useState('');
   const [stockLocation,setStockLocation]=useState('');
   const [onlyAvailable,setOnlyAvailable]=useState(false);
+  const [onlyBelowMinimum,setOnlyBelowMinimum]=useState(false);
   const itemsById=new Map(data.items.map((item)=>[item.id,item]));
   const stockTerm=stockQuery.trim().toLowerCase();
-  const stockFilterActive=Boolean(stockTerm || stockLocation || onlyAvailable);
+  const stockFilterActive=Boolean(stockTerm || stockLocation || onlyAvailable || onlyBelowMinimum);
   const visibleStock=data.stock.filter((row)=>{
     const item=itemsById.get(row.item_id);
     return (!onlyAvailable || row.free>0)
+      && (!onlyBelowMinimum || row.below_minimum===true)
       && (!stockLocation || row.location_id===stockLocation)
       && (!stockTerm || [item?.name,item?.code,item?.inventory_number]
         .some((value)=>value?.toLowerCase().includes(stockTerm)));
@@ -52,7 +55,10 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
   const openNext=()=>openListForm(next.form);
   return <>
     <PageHeading title="Projektlager" action={<button type="button" className="primary" onClick={openNext}>{next.label}</button>}/>
-    <Panel title="Bestand je Lagerort" action={<WarehouseLocationRename locations={data.locations} run={run}/>}>
+    <Panel title="Bestand je Lagerort" action={<div className="actions">
+      <WarehouseLocationRename locations={data.locations} run={run}/>
+      <WarehouseMinimum key={accountId} items={data.items} locations={data.locations} run={run} accountId={accountId}/>
+    </div>}>
     <div className="panel-body compact-actions">
       <Expand title="Lagerort anlegen" detailsRef={addLocation}><Form caption="Lagerort speichern" fields={[{name:'name',label:'Lagerort',required:true}]}
         submit={(input)=>run(()=>api('locations','POST',input),'Lagerort angelegt.')}/></Expand>
@@ -77,15 +83,17 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
         <option value="">Alle Lagerorte</option>
         {options(data.locations).map(({value,label})=><option key={value} value={value}>{label}</option>)}
       </select>}</Field>
-      <label className="checkbox-label">
-        <input type="checkbox" checked={onlyAvailable} onChange={(event)=>setOnlyAvailable(event.target.checked)}/>
-        <span>Nur mit freiem Bestand</span>
-      </label>
-      <button type="button" disabled={!stockQuery&&!stockLocation&&!onlyAvailable}
-        onClick={()=>{setStockQuery('');setStockLocation('');setOnlyAvailable(false);stockSearch.current?.focus();}}>Filter zurücksetzen</button>
+      <Field label="Nur mit freiem Bestand" className="checkbox-label">{props=><input {...props}
+        type="checkbox" checked={onlyAvailable} onChange={(event)=>setOnlyAvailable(event.target.checked)}/>}</Field>
+      <Field label="Unter Mindestbestand" className="checkbox-label">{props=><input {...props}
+        type="checkbox" checked={onlyBelowMinimum} onChange={(event)=>setOnlyBelowMinimum(event.target.checked)}/>}</Field>
+      <button type="button" disabled={!stockQuery&&!stockFilterActive}
+        onClick={()=>{
+          setStockQuery('');setStockLocation('');setOnlyAvailable(false);setOnlyBelowMinimum(false);stockSearch.current?.focus();
+        }}>Filter zurücksetzen</button>
     </div>
     {visibleStock.length ? <Table numeric={[2,3,4]} headers={['Artikel','Lagerort','Physisch','Reserviert','Frei']} rows={visibleStock.map((row)=>({key:`${row.item_id}/${row.location_id}`,cells:[
-      inventoryName(data.items,row.item_id),name(data.locations,row.location_id),row.physical,row.reserved,<strong>{row.free}</strong>,
+      inventoryName(data.items,row.item_id),name(data.locations,row.location_id),<PhysicalStock row={row}/>,row.reserved,<strong>{row.free}</strong>,
     ]}))}/> : stockFilterActive ? <ListEmpty>Kein Bestand für diese Filter.</ListEmpty>
       : <ListEmpty action={<button type="button" onClick={openNext}>{next.label}</button>}>{next.hint}</ListEmpty>}
     </Panel>

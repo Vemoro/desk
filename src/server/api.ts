@@ -14,6 +14,8 @@ import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanban
 import { confirmReservationBatch, correctMovement, createMovement, createReservation, listPlanningReservations, listReservations, listStock, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { listMovements } from './stock-ledger';
 import { transferStock } from './stock-transfers';
+import { changeStockMinimum, readStockMinimum, StockMinimumConflict } from './stock-minimums';
+import { stockMinimumInput, stockMinimumState, stockMinimumConflictResponse, stockResponse } from './stock-minimum-contracts';
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchResponse } from './reservation-batch-contract';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
@@ -64,7 +66,7 @@ const timelineCursor=z.union([
   'Optionale Fortsetzung im Projektverlauf. Mit start beginnen, dann Ereignisart und UUID der letzten Zeile als kind:UUID senden. offset muss 0 bleiben. Unbekannte oder projektfremde Anker ergeben HTTP 400.',
 );
 
-function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'> = {}) {
+function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'|'notFound'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
@@ -192,7 +194,13 @@ get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
   ({path})=>readReservationPeriod(id.parse(path[1])),{response:reservationPeriodResponse});
 action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
   ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),{response:reservationPeriodResponse});
-get('/stock','Lagerbestand je Lagerort',()=>listStock());
+get('/stock','Lagerbestand je Lagerort',()=>listStock(),{response:stockResponse});
+const stockMinimumPath='/stock/minimums/{item_id}/{location_id}';
+get(stockMinimumPath,'Mindestbestand für Artikel und Lagerort lesen',
+  ({path,query})=>readStockMinimum(query,path[2],path[3]),{response:stockMinimumState,notFound:'Artikel oder Lagerort fehlt'});
+action('PATCH',stockMinimumPath,'Mindestbestand setzen oder entfernen',stockMinimumInput,
+  ({path,query},input)=>changeStockMinimum(query,path[2],path[3],input),
+  {expectAccount:true,accountAccess:'shared',response:stockMinimumState,conflictResponse:stockMinimumConflictResponse,notFound:'Artikel oder Lagerort fehlt'});
 action('POST','/stock/transfers','Bestand zwischen Lagerorten umlagern',stockTransferInput,
   ({actor,requestKey,query},input)=>transferStock(query,input,actor.id,requestKey),
   {keyed:true,expectAccount:true,accountAccess:'shared',response:stockTransferResponse,notFound:'Artikel oder Lagerort fehlt'});
@@ -309,6 +317,9 @@ export async function handle(request: Request) {
     },error.status);
     if(error instanceof CostAssignmentConflict) return json({
       error:error.message,code:error.code,current_assignment:error.current,
+    },error.status);
+    if(error instanceof StockMinimumConflict) return json({
+      error:error.message,code:error.code,current:error.current,
     },error.status);
     if(error instanceof LocationNameConflict) return json({
       error:error.message,code:error.code,current_name:error.currentName,

@@ -157,6 +157,14 @@ Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_projec
 
 Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/timeline?limit=50&cursor=start`. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
 
+### Mindestbestand je Lagerort
+
+Öffne im **Projektlager** unter **Bestand je Lagerort** die Aktion **Mindestbestand bearbeiten**. Wähle den Artikel und den Lagerort. Gib unter **Mindestbestand in Einheiten** einen ganzen Wert von 1 bis 1.000.000 ein und wähle **Mindestbestand speichern**. Über **Mindestbestand entfernen** löschst du den hinterlegten Wert. Einzelgeräte mit Inventarnummer werden über ihren jeweiligen Standort verfolgt.
+
+Die Spalte **Physisch** zeigt den hinterlegten Mindestwert. Liegt der physische Bestand darunter, erscheint **Unter Mindestbestand**. Der Hinweis bezieht sich auf den jeweiligen Lagerort. Festreservierungen beeinflussen den Wert **Frei**. Eine Umlagerung oder ein Verbrauch kann den Mindestbestandshinweis ändern. Bei einem konfigurierten Mindestwert siehst du den Artikel am gewählten Lagerort auch ohne bisherige Lagerbewegung mit Bestand 0.
+
+Aktiviere **Unter Mindestbestand**, um solche Zeilen zu sehen. Suche, Lagerort und **Nur mit freiem Bestand** wirken gemeinsam. Deaktiviere **Nur mit freiem Bestand**, wenn auch ein Bestand von 0 sichtbar sein soll. Du kannst alle Bestandsfilter mit **Filter zurücksetzen** leeren. Ändert jemand den Mindestwert, während dein Formular geöffnet ist, zeigt Desk den inzwischen gespeicherten Wert. Wähle **Aktuellen Stand übernehmen**, um die Ausgangslage zu aktualisieren. Deine Eingabe bleibt erhalten. Prüfe sie und speichere dann erneut.
+
 ### Bestand zwischen Lagerorten umlagern
 
 Öffne **Projektlager → Bestand je Lagerort → Bestand umlagern**. Wähle Artikel, **Quelllager**, **Ziellager** und Menge. Für ein Gerät mit Inventarnummer buchst du genau ein Stück. Ausgegebene Geräte müssen vor der Umlagerung zurückgegeben werden. Reservierungen bleiben am bisherigen Lagerort.
@@ -330,6 +338,10 @@ Die Übernahme prüft Ticket-ID und Zuordnungsstand erneut. Eine geänderte oder
 
 Wende `006_stock_corrections.sql` vor dem Start der neuen Version mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Lagerbewegungen bleiben erhalten. Sobald die Datenbank Korrekturbuchungen enthält, verwende mit dieser Datenbank eine Desk-Version mit Unterstützung für Lagerkorrekturen. Für einen Rückweg auf einen älteren Stand stelle eine Sicherung von vor der ersten Korrektur wieder her. Die Wiederherstellung setzt auch andere Änderungen seit der Sicherung zurück.
 
+### Update für Mindestbestände
+
+Wende `024_stock_minimums.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Mengen, Reservierungen und Bewegungen bleiben erhalten. Für den Rückwechsel auf den früheren Build stelle die zugehörige Sicherung von vor der Migration wieder her.
+
 ### Update für Lagerumlagerungen
 
 Wende `023_warehouse_transfers.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Buchungen und Bestände bleiben erhalten. Für den Rückwechsel auf den früheren Build stelle die zugehörige Sicherung von vor der Migration wieder her. Änderungen seit dieser Sicherung werden dadurch zurückgesetzt.
@@ -468,6 +480,10 @@ Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`,
 Für die Wochenplanung gilt dieselbe Fortsetzung. Starte zum Beispiel mit `GET /api/v1/planning/reservations?from=2028-05-15T00:00:00Z&to=2028-05-22T00:00:00Z&limit=200&cursor=start` und verwende bei allen Folgeseiten dasselbe `from` und `to`. Terminänderungen innerhalb des Fensters verschieben die ID-Seitengrenze nicht. Ein neuer vollständiger Abruf berücksichtigt auch inzwischen verschobene Buchungen und Änderungen an der Zugehörigkeit zum Fenster. Desk sortiert die fertige Wochenliste nach Startzeit mit Sekundenbruchteilen und bei gleichem Start nach ID.
 
 Für den Reservierungsbestand in Ressourcenplanung und Projektlager beginne mit `GET /api/v1/reservations?limit=200&cursor=start` und setze nach jeder vollen Seite mit der letzten Reservierungs-ID fort. Terminänderungen verschieben in diesem Modus keine Seitengrenze. Beide Modi liefern offene und buchbare Mengen zum jeweiligen Abruf sowie die genauen Zeitangaben. Desk stellt nach dem vollständigen Laden die Reihenfolge nach Startzeit mit Sekundenbruchteilen wieder her. Bei gleichem Start steht Personal vor Geräten und Material, danach entscheidet die ID.
+
+`GET /api/v1/stock` ergänzt `minimum` und `below_minimum`. `minimum: null` und `below_minimum: false` kennzeichnen Zeilen ohne Mindestbestand. Ein festgelegter Mindestwert erzeugt auch ohne Bewegung eine Bestandszeile. Die Reihenfolge und bisherigen Mengen bleiben erhalten.
+
+Rufe den aktuellen Wert und seine `revision` mit `GET /api/v1/stock/minimums/{item_id}/{location_id}` ab. Sende denselben Pfad per `PATCH` mit `minimum` und `expected_revision`. Verwende für `minimum` eine ganze Zahl von 1 bis 1.000.000. `minimum: null` entfernt den eingestellten Wert. Beim ersten Anlegen beträgt `expected_revision` nach einem entsprechenden Abruf `null`. Nach dem Entfernen bleibt eine Revision erhalten. HTTP 409 liefert im Feld `current` den aktuellen Mindestwert und seine Revision zur Prüfung. Konten mit Schreibzugriff und Schreib-Token können den Wert ändern.
 
 Die REST-API bucht Umlagerungen mit `POST /api/v1/stock/transfers`. Übermittle `item_id`, `source_location_id`, `destination_location_id` und `quantity` mit einem `Idempotency-Key`. Wiederhole die Anfrage mit demselben Konto, Schlüssel und denselben Angaben, falls die Antwort ausbleibt. Die Antwort enthält `transfer_id`, `outgoing_id` und `incoming_id`. `GET /api/v1/movements` liefert die Bewegungen als `transfer_out` und `transfer_in` mit derselben `transfer_id`. Das Feld `transfer_location_id` nennt den jeweils anderen Lagerort. Die übrigen Bewegungsarten behalten ihre bisherigen Felder.
 

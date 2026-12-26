@@ -5,6 +5,7 @@ import { requireAvailableAssignee } from './accounts';
 import { getProject, lockPlanning } from './core';
 import { recordReservation } from './project-history';
 import { ReservationBatchConflict, type reservationBatchInput } from './reservation-batch-contract';
+import type { StockBalance } from './stock-minimum-contracts';
 import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput } from './contracts';
 
 type Reservation = {
@@ -16,7 +17,6 @@ export type Movement = {
   id: string; item_id: string; location_id: string; project_id: string | null; reservation_id: string | null;
   actor_id: string; action: string; quantity: number; created_at: Date | string; delivery_reference: string | null;
 };
-type Stock = { item_id: string; location_id: string; physical: number; reserved: number; free: number };
 type WriteRequest = { actorId:string; key:string };
 export const item = async (query: Query, id: string) =>
   required(await first<Item>(query, 'SELECT id,kind,inventory_number FROM items WHERE id=$1', [id]), 'Artikel fehlt.');
@@ -321,16 +321,21 @@ function insertMovement(query: Query, material: string, location: string, projec
 }
 
 export async function listStock() {
-  return rows<Stock>(db, `WITH physical AS (
+  return rows<StockBalance>(db, `WITH physical AS (
     SELECT item_id,location_id,sum(${physicalDelta})::integer AS physical
     FROM movements GROUP BY item_id,location_id
   ), holds AS (${activeHolds}), reserved AS (
     SELECT h.item_id,h.location_id,sum(h.hold)::integer AS reserved FROM holds h JOIN items i ON i.id=h.item_id
     WHERE i.kind='consumable' OR (h.starts_at<=now() AND h.ends_at>now()) GROUP BY h.item_id,h.location_id
+  ), active_minimums AS (
+    SELECT item_id,location_id,minimum FROM stock_minimums WHERE minimum IS NOT NULL
+  ), balances AS (
+    SELECT item_id,location_id,COALESCE(physical,0) AS physical,minimum
+    FROM physical FULL JOIN active_minimums USING(item_id,location_id)
   )
   SELECT p.item_id,p.location_id,p.physical,COALESCE(r.reserved,0) AS reserved,
-         p.physical-COALESCE(r.reserved,0) AS free
-    FROM physical p LEFT JOIN reserved r USING(item_id,location_id) JOIN items i ON i.id=p.item_id JOIN locations l ON l.id=p.location_id ORDER BY i.name,l.name,p.item_id,p.location_id`);
+         p.physical-COALESCE(r.reserved,0) AS free,p.minimum,COALESCE(p.physical<p.minimum,false) AS below_minimum
+    FROM balances p LEFT JOIN reserved r USING(item_id,location_id) JOIN items i ON i.id=p.item_id JOIN locations l ON l.id=p.location_id ORDER BY i.name,l.name,p.item_id,p.location_id`);
 }
 
 export function listReservations(limit:number,offset:number,cursor?:string) {

@@ -140,7 +140,7 @@ test('Ein Teammitglied benennt einen Lagerort mit Bestand, Reservierung und Bewe
   await movementFilter.selectOption(fixture.location.id);
   const before=await locationData(page,fixture.location.id,fixture.empty.id);
   expect(before.stock).toEqual([
-    {item_id:fixture.item.id,location_id:fixture.location.id,physical:7,reserved:2,free:5},
+    {item_id:fixture.item.id,location_id:fixture.location.id,physical:7,reserved:2,free:5,minimum:null,below_minimum:false},
   ]);
   expect(before.reservations).toMatchObject([
     {id:fixture.booking.id,project_id:fixture.project.id,item_id:fixture.item.id,
