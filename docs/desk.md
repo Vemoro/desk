@@ -35,6 +35,8 @@ Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referen
 
 Wählst du **Abgesagt** oder **Abgerechnet**, zeigt Desk vor dem Statuswechsel den Projektnamen und die Folgen. Erst mit **Absage bestätigen** oder **Abrechnung bestätigen** wechselt der Status und Desk gibt offene Reservierungen frei. Mit **Abbrechen** oder Escape bleiben Status und Reservierungen erhalten.
 
+Sind noch Karten in **Offen**, **In Arbeit** oder **Prüfung**, nennt der Dialog ihre Anzahl aus dem geladenen Projektstand. Die Karten bleiben nach der Bestätigung im Projekt-Kanban. Offene Aufgaben dieses Projekts mit Termin fallen aus **Fällige Aufgaben** in der Übersicht. Wähle **Abbrechen**, wenn du vor dem Statuswechsel ins Kanban wechseln möchtest.
+
 Solange Geräte ausstehen, zeigt **Auftrag und Abrechnung** auch, wie viele Geräte für das Projekt insgesamt zurückzugeben sind. Die Anzahl bleibt nach Abrechnung oder Absage sichtbar und sinkt mit jeder Rückgabe. Wähle **Ressourcen & Kalkulation öffnen** und aktiviere **Nur offene Geräteausgaben**, um die betroffenen Reservierungen zu sehen. Die Rückgabe buchst du im **Projektlager**.
 
 Unter **Kontakte → Kontakt anlegen** prüft Desk beim Speichern, ob der Name oder die ausgefüllte E-Mail-Adresse mit einem vorhandenen Kontakt übereinstimmt. Äußere Leerzeichen und Groß- oder Kleinschreibung spielen beim Vergleich keine Rolle. Öffne einen Treffer aus der Liste oder wähle **Trotzdem anlegen** und bestätige den zusätzlichen Kontakt. **Abbrechen** erhält die Eingabe und die Trefferliste.

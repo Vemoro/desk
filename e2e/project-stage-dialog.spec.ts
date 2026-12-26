@@ -29,6 +29,7 @@ for(const mobile of [false,true]) test.describe(mobile?'Smartphone':'Desktop',()
       await expect(cancel).toBeInViewport({ratio:1});
       await expect(confirm).toBeInViewport({ratio:1});
       await expect(cancel).toBeFocused();
+      await expect(dialog.getByText(/Für dieses Projekt .*offen\./)).toHaveCount(0);
       if(mobile) await cancel.tap();
       else {
         await page.keyboard.press('Shift+Tab');
@@ -92,4 +93,89 @@ for (const dismissal of ['Escape','Abbrechen']) test('Fokusersatz bei zwischenze
   expect(stageWrites).toBe(0);
   expect(await (await page.request.get(path)).json()).toMatchObject({stage:'running',invoice_ref:''});
   await expect(page.getByRole('heading',{name:'Auftrag und Abrechnung',exact:true})).toBeFocused();
+});
+
+async function createStageTask(page:Page,projectId:string,fields:{name:string;status?:string;due?:string;assignee_id?:string}) {
+  const headers={Origin:new URL(page.url()).origin};
+  const response=await page.request.post('/api/v1/tasks',{headers,data:{project_id:projectId,...fields}});
+  expect(response.status()).toBe(201);
+  return await response.json() as {id:string;name:string};
+}
+
+async function createStageTasks(page:Page,path:string) {
+  const project=(await (await page.request.get(path)).json()) as {id:string;contact_id:string};
+  const account=(await (await page.request.get('/api/v1/me')).json()) as {id:string};
+  const headers={Origin:new URL(page.url()).origin};
+  const suffix=project.id.slice(0,8);
+  const control=await page.request.post('/api/v1/projects',{headers,data:{name:'Aktiver Kontrollauftrag '+suffix,contact_id:project.contact_id}});
+  expect(control.status()).toBe(201);
+  const controlTask=await createStageTask(page,(await control.json()).id,{name:'Kontrolltermin '+suffix,due:'2001-01-02'});
+  const dated=await createStageTask(page,project.id,{name:'Dokumentation '+suffix,due:'2001-01-02',assignee_id:account.id});
+  const doing=await createStageTask(page,project.id,{name:'Materialliste '+suffix,status:'doing'});
+  const review=await createStageTask(page,project.id,{name:'Nachweise '+suffix,status:'review'});
+  const done=await createStageTask(page,project.id,{name:'Vorbereitung '+suffix,status:'done',due:'2001-01-02'});
+  return {controlTask,dated,cards:[dated,doing,review,done]};
+}
+
+async function readStageTasks(page:Page,cards:{id:string}[]) {
+  return Promise.all(cards.map(async ({id})=>{
+    const response=await page.request.get('/api/v1/tasks/'+id);
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  }));
+}
+
+for (const [label,stage] of [['Abgerechnet','complete'],['Abgesagt','cancelled']] as const) {
+  test(`Offene Aufgaben bleiben beim Statuswechsel ${label} im Kanban`,async({page})=>{
+    const path=await openRunningProject(page);
+    const {controlTask,dated,cards}=await createStageTasks(page,path);
+    const before=await readStageTasks(page,cards);
+    const id=path.slice(path.lastIndexOf('/')+1);
+
+    await page.goto('/');
+    await page.reload();
+    await expect(page.getByRole('link',{name:dated.name,exact:true})).toBeVisible();
+    await expect(page.getByRole('link',{name:controlTask.name,exact:true})).toBeVisible();
+    await page.getByLabel('Aufgaben anzeigen').selectOption('unassigned');
+    await expect(page.getByRole('link',{name:dated.name,exact:true})).toHaveCount(0);
+    await page.goto(`/#projects/${id}/tasks`);
+    await page.getByRole('searchbox',{name:'Aufgaben suchen'}).fill('Keine dieser Aufgaben');
+    await expect(page.getByText('Keine Aufgaben für diese Suche.')).toBeVisible();
+    await page.getByRole('link',{name:'Überblick',exact:true}).click();
+
+    const trigger=page.getByRole('button',{name:label,exact:true});
+    const {dialog,cancel,confirm}=projectStageDialog(page,label);
+    await trigger.press('Enter');
+    await expect(dialog.getByText(/Für dieses Projekt sind 3 Aufgaben offen\./)).toBeVisible();
+    await expect(dialog.getByText(/fallen danach aus „Fällige Aufgaben“/)).toBeVisible();
+    await expect(dialog).toHaveAccessibleDescription(/Für dieses Projekt sind 3 Aufgaben offen\./);
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    expect(await (await page.request.get(path)).json()).toMatchObject({stage:'running'});
+    expect(await readStageTasks(page,cards)).toEqual(before);
+
+    await trigger.click();
+    await confirm.click();
+    await expect(dialog).toBeHidden();
+    expect(await (await page.request.get(path)).json()).toMatchObject({stage});
+
+    await page.goto('/');
+    await expect(page.getByRole('link',{name:controlTask.name,exact:true})).toBeVisible();
+    await expect(page.getByRole('link',{name:dated.name,exact:true})).toHaveCount(0);
+    await page.goto(`/#projects/${id}/tasks`);
+    const board=page.getByRole('region',{name:'Kanban',exact:true});
+    for (const card of cards) await expect(board.getByText(card.name,{exact:true})).toBeVisible();
+    expect(await readStageTasks(page,cards)).toEqual(before);
+  });
+}
+
+test('Statusdialog verwendet die Einzahl für eine offene Aufgabe',async({page})=>{
+  const path=await openRunningProject(page);
+  await createStageTask(page,path.slice(path.lastIndexOf('/')+1),{name:'Eine offene Abnahme'});
+  await page.reload();
+  await page.getByRole('button',{name:'Abgerechnet',exact:true}).click();
+  const {dialog}=projectStageDialog(page,'Abgerechnet');
+  await expect(dialog.getByText(/Für dieses Projekt ist 1 Aufgabe offen\./)).toBeVisible();
 });
