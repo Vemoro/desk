@@ -13,6 +13,7 @@ const picker=(page:Page)=>page.getByRole('dialog',{name:'Quellprojekt wählen'})
 const searchSource=(page:Page)=>picker(page).getByRole('searchbox',{name:'Einträge suchen'});
 
 async function chooseSource(page:Page,name:string) {
+  await expect(sourceChoice(page)).toBeEnabled();
   await sourceChoice(page).press('Enter');
   await searchSource(page).fill(name);
   await searchSource(page).press('Enter');
@@ -171,6 +172,7 @@ test('ein ungespeicherter Wiederholversuch verlangt nach einer Quelländerung di
   await expect(dialog(page).getByRole('alert')).toHaveText('Die ausgewählten Quellkarten haben sich geändert. Prüfe die Vorschau erneut.');
   await expect(retry).toHaveCount(0);
   await dialog(page).getByRole('button',{name:'Vorschau aktualisieren'}).click();
+  await expect(dialog(page).getByRole('checkbox',{name:/Aktueller Quelltitel/})).toBeEnabled();
   await expect(sourceChoice(page)).toHaveValue(source.name);
   await chooseSource(page,empty.name);
   await chooseSource(page,source.name);
