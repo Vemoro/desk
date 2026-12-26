@@ -175,6 +175,8 @@ export const movementInput = z.discriminatedUnion('action', [
     ).describe('Optionaler Freitext. Desk entfernt äußere Leerzeichen und akzeptiert danach bis zu 160 Zeichen.').optional() }),
   z.strictObject({ action: z.enum(['issue','return','consume']), reservation_id: id, quantity }),
 ]);
+export const stockTransferInput = z.strictObject({ item_id:id, source_location_id:id, destination_location_id:id, quantity });
+export const stockTransferResponse = z.strictObject({ transfer_id:id, outgoing_id:id, incoming_id:id });
 export const movementCorrection = z.strictObject({ quantity, reason: memo.min(1) });
 const projectHistoryEvent = z.strictObject({
   id, created_at:z.iso.datetime(), actor_id:id.nullable(), actor_name:z.string().nullable(),

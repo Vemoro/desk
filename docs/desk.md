@@ -157,6 +157,14 @@ Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_projec
 
 Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/timeline?limit=50&cursor=start`. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
 
+### Bestand zwischen Lagerorten umlagern
+
+Öffne **Projektlager → Bestand je Lagerort → Bestand umlagern**. Wähle Artikel, **Quelllager**, **Ziellager** und Menge. Für ein Gerät mit Inventarnummer buchst du genau ein Stück. Ausgegebene Geräte müssen vor der Umlagerung zurückgegeben werden. Reservierungen bleiben am bisherigen Lagerort.
+
+Desk prüft den physischen Bestand am Quellort. Bei Geräten berücksichtigt Desk auch künftige Festreservierungen und schützt die höchste gleichzeitig benötigte Menge. Bei Verbrauchsmaterial bleibt die offene Restmenge aller Festreservierungen am Quellort. Der umlagerbare Bestand kann deshalb kleiner sein als der Wert **Frei** in der Bestandsübersicht.
+
+Nach **Umlagerung buchen** erscheinen Abgang und Zugang in den **Lagerbewegungen**. Jede Zeile zeigt den anderen Lagerort auch bei einem aktiven Lagerortfilter. Bei einer unterbrochenen Übertragung wählst du im selben Browser-Tab mit demselben Konto **Letzten Vorgang erneut senden**. Desk bucht dabei höchstens einmal.
+
 ### Wareneingang mit Lieferscheinreferenz
 
 Öffne im **Projektlager** den **Wareneingang** und gib bei Bedarf die **Lieferscheinreferenz** ein. Nach dem Buchen steht sie unter **Lagerbewegungen** in der Spalte **Lieferschein**. Buchungen ohne Referenz zeigen einen Gedankenstrich.
@@ -322,6 +330,10 @@ Die Übernahme prüft Ticket-ID und Zuordnungsstand erneut. Eine geänderte oder
 
 Wende `006_stock_corrections.sql` vor dem Start der neuen Version mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Lagerbewegungen bleiben erhalten. Sobald die Datenbank Korrekturbuchungen enthält, verwende mit dieser Datenbank eine Desk-Version mit Unterstützung für Lagerkorrekturen. Für einen Rückweg auf einen älteren Stand stelle eine Sicherung von vor der ersten Korrektur wieder her. Die Wiederherstellung setzt auch andere Änderungen seit der Sicherung zurück.
 
+### Update für Lagerumlagerungen
+
+Wende `023_warehouse_transfers.sql` vor dem Start mit dem unter [Betrieb](#betrieb) beschriebenen Migrationsbefehl an. Vorhandene Buchungen und Bestände bleiben erhalten. Für den Rückwechsel auf den früheren Build stelle die zugehörige Sicherung von vor der Migration wieder her. Änderungen seit dieser Sicherung werden dadurch zurückgesetzt.
+
 ### Update auf Better Auth
 
 Vor dem Update den bisherigen Desk-Dienst anhalten. PostgreSQL sichern und die Wiederherstellung in einer getrennten Instanz prüfen. Für den neuen Dienst `DESK_AUTH_SECRET` als dauerhaftes Secret setzen. Einen zufälligen Wert erzeugt `bun -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Rechte auf die Ausgabe beschränken. `DESK_ORIGIN` muss zur aufgerufenen Adresse passen.
@@ -456,6 +468,8 @@ Für einen Abruf nach unveränderlicher ID beginne bei `/projects`, `/contacts`,
 Für die Wochenplanung gilt dieselbe Fortsetzung. Starte zum Beispiel mit `GET /api/v1/planning/reservations?from=2028-05-15T00:00:00Z&to=2028-05-22T00:00:00Z&limit=200&cursor=start` und verwende bei allen Folgeseiten dasselbe `from` und `to`. Terminänderungen innerhalb des Fensters verschieben die ID-Seitengrenze nicht. Ein neuer vollständiger Abruf berücksichtigt auch inzwischen verschobene Buchungen und Änderungen an der Zugehörigkeit zum Fenster. Desk sortiert die fertige Wochenliste nach Startzeit mit Sekundenbruchteilen und bei gleichem Start nach ID.
 
 Für den Reservierungsbestand in Ressourcenplanung und Projektlager beginne mit `GET /api/v1/reservations?limit=200&cursor=start` und setze nach jeder vollen Seite mit der letzten Reservierungs-ID fort. Terminänderungen verschieben in diesem Modus keine Seitengrenze. Beide Modi liefern offene und buchbare Mengen zum jeweiligen Abruf sowie die genauen Zeitangaben. Desk stellt nach dem vollständigen Laden die Reihenfolge nach Startzeit mit Sekundenbruchteilen wieder her. Bei gleichem Start steht Personal vor Geräten und Material, danach entscheidet die ID.
+
+Die REST-API bucht Umlagerungen mit `POST /api/v1/stock/transfers`. Übermittle `item_id`, `source_location_id`, `destination_location_id` und `quantity` mit einem `Idempotency-Key`. Wiederhole die Anfrage mit demselben Konto, Schlüssel und denselben Angaben, falls die Antwort ausbleibt. Die Antwort enthält `transfer_id`, `outgoing_id` und `incoming_id`. `GET /api/v1/movements` liefert die Bewegungen als `transfer_out` und `transfer_in` mit derselben `transfer_id`. Das Feld `transfer_location_id` nennt den jeweils anderen Lagerort. Die übrigen Bewegungsarten behalten ihre bisherigen Felder.
 
 Für Lagerbewegungen beginne mit `GET /api/v1/movements?limit=200&cursor=start` und verwende nach jeder vollen Seite die letzte Bewegungs-ID als `cursor`. Lass `offset` weg oder setze ihn auf 0. Desk liest den genauen Buchungszeitpunkt aus der gespeicherten Bewegung und setzt die ursprüngliche Reihenfolge fort. Unbekannte Bewegungs-IDs ergeben HTTP 400. Neuere Eingänge vor dem Seitenanker erscheinen beim nächsten vollständigen Abruf. Im Projektlager verwenden die gefilterte Liste, der CSV-Export und die Korrekturmenge den vollständig geladenen Bewegungsbestand.
 
