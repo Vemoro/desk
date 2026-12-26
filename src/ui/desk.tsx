@@ -29,7 +29,7 @@ export function Desk() {
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
   });
-  const {section,detailId,view,navigate,searchNavigate}=useDeskLocation(setNotice);
+  const {section,detailId,view,cardLink,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
 
@@ -71,7 +71,7 @@ export function Desk() {
       {section==='dashboard' && <Dashboard data={data} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
       {section==='projects' && projectId && !project && <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>}
-      {section==='projects' && (project?<Project key={project.id} tab={view} project={project} data={data} dataVersion={dataVersion}
+      {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} project={project} data={data} dataVersion={dataVersion}
         run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
         :<Projects accountId={person.id} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
           select={(id)=>navigate('projects',id)} openContacts={()=>{
