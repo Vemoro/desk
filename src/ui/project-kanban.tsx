@@ -267,6 +267,11 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
   const canReorder=sort==='standard' && assignee==='all' && !filters.term && due==='all';
   const {tasks,columns}=filteredBoard(allTasks,projectId,accountId,filters,sort);
   const [editor,setEditor]=useState<{task:Row;trigger:HTMLButtonElement;move?:boolean}>();
+  const [editorLink,setEditorLink]=useState(cardLink);
+  if(editorLink!==cardLink) {
+    setEditorLink(cardLink);
+    setEditor(undefined);
+  }
   const {restoreFocus,pendingFocus}=useKanbanFocus({board,filterControl,searchControl,dueControl,
     editing:Boolean(editor),allTasks,dataVersion,canReorder,filters,accountId});
   const dragging=useRef<MoveSource|undefined>(undefined);
@@ -312,7 +317,8 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
 
   return <section className="project-kanban">
     <KanbanHeading count={tasks.length} filters={filters} search={search} sort={sort}
-      checklistAction={<KanbanChecklist key={`${accountId}:${projectId}`} projectId={projectId} accountId={accountId} projects={projects} contacts={contacts} tasks={allTasks} run={run}/>}
+      checklistAction={<KanbanChecklist key={`${accountId}:${projectId}:${cardLink?.id ?? ''}`} projectId={projectId} accountId={accountId}
+        projects={projects} contacts={contacts} tasks={allTasks} run={run}/>}
       filterControl={filterControl} searchControl={searchControl} dueControl={dueControl}
       onFilter={value=>{clearDrop();setAssignee(value);}}
       onSearch={value=>{clearDrop();setSearch(value);}}

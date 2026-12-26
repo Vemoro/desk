@@ -72,6 +72,39 @@ test('Ein unangemeldet geöffneter Kartenlink bleibt nach der Anmeldung aktiv',a
   await expect(page).toHaveURL(/#projects\/office-a\/tasks\/task-b$/);
 });
 
+test('Zurück innerhalb des Boards schließt die Bearbeitung der vorherigen Karte',async({page})=>{
+  await mockTasks(page);
+  await signIn(page);
+  const first=target(page,'task-a');
+  await page.getByRole('link',{name:doubleTitle,exact:true}).first().click();
+  await expect(first).toBeFocused();
+  await page.evaluate(hash=>{location.hash=hash;},cardPath);
+  await expect(target(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  const editor=page.getByRole('dialog',{name:'Karte bearbeiten'});
+  await expect(editor.getByLabel('Beschreibung')).toHaveValue('Wareneingang B');
+  await page.goBack();
+  await expect(editor).toHaveCount(0);
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAttribute('aria-current','true');
+});
+
+test('Zurück zu einem Kartenlink schließt die überlagernde Checklisten-Auswahl',async({page})=>{
+  await mockTasks(page);
+  await signIn(page);
+  const first=target(page,'task-a');
+  await page.getByRole('link',{name:doubleTitle,exact:true}).first().click();
+  await expect(first).toBeFocused();
+  await page.evaluate(hash=>{location.hash=hash;},cardPath);
+  await expect(target(page)).toBeFocused();
+  await page.getByRole('button',{name:'Aufgaben übernehmen',exact:true}).click();
+  const checklist=page.getByRole('dialog',{name:'Aufgaben übernehmen'});
+  await expect(checklist).toBeVisible();
+  await page.goBack();
+  await expect(checklist).toHaveCount(0);
+  await expect(first).toBeFocused();
+});
+
 test('Ein Kartenlink setzt Filter nur zurück, wenn sie das Ziel ausblenden',async({page})=>{
   await mockTasks(page);
   await signIn(page);
