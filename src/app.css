@@ -228,6 +228,8 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .contact-edit-conflict dt, .task-edit-conflict dt { font-weight:600; }
 .contact-edit-conflict dd, .task-edit-conflict dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .task-edit-conflict-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.task-link-copy { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.task-link-copy label { flex-basis:100%; min-width:0; }
 @media (max-width:700px) {
   .task-edit-conflict-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .task-edit-conflict-actions button { min-width:0; white-space:normal; }
