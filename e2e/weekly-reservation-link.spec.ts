@@ -56,8 +56,12 @@ for(const mobile of [false,true]) {
       const morning=page.locator(`a[href="${reservationHash(project.id,overnight.id)}"]`).and(timeLink(page,'00:00–01:15'));
       await expect(evening).toBeVisible();
       await expect(morning).toBeVisible();
-      if(mobile) await ownFirst.tap();
-      else await ownFirst.press('Enter');
+      if(mobile) {
+        const target=await ownFirst.boundingBox();
+        expect(target?.height).toBeGreaterThanOrEqual(44);
+        expect(target?.width).toBeGreaterThanOrEqual(44);
+        await ownFirst.tap();
+      } else await ownFirst.press('Enter');
       await expect(page.getByRole('link',{name:'Ressourcen & Kalkulation',exact:true})).toHaveAttribute('aria-current','page');
       await expect(selected(page)).toBeFocused();
       await expect(selected(page)).toBeInViewport();
