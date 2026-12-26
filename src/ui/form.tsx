@@ -214,11 +214,12 @@ function useConfirmedFormWrite(confirmed:Fields|undefined,locked:boolean,notify:
   },[confirmed,locked]);
 }
 
-export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,onConfirmed,rejectionStatuses=[400,409]}:{
+export function Form({fields,caption,submit,children,className='form-grid',retryScope,prepare,retryNote,busyCaption='Wird gespeichert …',disabled=false,submitButtonRef,submitBlockedBy,revealError=false,deferSubmit,onConfirmed,rejectionStatuses=[400,409],definitiveRetryCodes=[]}:{
   fields:FormFieldDefinition[]; caption:string; submit:(values:Fields,requestKey?:string)=>Promise<unknown>;
   children?:ReactNode|((state:{locked:boolean;pendingValues?:Fields})=>ReactNode); className?:string; retryScope?:string; prepare?:(values:Fields)=>Fields; retryNote?:string; busyCaption?:string; disabled?:boolean; submitBlockedBy?:string;
   submitButtonRef?:Ref<HTMLButtonElement>; revealError?:boolean;
   deferSubmit?:(values:Fields,send:()=>Promise<void>)=>boolean; onConfirmed?:(values:Fields)=>void; rejectionStatuses?:readonly number[];
+  definitiveRetryCodes?:readonly string[];
 }) {
   const [busy,setBusy]=useState(false);
   const [confirmed,setConfirmed]=useState<Fields>();
@@ -292,7 +293,7 @@ export function Form({fields,caption,submit,children,className='form-grid',retry
       return '';
     }
     catch(error) {
-      if(key && !retrying && error instanceof ApiError && rejectionStatuses.includes(error.status)) clearAttempt(key);
+      if(key && error instanceof ApiError && (retrying ? definitiveRetryCodes.includes(error.code ?? '') : rejectionStatuses.includes(error.status))) clearAttempt(key);
       else if(key) setPending(true);
       return error instanceof Error ? error.message : 'Die Eingabe konnte nicht gespeichert werden.';
     }

@@ -9,6 +9,16 @@ const open=(page:Page)=>page.getByRole('button',{name:'Aufgaben übernehmen',exa
 const sourceChoice=(page:Page)=>dialog(page).getByLabel('Quellprojekt');
 const save=(page:Page)=>dialog(page).getByRole('button',{name:'Ausgewählte Titel übernehmen'});
 const preview=(page:Page)=>dialog(page).getByRole('list',{name:'Reihenfolge der Übernahme'});
+const picker=(page:Page)=>page.getByRole('dialog',{name:'Quellprojekt wählen'});
+const searchSource=(page:Page)=>picker(page).getByRole('searchbox',{name:'Einträge suchen'});
+
+async function chooseSource(page:Page,name:string) {
+  await sourceChoice(page).press('Enter');
+  await searchSource(page).fill(name);
+  await searchSource(page).press('Enter');
+  await expect(picker(page)).toHaveCount(0);
+  await expect(sourceChoice(page)).toBeFocused();
+}
 
 async function fixture(page:Page) {
   await signIn(page);
@@ -57,18 +67,25 @@ test.describe('Aufgabenübernahme am Smartphone',()=>{
     await page.getByRole('searchbox',{name:'Aufgaben suchen'}).fill('Nur andere Treffer');
     await open(page).press('Enter');
     await expect(sourceChoice(page)).toBeFocused();
-    await expect(sourceChoice(page).locator(`option[value="${target.id}"]`)).toHaveCount(0);
-    await sourceChoice(page).selectOption(empty.id);
+    await sourceChoice(page).press('Enter');
+    await searchSource(page).fill(target.name);
+    await expect(picker(page).getByText('Keine passenden Einträge.')).toBeVisible();
+    await searchSource(page).press('Escape');
+    await expect(picker(page)).toHaveCount(0);
+    await expect(sourceChoice(page)).toBeFocused();
+    await chooseSource(page,empty.name);
     await expect(dialog(page).getByText('Dieses Projekt hat keine Aufgaben.')).toBeVisible();
     await expect(save(page)).toBeDisabled();
-    await sourceChoice(page).selectOption(source.id);
+    await chooseSource(page,source.name);
     await expect(save(page)).toBeDisabled();
     await sourceChoice(page).press('Escape');
     await expect(open(page)).toBeFocused();
     expect((await targetTasks(page,target.id)).map(task=>task.id)).toEqual([existing.id]);
 
     await open(page).tap();
-    await sourceChoice(page).selectOption(source.id);
+    await sourceChoice(page).tap();
+    await searchSource(page).fill(source.name);
+    await picker(page).getByRole('button',{name:new RegExp(source.name)}).tap();
     await dialog(page).getByRole('checkbox',{name:/Abnahme vereinbaren/}).tap();
     await dialog(page).getByRole('checkbox',{name:/Zugang abstimmen Erledigt/}).press('Space');
     await dialog(page).getByRole('checkbox',{name:/Zugang abstimmen Prüfung/}).tap();
@@ -93,7 +110,7 @@ test('veraltete Vorschau erzwingt neue Auswahl und ein verlorenes Ergebnis bleib
   const route=`${projectRoute}/${target.id}/kanban/checklist`;
   const matches=(url:URL)=>url.pathname===route;
   await open(page).click();
-  await sourceChoice(page).selectOption(source.id);
+  await chooseSource(page,source.name);
   await dialog(page).getByRole('checkbox',{name:/Zugang abstimmen Erledigt/}).check();
   expect((await page.request.patch(taskRoute+'/'+first.id,{headers,data:{name:'Zugang am Seiteneingang klären'}})).status()).toBe(200);
   await save(page).click();
@@ -102,6 +119,7 @@ test('veraltete Vorschau erzwingt neue Auswahl und ein verlorenes Ergebnis bleib
   await dialog(page).getByRole('button',{name:'Vorschau aktualisieren'}).click();
   const renamed=dialog(page).getByRole('checkbox',{name:/Zugang am Seiteneingang klären/});
   await expect(renamed).toBeEnabled();
+  await expect(sourceChoice(page)).toBeFocused();
   await expect(save(page)).toBeDisabled();
   await renamed.check();
   await dialog(page).getByRole('checkbox',{name:/Zugang abstimmen Prüfung/}).check();
@@ -132,4 +150,32 @@ test('veraltete Vorschau erzwingt neue Auswahl und ein verlorenes Ergebnis bleib
   expect((await targetTasks(page,target.id)).map(task=>task.name)).toEqual([
     'Vorhandener Schritt','Zugang abstimmen','Zugang am Seiteneingang klären',
   ]);
+});
+
+test('ein ungespeicherter Wiederholversuch verlangt nach einer Quelländerung direkt eine neue Vorschau',async({page})=>{
+  const {source,target,empty,first,existing,headers}=await fixture(page);
+  const route=`${projectRoute}/${target.id}/kanban/checklist`;
+  await open(page).click();
+  await chooseSource(page,source.name);
+  await dialog(page).getByRole('checkbox',{name:/Zugang abstimmen Erledigt/}).check();
+  await page.route(url=>url.pathname===route,interception=>interception.abort('failed'),{times:1});
+  await save(page).click();
+  const retry=dialog(page).getByRole('button',{name:'Letzten Vorgang erneut senden'});
+  await expect(retry).toBeVisible();
+  expect((await targetTasks(page,target.id)).map(task=>task.id)).toEqual([existing.id]);
+  expect((await page.request.patch(taskRoute+'/'+first.id,{headers,data:{name:'Aktueller Quelltitel'}})).status()).toBe(200);
+  await page.reload();
+  await open(page).click();
+  await expect(preview(page).getByRole('listitem')).toHaveText('Zugang abstimmen');
+  await retry.click();
+  await expect(dialog(page).getByRole('alert')).toHaveText('Die ausgewählten Quellkarten haben sich geändert. Prüfe die Vorschau erneut.');
+  await expect(retry).toHaveCount(0);
+  await dialog(page).getByRole('button',{name:'Vorschau aktualisieren'}).click();
+  await expect(sourceChoice(page)).toHaveValue(source.name);
+  await chooseSource(page,empty.name);
+  await chooseSource(page,source.name);
+  await expect(dialog(page).getByRole('checkbox',{name:/Aktueller Quelltitel/})).toBeVisible();
+  await expect(dialog(page).getByRole('checkbox',{name:/Aktueller Quelltitel/})).not.toBeChecked();
+  await expect(save(page)).toBeDisabled();
+  expect((await targetTasks(page,target.id)).map(task=>task.id)).toEqual([existing.id]);
 });

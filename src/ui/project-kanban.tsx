@@ -269,8 +269,8 @@ function KanbanMoveNotice({message}:{message:string}) {
   return <p ref={notice} role="alert" className="inline-error wide">{message}</p>;
 }
 
-export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,dataVersion,users,run}:{
-  projectId:string;accountId:string;tasks:Row[];projects:Row[];dataVersion:number;users:Row[];run:Run;
+export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,contacts,dataVersion,users,run}:{
+  projectId:string;accountId:string;tasks:Row[];projects:Row[];contacts:Row[];dataVersion:number;users:Row[];run:Run;
 }) {
   const [assignee,setAssignee]=useState<AssigneeFilter>('all');
   const [search,setSearch]=useState('');
@@ -322,7 +322,7 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,dataV
 
   return <section className="project-kanban">
     <KanbanHeading count={tasks.length} filters={filters} search={search} sort={sort}
-      checklistAction={<KanbanChecklist key={`${accountId}:${projectId}`} projectId={projectId} accountId={accountId} projects={projects} tasks={allTasks} run={run}/>}
+      checklistAction={<KanbanChecklist key={`${accountId}:${projectId}`} projectId={projectId} accountId={accountId} projects={projects} contacts={contacts} tasks={allTasks} run={run}/>}
       filterControl={filterControl} searchControl={searchControl} dueControl={dueControl}
       onFilter={value=>{clearDrop();setAssignee(value);}}
       onSearch={value=>{clearDrop();setSearch(value);}}

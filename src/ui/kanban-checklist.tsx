@@ -1,10 +1,12 @@
 import { useEffect,useId,useRef,useState } from 'react';
 import { api,ApiError,taskStages,type Row } from './client';
 import { Field } from './field';
+import { ObjectChoice,projectChoices } from './object-choice';
 import { Form,FormDialog,type Run } from './widgets';
 
-type ChecklistProps={projectId:string;accountId:string;projects:Row[];tasks:Row[];run:Run};
+type ChecklistProps={projectId:string;accountId:string;projects:Row[];contacts:Row[];tasks:Row[];run:Run};
 type Titles={source_project_id:string;cards:{id:string;name:string}[]};
+const sourceChanged='kanban_checklist_source_changed';
 
 function sourceCards(tasks:Row[],source:string) {
   const cards=tasks.filter(task=>task.project_id===source);
@@ -40,7 +42,7 @@ function ChecklistOptions({cards,selected,disabled,toggle}:{cards:Row[];selected
   </fieldset>;
 }
 
-function ChecklistForm({projectId,accountId,projects,tasks,run,save}:ChecklistProps & {
+function ChecklistForm({projectId,accountId,projects,contacts,tasks,run,save}:ChecklistProps & {
   save:(action:()=>Promise<boolean>)=>Promise<boolean>;
 }) {
   const [source,setSource]=useState('');
@@ -50,13 +52,14 @@ function ChecklistForm({projectId,accountId,projects,tasks,run,save}:ChecklistPr
   const [refreshing,setRefreshing]=useState(false);
   const [refreshError,setRefreshError]=useState('');
   const [revision,setRevision]=useState(0);
-  const sourceControl=useRef<HTMLSelectElement>(null);
+  const [refreshedTasks,setRefreshedTasks]=useState<Row[]>();
+  const sourceControl=useRef<HTMLDivElement>(null);
   const selectionHint=useId();
-  const sources=projects.filter(project=>project.id!==projectId);
+  const sources=projectChoices(projects.filter(project=>project.id!==projectId),contacts);
   const titles={source_project_id:source,cards:cards.filter(card=>selected.includes(card.id)).map(({id,name})=>({id,name}))};
 
   useEffect(()=>{
-    if(revision>0) sourceControl.current?.focus();
+    if(revision>0) sourceControl.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
   },[revision]);
 
   function choose(project:string,rows:Row[]) {
@@ -75,7 +78,9 @@ function ChecklistForm({projectId,accountId,projects,tasks,run,save}:ChecklistPr
     setRefreshing(true);
     setRefreshError('');
     try {
-      choose(source,await api<Row[]>('tasks/kanban'));
+      const current=await api<Row[]>('tasks/kanban');
+      setRefreshedTasks(current);
+      choose(source,current);
       setRevision(value=>value+1);
     } catch {
       setRefreshError('Die Vorschau konnte nicht aktualisiert werden.');
@@ -90,7 +95,10 @@ function ChecklistForm({projectId,accountId,projects,tasks,run,save}:ChecklistPr
       try {
         await api(`projects/${projectId}/kanban/checklist`,'POST',input,key,accountId);
       } catch(error) {
-        if(error instanceof ApiError && error.code==='kanban_checklist_source_changed') setStale(true);
+        if(error instanceof ApiError && error.code===sourceChanged) {
+          setSource(input.source_project_id);
+          setStale(true);
+        }
         if(error instanceof TypeError) throw new Error('Desk konnte die Antwort nicht abrufen.');
         throw error;
       }
@@ -98,26 +106,22 @@ function ChecklistForm({projectId,accountId,projects,tasks,run,save}:ChecklistPr
   }
 
   return <Form key={revision} fields={[]} caption="Ausgewählte Titel übernehmen" submit={submit} revealError
-    retryScope={`kanban-checklist:${accountId}:${projectId}`} rejectionStatuses={[400,403,404,409]}
+    retryScope={`kanban-checklist:${accountId}:${projectId}`} rejectionStatuses={[400,403,404,409]} definitiveRetryCodes={[sourceChanged]}
     prepare={()=>({checklist:JSON.stringify(titles)})}
     retryNote="Ein neuer Vorgang kann weitere Karten anlegen."
     submitBlockedBy={stale || titles.cards.length===0 ? selectionHint : undefined}>
     {({locked,pendingValues})=>{
       const pending=pendingValues && readTitles(pendingValues.checklist);
       return <>
-      <Field label="Quellprojekt">{props=><select {...props} ref={sourceControl} value={pending?.source_project_id ?? source}
-        disabled={locked || refreshing || !sources.length} onChange={event=>choose(event.currentTarget.value,tasks)}>
-        <option value="">Auswählen</option>
-        {pending && !sources.some(project=>project.id===pending.source_project_id) &&
-          <option value={pending.source_project_id}>Ursprüngliches Quellprojekt</option>}
-        {sources.map(project=><option key={project.id} value={project.id}>
-          {project.name}{project.cost_center ? ` · ${project.cost_center}` : ''}
-        </option>)}
-      </select>}</Field>
+      <div ref={sourceControl}>
+        <ObjectChoice label="Quellprojekt" choices={sources} value={pending?.source_project_id ?? source} required
+          disabled={locked || refreshing || !sources.length} onChoose={project=>choose(project,refreshedTasks ?? tasks)}/>
+      </div>
       {pending ? <ChecklistPreview cards={pending.cards}/> : <>
         <p id={selectionHint} className="subtle">
-          {!sources.length ? 'Es gibt kein weiteres Projekt.' : !source ? 'Wähle ein Quellprojekt aus.' :
-            !cards.length ? 'Dieses Projekt hat keine Aufgaben.' : stale ? 'Aktualisiere die Vorschau und wähle die Titel erneut aus.' :
+          {stale ? 'Aktualisiere die Vorschau und wähle die Titel erneut aus.' :
+            !sources.length ? 'Es gibt kein weiteres Projekt.' : !source ? 'Wähle ein Quellprojekt aus.' :
+            !cards.length ? 'Dieses Projekt hat keine Aufgaben.' :
             'Wähle die Titel für das Zielprojekt. Beschreibungen, Termine und Zuständigkeiten bleiben im Quellprojekt.'}
         </p>
         {cards.length>0 && <ChecklistOptions cards={cards} selected={selected} toggle={toggle} disabled={locked || stale || refreshing}/>}
