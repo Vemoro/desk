@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { beginBrowserOidc } from './browser-session';
 
 const endpoint = '/api/auth/oidc';
 const failed = 'Die Anmeldung mit dem Organisationskonto ist fehlgeschlagen. Du kannst es erneut versuchen oder Passwort und Passkey verwenden.';
@@ -33,6 +34,7 @@ export function OidcLogin() {
       const result = await response.json();
       const target = new URL(result.url);
       if (target.protocol !== 'https:') throw new Error();
+      beginBrowserOidc();
       location.assign(target);
     } catch {
       setError(failed);

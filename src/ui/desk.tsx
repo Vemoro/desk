@@ -4,6 +4,7 @@ import { PasskeySettings } from './passkeys';
 import { AccountPassword } from './account-password';
 import { defaultMovementFilters, Warehouse } from './warehouse';
 import { useDeskData } from './desk-data';
+import { finishBrowserOidc } from './browser-session';
 import { Contacts } from './contacts';
 import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
 import { Costs, Settings } from './desk-admin';
@@ -39,6 +40,8 @@ export function Desk() {
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
     appliedRead,failedRead,loadLinkedReservation);
+
+  useEffect(finishBrowserOidc,[]);
 
   useEffect(()=>{
     const current=localStorage.getItem('desk-theme');
@@ -88,7 +91,7 @@ export function Desk() {
             document.getElementById('desk-main')?.focus({preventScroll:true});
             window.scrollTo(0,0);
           }}/>)}
-      {section==='planning' && <WeeklyPlanning selectedWeek={planningWeek} onWeek={setPlanningWeek}
+      {section==='planning' && <WeeklyPlanning accountId={person.id} selectedWeek={planningWeek} onWeek={setPlanningWeek}
         search={planningSearch} onSearch={setPlanningSearch} returnLink={planningReturn} onSessionExpired={()=>{
         endSession();
         setNotice({message:'Bitte erneut anmelden, um die Wochenplanung zu öffnen.',error:false});
