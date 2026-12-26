@@ -2,7 +2,7 @@ import { expect,test } from 'bun:test';
 import { handle } from '../src/server/api';
 import { createAccount,createToken } from '../src/server/auth';
 import { planningResponse,reservationPeriodResponse } from '../src/server/contracts';
-import { db } from '../src/server/db';
+import { db,first } from '../src/server/db';
 import { required } from '../src/server/errors';
 
 if(!new URL(process.env.DATABASE_URL!).pathname.endsWith('_test')) {
@@ -10,10 +10,28 @@ if(!new URL(process.env.DATABASE_URL!).pathname.endsWith('_test')) {
 }
 
 const endpoint='http://desk.local/api/v1';
-const interval={from:'2088-07-12T02:00:00+02:00',to:'2088-07-19T02:00:00+02:00'};
+async function emptyPlanningWeek() {
+  // The other database tests may already have scheduled bookings in this fixture period.
+  const row=required(await first<{day:string}>(db, `
+    SELECT to_char(week.day,'YYYY-MM-DD') AS day
+    FROM generate_series(timestamp '2088-07-12',timestamp '2100-07-12',interval '7 days') AS week(day)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM reservations r
+      WHERE r.status IN ('tentative','firm')
+        AND r.starts_at<((week.day+interval '7 days') AT TIME ZONE 'UTC')
+        AND r.ends_at>(week.day AT TIME ZONE 'UTC')
+    )
+    ORDER BY week.day LIMIT 1
+  `),'Für die Wochenplanprüfung ist kein freies Testfenster verfügbar.');
+  const midnight=Date.parse(`${row.day}T00:00:00Z`);
+  return (dayOffset:number,time:string)=>
+    new Date(midnight+dayOffset*86_400_000).toISOString().slice(0,10)+'T'+time;
+}
 const bookingId=(index:number)=>`ffffffff-ffff-4fff-bfff-${String(index).padStart(12,'0')}`;
 
 test('Wochenplanung setzt nach einer Terminverschiebung am letzten Bezeichner fort',async()=>{
+  const timestamp=await emptyPlanningWeek();
+  const interval={from:timestamp(0,'02:00:00+02:00'),to:timestamp(7,'02:00:00+02:00')};
   const account=required(await createAccount({role:'admin',name:'Muster Disposition',
     email:`${crypto.randomUUID()}@example.test`,password:'muster-test-passwort'}));
   const reader=await createToken(account,{label:'Woche lesen',scope:'read'});
@@ -73,12 +91,13 @@ test('Wochenplanung setzt nach einer Terminverschiebung am letzten Bezeichner fo
     expect(firstPage).toHaveLength(200);
     expect(firstPage.slice(0,2)).toMatchObject([
       {id:bookingId(1),project_id:project,resource_id:account.id,resource_kind:'person',
-        starts_at:'2088-07-11T23:59:59.999900Z',ends_at:'2088-07-12T00:00:00.000100Z'},
+        starts_at:timestamp(-1,'23:59:59.999900Z'),ends_at:timestamp(0,'00:00:00.000100Z')},
       {id:bookingId(2),project_id:other,resource_id:item,resource_kind:'item',location_id:location,
-        inventory_number:'M-001',starts_at:'2088-07-12T00:02:00.123456Z',status:'firm'},
+        inventory_number:'M-001',starts_at:timestamp(0,'00:02:00.123456Z'),status:'firm'},
     ]);
 
-    await shift('2088-07-17T10:00:00.765432Z','2088-07-17T11:00:00Z');
+    const delayedStart=timestamp(5,'10:00:00.765432Z');
+    await shift(delayedStart,timestamp(5,'11:00:00Z'));
     const secondPage=await page({limit:'200',cursor:firstPage.at(-1)!.id});
     expect(secondPage.map(row=>row.id)).toEqual([bookingId(201)]);
     expect([...firstPage,...secondPage].map(row=>row.id)).toEqual(expected);
@@ -91,9 +110,9 @@ test('Wochenplanung setzt nach einer Terminverschiebung am letzten Bezeichner fo
     expect(offsetTail.map(row=>row.id)).toEqual([bookingId(201),bookingId(1)]);
     const refreshed=await page({limit:'1',cursor:'start',offset:'0'});
     expect(refreshed).toEqual(offsetTail.slice(1));
-    expect(refreshed[0].starts_at).toBe('2088-07-17T10:00:00.765432Z');
+    expect(refreshed[0].starts_at).toBe(delayedStart);
 
-    await shift('2088-07-19T00:00:00Z','2088-07-19T01:00:00Z');
+    await shift(timestamp(7,'00:00:00Z'),timestamp(7,'01:00:00Z'));
     const fullPage=await page({limit:'200',cursor:'start'});
     expect(fullPage.map(row=>row.id)).toEqual(expected.slice(1));
     expect(await page({limit:'200',cursor:fullPage.at(-1)!.id})).toEqual([]);
