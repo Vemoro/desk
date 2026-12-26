@@ -4,7 +4,7 @@ import { DeskError } from './errors';
 export type CreateWriteRequest = {actorId:string; key:string};
 
 export function writeCreationOnce<T extends object>(
-  table:'project_create_requests'|'contact_create_requests'|'task_create_requests',
+  table:'project_create_requests'|'contact_create_requests'|'task_create_requests'|'kanban_checklist_requests',
   request:CreateWriteRequest,
   input:object,
   write:(query:Query)=>Promise<T>,
