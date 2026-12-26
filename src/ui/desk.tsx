@@ -21,6 +21,7 @@ export function Desk() {
   const [projectFilters,setProjectFilters]=useState(defaultProjectFilters);
   const [movementFilters,setMovementFilters]=useState(defaultMovementFilters);
   const [planningWeek,setPlanningWeek]=useState<string>();
+  const [planningSearch,setPlanningSearch]=useState('');
   const [theme,setTheme]=useState('light');
   const contactDraft=useRef<RequestContactSwitch>(null);
   const closeSearch=useRef<()=>void>(null);
@@ -28,6 +29,7 @@ export function Desk() {
     setProjectFilters(defaultProjectFilters);
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
+    setPlanningSearch('');
   });
   const {section,detailId,view,cardLink,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
@@ -79,7 +81,8 @@ export function Desk() {
             document.getElementById('desk-main')?.focus({preventScroll:true});
             window.scrollTo(0,0);
           }}/>)}
-      {section==='planning' && <WeeklyPlanning selectedWeek={planningWeek} onWeek={setPlanningWeek} onSessionExpired={()=>{
+      {section==='planning' && <WeeklyPlanning selectedWeek={planningWeek} onWeek={setPlanningWeek}
+        search={planningSearch} onSearch={setPlanningSearch} onSessionExpired={()=>{
         endSession();
         setNotice({message:'Bitte erneut anmelden, um die Wochenplanung zu öffnen.',error:false});
       }} openProject={id=>{
