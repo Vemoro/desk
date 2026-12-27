@@ -103,7 +103,8 @@ test('Vorabprüfung lädt nach einer verschobenen Vormerkung die aktuelle Auswah
   }});
   expect(shifted.status(),await shifted.text()).toBe(200);
   await bookButton(page).click();
-  await expect(batchDialog(page).getByText(/08:30.*09:30/)).toHaveCount(2);
+  const selection=batchDialog(page).getByRole('list',{name:'Ausgewählte Vormerkungen'});
+  await expect(selection.getByText(/08:30.*09:30/)).toHaveCount(2);
   await expect(batchDialog(page).getByRole('alert')).toContainText('Montagekoffer');
   await expect(batchDialog(page).getByRole('alert')).toContainText('Zeitraum der ausgewählten Reservierung wurde geändert');
   await expect(confirmBooking(page)).toBeDisabled();
@@ -119,7 +120,7 @@ test('Vorabprüfung lädt nach einer verschobenen Vormerkung die aktuelle Auswah
   await selectCase(page).check();
   await selectPerson(page).check();
   await bookButton(page).press('Enter');
-  await expect(batchDialog(page).getByText(/13:00.*14:00/)).toBeVisible();
+  await expect(selection.getByText(/13:00.*14:00/)).toBeVisible();
   await expect(bookable(page)).toBeVisible();
   expect(previews).toHaveLength(2);
   expect(previews[0]).toContainEqual({id:equipment.id,revision});
