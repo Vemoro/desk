@@ -6,7 +6,7 @@ import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
 import { Expand, Form, hasPendingWrite, options, Panel, RowActions, Table, type Run } from './widgets';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
-import { projectHash } from './project-views';
+import { projectHash, projectReservationHash } from './project-views';
 import { articleChoices } from './object-choice';
 import { WarehouseBooking, type PrepareReturn } from './warehouse-booking';
 import { WarehouseCount } from './warehouse-count';
@@ -285,7 +285,12 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
             {row.transfer_location_id && <small>{row.action==='transfer_out'?'Nach':'Aus'} {name(data.locations,row.transfer_location_id)}</small>}
             {row.correction_reason && <small>{row.correction_reason}</small>}</div>,
           <span id={`artikel-bewegung-${row.id}`}>{inventoryName(data.items,row.item_id)}</span>,name(data.locations,row.location_id),
-          linkedProject ? <a href={projectHash(linkedProject.id)}>{linkedProject.name}</a> : '–',row.quantity,
+          linkedProject ? <div>
+            <a href={projectHash(linkedProject.id)}>{linkedProject.name}</a>
+            {row.reservation_id && <small><a className="reservation-action-link"
+              href={projectReservationHash(linkedProject.id,row.reservation_id)}
+              aria-describedby={`artikel-bewegung-${row.id} bewegung-${row.id}`}>Reservierung öffnen</a></small>}
+          </div> : '–',row.quantity,
           row.delivery_reference ? <span className="delivery-reference">{row.delivery_reference}</span> : '–',name(data.users,row.actor_id),
           row.stock_count_id ? <CountMovementAction row={row} open={setOpenedCount}/> :
           row.transfer_id ? <TransferMovementAction row={row} open={setOpenedTransfer}/> :

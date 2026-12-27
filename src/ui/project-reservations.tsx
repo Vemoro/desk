@@ -160,7 +160,7 @@ function ReservationActions({row,resource,location,issueLink,canBook,canReschedu
       description:`Die Reservierung „${reservation}“ wird freigegeben. Wenn du die Ressource wieder einplanen möchtest, lege eine neue Reservierung an.`,
       trigger:event.currentTarget,submit:()=>api(`reservations/${row.id}`,'PATCH',{status:'released'}),feedback:'Reservierung freigegeben.',
     })}>Freigeben</button>
-    {issueLink && <a className="reservation-issue-link" href={issueLink} aria-describedby={context}>Ausgabe vorbereiten</a>}
+    {issueLink && <a className="reservation-action-link" href={issueLink} aria-describedby={context}>Ausgabe vorbereiten</a>}
     {row.status==='tentative' && canBook && (blocked ? <span className="subtle">Konto gesperrt</span>
       : <button type="button" aria-describedby={bookingError?`${context} ${errorId}`:context}
         onFocus={onFocus} onBlur={onBlur} onClick={book}>Fest reservieren</button>)}
