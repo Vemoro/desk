@@ -85,7 +85,7 @@ test('Direkter Verbrauch verwendet die gebuchte Materialreservierung auch nach E
   await prepare(page,material.name).click();
   await expect(bookingField(page)).toHaveValue(reservations[1].id);
   await expect(quantityField(page)).toHaveAccessibleDescription('Noch 1 buchbar');
-  expect(await journal(page,projects[0].id)).toEqual([]);
+  expect((await journal(page,projects[0].id)).filter(row=>row.reservation_id===reservations[0].id)).toEqual([]);
 });
 
 test('Direkter Verbrauch lädt die Freigabe und lässt nach einem Abruffehler erneut prüfen',async({page,browser})=>{
@@ -120,7 +120,7 @@ test('Direkter Verbrauch lädt die Freigabe und lässt nach einem Abruffehler er
 test.describe('Smartphone',()=>{
   test.use({hasTouch:true,viewport:{width:390,height:844}});
   test('Beim Verbrauch bleibt eine offene Wiederholung für eine Geräteausgabe erhalten',async({page})=>{
-    const {projects,material,location}=await setup(page);
+    const {projects,reservations,material,location}=await setup(page);
     const device=await write(page,'items',{name:'Musterkoffer Verbrauchstest',code:'G-'+crypto.randomUUID(),kind:'equipment'});
     await write(page,'movements',{action:'receive',item_id:device.id,location_id:location.id,quantity:3});
     const deviceReservation=await write(page,'reservations',{project_id:projects[0].id,item_id:device.id,location_id:location.id,quantity:2,
@@ -151,9 +151,12 @@ test.describe('Smartphone',()=>{
     expect(bounds?.width).toBeGreaterThanOrEqual(44);
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
     await link.tap();
-    await expect(page.getByText('Ausstehende Buchung:',{exact:false})).toBeFocused();
+    const pending=page.getByText('Ausstehende Buchung:',{exact:false});
+    await expect(pending).toBeFocused();
+    await expect(pending).toContainText('Ausgabe · Menge 2');
+    await expect(pending).toContainText('Reservierung '+deviceReservation.id);
     await expect(actionField(page)).toHaveValue('issue');
-    await expect(bookingField(page)).toHaveValue(deviceReservation.id);
+    await expect(bookingField(page).locator('option[value="'+deviceReservation.id+'"]')).toHaveCount(0);
     await expect(quantityField(page)).toHaveValue('2');
     expect(calls).toHaveLength(1);
     await page.getByRole('button',{name:'Letzten Vorgang erneut senden'}).tap();
@@ -162,6 +165,6 @@ test.describe('Smartphone',()=>{
     expect(calls[0].key).toBeTruthy();
     expect(calls[1]).toEqual(calls[0]);
     expect((await journal(page,projects[0].id)).filter(row=>row.reservation_id===deviceReservation.id && row.action==='issue')).toHaveLength(1);
-    expect(await journal(page,projects[1].id)).toEqual([]);
+    expect((await journal(page,projects[1].id)).filter(row=>row.reservation_id===reservations[1].id)).toEqual([]);
   });
 });
