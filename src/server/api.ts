@@ -8,7 +8,9 @@ import { accountAccessInput, changeAccountAccess, withAccountAccess } from './ac
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
-import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
+import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
+import { createProjectWithPreparation } from './project-preparation';
+import { projectCreationInput,projectPreparationConflict } from './project-preparation-contract';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
 import { copyCalculationLines } from './calculation-copy';
@@ -108,8 +110,9 @@ action('PATCH','/contacts/{id}','Kontakt ändern',contactPatch,({path},{expected
 action('PATCH','/locations/{id}','Lagerort umbenennen',locationPatch,({path},input)=>
   renameLocation(path[1],input.name,input.expected_name),
 {conflictResponse:locationNameConflictResponse.or(z.strictObject({error:z.string()}))});
-action('POST','/projects','Projekt anlegen',schemas.projects,({actor,requestKey},input)=>
-  createProject(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true,response:projectResponse});
+action('POST','/projects','Projekt anlegen',projectCreationInput,({actor,requestKey},input)=>
+  createProjectWithPreparation(input,actor.id,requestKey),{keyed:true,expectAccount:true,response:projectResponse,
+  conflictResponse:projectPreparationConflict,notFound:'Das Quellprojekt wurde nicht gefunden.'});
 action('POST','/contacts','Kontakt anlegen',schemas.contacts,({actor,requestKey},input)=>
   createContact(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true});
 action('POST','/lines','Eintrag anlegen',schemas.lines,({actor},input)=>saveCalculationLine(actor.id,input));

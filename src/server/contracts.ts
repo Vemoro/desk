@@ -57,6 +57,7 @@ export const schemas = {
     inventory_number: title.nullable().optional(),
   }),
 };
+export const checklistCard=z.strictObject({id,name:schemas.tasks.shape.name});
 const taskFieldValues=z.strictObject({
   name:z.string(),assignee_id:id.nullable(),due:optionalDate,status:taskStatus,description:z.string(),
 }).partial();

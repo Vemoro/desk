@@ -8,7 +8,7 @@ type ChecklistProps={projectId:string;accountId:string;projects:Row[];contacts:R
 type Titles={source_project_id:string;cards:{id:string;name:string}[]};
 const sourceChanged='kanban_checklist_source_changed';
 
-function sourceCards(tasks:Row[],source:string) {
+export function sourceCards(tasks:Row[],source:string) {
   const cards=tasks.filter(task=>task.project_id===source);
   return Object.keys(taskStages).flatMap(status=>cards.filter(card=>card.status===status)
     .sort((left,right)=>(left.kanban_position ?? Infinity)-(right.kanban_position ?? Infinity)));
@@ -31,7 +31,7 @@ function ChecklistPreview({cards}:{cards:Titles['cards']}) {
   </div>;
 }
 
-function ChecklistOptions({cards,selected,disabled,toggle}:{cards:Row[];selected:string[];disabled:boolean;toggle:(id:string,checked:boolean)=>void}) {
+export function ChecklistOptions({cards,selected,disabled,toggle}:{cards:Row[];selected:string[];disabled:boolean;toggle:(id:string,checked:boolean)=>void}) {
   return <fieldset className="checklist-options" disabled={disabled}>
     <legend>Aufgabentitel</legend>
     {cards.map(card=><Field key={card.id} className="checkbox-label checklist-option"

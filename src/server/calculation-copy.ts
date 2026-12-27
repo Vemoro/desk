@@ -9,7 +9,7 @@ function matchesSnapshot(actual:Snapshot|undefined,expected:Snapshot) {
     && actual.quantity===expected.quantity && actual.unit_cents===expected.unit_cents;
 }
 
-async function saveCalculationCopy(query:Query,projectId:string,source:string,lines:Snapshot[],actorId:string) {
+export async function saveCalculationCopy(query:Query,projectId:string,source:string,lines:Snapshot[],actorId:string) {
   const projects=await rows<{id:string}>(query,'SELECT id FROM projects WHERE id IN ($1,$2) ORDER BY id FOR KEY SHARE',
     [projectId,source]);
   if(projects.length!==2) throw new DeskError(404,'Quell- oder Zielprojekt nicht gefunden.');
@@ -43,9 +43,14 @@ async function saveCalculationCopy(query:Query,projectId:string,source:string,li
 export function copyCalculationLines(targetProjectId:string,input:CalculationCopyInput,actorId:string,requestKey?:string) {
   const projectId=targetProjectId.toLowerCase();
   const source=input.source_project_id.toLowerCase();
-  const lines=input.lines.map(line=>({...line,id:line.id.toLowerCase()}));
   if(source===projectId) throw new DeskError(400,'Wähle ein anderes Quellprojekt.');
-  if(new Set(lines.map(line=>line.id)).size!==lines.length) throw new DeskError(400,'Eine Quellposition wurde mehrfach ausgewählt.');
+  const lines=normalizeCalculationSnapshots(input.lines);
   const write=(query:Query)=>saveCalculationCopy(query,projectId,source,lines,actorId);
   return requestKey ? writeCreationOnce('calculation_copy_requests',{actorId,key:requestKey},{projectId,source,lines},write) : db.begin(write);
+}
+
+export function normalizeCalculationSnapshots(lines:Snapshot[]) {
+  const normalized=lines.map(line=>({...line,id:line.id.toLowerCase()}));
+  if(new Set(normalized.map(line=>line.id)).size!==normalized.length) throw new DeskError(400,'Eine Quellposition wurde mehrfach ausgewählt.');
+  return normalized;
 }
