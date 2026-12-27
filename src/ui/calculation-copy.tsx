@@ -11,7 +11,7 @@ type Props={projectId:string;accountId:string;projects:Row[];contacts:Row[];line
 const sourceChanged='calculation_copy_source_changed';
 const actionLabel='Positionen aus Projekt übernehmen';
 
-function sourceLines(lines:Row[],source:string):Snapshot[] {
+export function sourceLines(lines:Row[],source:string):Snapshot[] {
   return lines.filter(line=>line.project_id===source).map(({id,kind,name,quantity,unit_cents})=>
     ({id,kind,name,quantity,unit_cents}));
 }
@@ -24,7 +24,7 @@ function readSelection(value:string|undefined) {
   }
 }
 
-function LineDescription({line}:{line:Snapshot}) {
+export function LineDescription({line}:{line:Snapshot}) {
   const {kind,name,quantity,unit_cents}=line;
   return <>{name}<small>
     {kind==='buy'?'Einkauf':'Verkauf'} · Menge {quantity} · Netto-Einzelpreis {formatCalculationTotal(BigInt(unit_cents))}
@@ -32,7 +32,7 @@ function LineDescription({line}:{line:Snapshot}) {
   </small></>;
 }
 
-function LineOptions({lines,selected,disabled,toggle}:{
+export function LineOptions({lines,selected,disabled,toggle}:{
   lines:Snapshot[];selected:string[];disabled:boolean;toggle:(id:string,checked:boolean)=>void;
 }) {
   return <fieldset className="checklist-options" disabled={disabled}>

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { calculationLineListEntry,id } from './contracts';
 
-const lineSnapshot=calculationLineListEntry.omit({project_id:true});
+export const lineSnapshot=calculationLineListEntry.omit({project_id:true});
 export const calculationCopyInput=z.strictObject({
   source_project_id:id,
   lines:z.array(lineSnapshot).min(1)

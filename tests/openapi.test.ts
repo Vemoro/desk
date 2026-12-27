@@ -197,6 +197,29 @@ test('OpenAPI beschreibt Vorgangsschlüssel, erwartetes Konto und Antwort der Pr
   expect(byPath.has(action+'/responses/409')).toBe(true);
 });
 
+test('OpenAPI beschreibt bestätigte Aufgaben und Kalkulationswerte bei der Projektanlage',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const action='/paths/~1projects/post';
+  const body='/requestBody/content/application~1json/schema';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success,date:true,uri:true}});
+  const validate=schemas.compile(byPath.get(action+body) as object);
+  const ordinary={name:'Zweite Büroinstallation',contact_id:crypto.randomUUID()};
+  const source_project_id=crypto.randomUUID();
+  const card={id:crypto.randomUUID(),name:'Abnahme planen'};
+  const line={id:crypto.randomUUID(),kind:'buy',name:'Montagematerial',quantity:2,unit_cents:725};
+  expect(validate(ordinary)).toBe(true);
+  expect(validate({...ordinary,preparation:{source_project_id,cards:[card]}})).toBe(true);
+  expect(validate({...ordinary,preparation:{source_project_id,lines:[line]}})).toBe(true);
+  expect(validate({...ordinary,preparation:{source_project_id,cards:[card],lines:[line]}})).toBe(true);
+  expect(validate({...ordinary,preparation:{source_project_id,cards:[{...card,status:'done'}]}})).toBe(false);
+  expect(validate({...ordinary,preparation:{source_project_id,lines:[{...line,quantity:0}]}})).toBe(false);
+  expect(byPath.has('/paths/~1projects~1{id}/patch'+body+'/properties/preparation')).toBe(false);
+  const conflict=schemas.compile(byPath.get(action+'/responses/409/content/application~1json/schema') as object);
+  for(const code of ['kanban_checklist_source_changed','calculation_copy_source_changed']) {
+    expect(conflict({error:'Die Quelle hat sich geändert.',code})).toBe(true);
+  }
+});
+
 test('OpenAPI beschreibt den Vorgangsschlüssel und das erwartete Konto der Kontaktanlage',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const action='/paths/~1contacts/post';

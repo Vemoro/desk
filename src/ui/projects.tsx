@@ -90,7 +90,7 @@ export function Projects({accountId,data,run,select,filters,onFilter,openContact
           }}>Filter zurücksetzen</button>
           <button type="button" disabled={!projects.length} onClick={()=>downloadProjects(projects,data.contacts)}>CSV herunterladen</button>
         </div>
-        {canCreate && <ProjectCreation accountId={accountId} contacts={data.contacts} details={creation} run={run} select={select}/>}
+        {canCreate && <ProjectCreation accountId={accountId} contacts={data.contacts} details={creation} run={run} select={select} sources={data}/>}
       </div>
       {!projects.length ? filtered ? <ListEmpty>Keine Projekte entsprechen den Filtern.</ListEmpty>
         : <ListEmpty action={<button type="button" onClick={openCreation}>{actionLabel}</button>}>

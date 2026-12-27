@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { schemas,id } from './contracts';
+import { checklistCard,id } from './contracts';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
 import { db,rows,type Query } from './db';
 import { DeskError } from './errors';
@@ -7,7 +7,7 @@ import { appendKanbanPosition } from './kanban-order';
 
 export const kanbanChecklistInput=z.strictObject({
   source_project_id:id,
-  cards:z.array(z.strictObject({id,name:schemas.tasks.shape.name})).min(1)
+  cards:z.array(checklistCard).min(1)
     .describe('Ausgewählte Quellkarten mit den bestätigten Titeln in der Reihenfolge der Vorschau.'),
 });
 export const kanbanChecklistResponse=z.strictObject({
@@ -23,14 +23,19 @@ type CreatedTask=z.infer<typeof kanbanChecklistResponse>['tasks'][number];
 export function copyKanbanChecklist(targetProjectId:string,input:ChecklistInput,request?:CreateWriteRequest) {
   const projectId=targetProjectId.toLowerCase();
   const source=input.source_project_id.toLowerCase();
-  const cards=input.cards.map(card=>({...card,id:card.id.toLowerCase()}));
   if(source===projectId) throw new DeskError(400,'Wähle ein anderes Quellprojekt.');
-  if(new Set(cards.map(card=>card.id)).size!==cards.length) throw new DeskError(400,'Eine Quellkarte wurde mehrfach ausgewählt.');
+  const cards=normalizeChecklistCards(input.cards);
   const write=(query:Query)=>saveChecklist(query,projectId,source,cards);
   return request ? writeCreationOnce('kanban_checklist_requests',request,{projectId,source,cards},write) : db.begin(write);
 }
 
-async function saveChecklist(query:Query,projectId:string,source:string,cards:ChecklistInput['cards']) {
+export function normalizeChecklistCards(cards:ChecklistInput['cards']) {
+  const normalized=cards.map(card=>({...card,id:card.id.toLowerCase()}));
+  if(new Set(normalized.map(card=>card.id)).size!==normalized.length) throw new DeskError(400,'Eine Quellkarte wurde mehrfach ausgewählt.');
+  return normalized;
+}
+
+export async function saveChecklist(query:Query,projectId:string,source:string,cards:ChecklistInput['cards']) {
   // Dieselbe Projektsperre wie bei Kartenänderungen, in stabiler Reihenfolge für Übernahmen in beide Richtungen.
   const projects=await rows<{id:string}>(query,'SELECT id FROM projects WHERE id IN ($1,$2) ORDER BY id FOR UPDATE',
     [projectId,source]);
