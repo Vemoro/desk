@@ -17,6 +17,8 @@ const start='2088-07-12T10:00:00Z';
 const end='2088-07-12T11:00:00Z';
 const later='2088-07-12T12:00:00Z';
 const getId=(row:unknown)=>(row as {id:string}).id;
+type Selection={id:string;revision:string}[];
+type RequestOptions={project?:string;token?:string|null;key?:string;expected?:string};
 
 async function batchFixture() {
   const account=required(await createAccount({role:'admin',name:'Muster Disposition',
@@ -40,13 +42,13 @@ async function batchFixture() {
     }));
     return {id,revision:(await readReservationPeriod(id)).revision};
   }
-  function apply(selection:{id:string;revision:string}[],options:{project?:string;token?:string|null;key?:string;expected?:string}={}) {
+  function send(action:'confirm'|'preview',selection:Selection,options:RequestOptions={}) {
     const headers=new Headers({'Content-Type':'application/json',Origin:origin});
     const token=options.token===undefined ? writer.token : options.token;
     if(token) headers.set('Authorization',`Bearer ${token}`);
     if(options.key) headers.set(requestKeyHeader,options.key);
     if(options.expected) headers.set(expectedAccountHeader,options.expected);
-    return handle(new Request(`${endpoint}/projects/${options.project ?? project}/reservations/confirm`,{
+    return handle(new Request(`${endpoint}/projects/${options.project ?? project}/reservations/${action}`,{
       method:'POST',headers,body:JSON.stringify({reservations:selection}),
     }));
   }
@@ -57,8 +59,145 @@ async function batchFixture() {
       [selection.map(row=>row.id)]);
     return selection.map(row=>records.find(record=>record.id===row.id)?.status);
   }
-  return {account,reader,writer,project,createProject,book,apply,firmHistory,statuses};
+  const apply=(selection:Selection,options?:RequestOptions)=>send('confirm',selection,options);
+  const preview=(selection:Selection,options?:RequestOptions)=>send('preview',selection,options);
+  return {account,reader,writer,project,createProject,book,apply,preview,firmHistory,statuses};
 }
+
+test('Vorabprüfung kann eine Auswahl prüfen, ohne ihre Vormerkungen fest zu buchen',async()=>{
+  const setup=await batchFixture();
+  const firm=await setup.book({quantity:3});
+  const tentative=await setup.book({quantity:1,start:end,end:later});
+  await setReservation(firm.id,'firm',setup.account.id);
+  const snapshot=()=>Promise.all([
+    rows(db,'SELECT * FROM reservations WHERE project_id=$1 ORDER BY id',[setup.project]),
+    rows(db,'SELECT * FROM project_history WHERE project_id=$1 ORDER BY id',[setup.project]),
+    rows(db,'SELECT * FROM movements WHERE actor_id=$1 ORDER BY id',[setup.account.id]),
+    rows(db,'SELECT * FROM stock_write_requests WHERE actor_id=$1 ORDER BY operation,request_key',[setup.account.id]),
+  ]);
+  const before=await snapshot();
+  const options={expected:setup.account.id,key:crypto.randomUUID()};
+  const response=await setup.preview([tentative,firm],options);
+  expect(response.status,await response.clone().text()).toBe(200);
+  expect(await response.json()).toEqual({available:[tentative.id],already_firm:[firm.id]});
+  expect(await snapshot()).toEqual(before);
+  const overflow=await setup.book({quantity:2,start:end,end:later});
+  const beforeConflict=await snapshot();
+  const conflict=await setup.preview([overflow,firm],options);
+  expect(conflict.status,await conflict.clone().text()).toBe(409);
+  expect(await conflict.json()).toMatchObject({reason:'capacity',reservation_id:overflow.id});
+  expect(await snapshot()).toEqual(beforeConflict);
+  const confirmed=await setup.apply([tentative,firm],options);
+  expect(confirmed.status,await confirmed.clone().text()).toBe(200);
+  expect(await confirmed.json()).toEqual({confirmed:[tentative.id],already_firm:[firm.id]});
+  expect(await setup.statuses([tentative,firm])).toEqual(['firm','firm']);
+});
+
+for(const person of [true,false]) {
+  test(`Vorabprüfung erkennt gemeinsam zu hohe ${person?'Personalkapazität':'Verbrauchsmengen über getrennte Termine'}`,async()=>{
+    const setup=await batchFixture();
+    const first=await setup.book({person,quantity:person?1:3});
+    const second=await setup.book({person,quantity:person?1:3,start:person?start:end,end:later});
+    for(const entry of [first,second]) {
+      const single=await setup.preview([entry]);
+      expect(single.status,await single.clone().text()).toBe(200);
+      expect(await single.json()).toEqual({available:[entry.id],already_firm:[]});
+    }
+    const planned=await setup.preview([second,first]);
+    expect(planned.status,await planned.clone().text()).toBe(409);
+    const conflict=await planned.json();
+    const blockingRow=[first,second].sort((a,b)=>a.id.localeCompare(b.id,'en'))[1];
+    expect(conflict).toMatchObject({
+      code:'reservation_batch_conflict',reservation_id:blockingRow.id,reason:'capacity',
+      error:expect.stringContaining(person?'bereits fest eingeplant':'1 Stück verfügbar, 3 Stück benötigt'),
+    });
+    const booked=await setup.apply([first,second]);
+    expect(booked.status).toBe(409);
+    expect(await booked.json()).toEqual(conflict);
+    expect(await setup.statuses([first,second])).toEqual(['tentative','tentative']);
+    expect(await setup.firmHistory()).toEqual([]);
+  });
+}
+
+test('Vorabprüfung unterscheidet beim selben Gerät eine genaue Anschlussbuchung und eine Überlappung um eine Mikrosekunde',async()=>{
+  const setup=await batchFixture();
+  const location=getId(await saveCore('locations',{name:`Muster Gerätelager ${crypto.randomUUID()}`}));
+  const item=getId(await saveCore('items',{name:'Muster Einzelgerät',code:crypto.randomUUID(),kind:'equipment',
+    inventory_number:crypto.randomUUID()}));
+  await createMovement({action:'receive',item_id:item,location_id:location,quantity:1},setup.account.id);
+  async function equipment(starts_at:string,ends_at:string) {
+    const id=getId(await createReservation({project_id:setup.project,item_id:item,location_id:location,quantity:1,starts_at,ends_at}));
+    return {id,revision:(await readReservationPeriod(id)).revision};
+  }
+  const boundary='2088-07-12T11:00:00.000001Z';
+  const first=await equipment(start,boundary);
+  const adjacent=await equipment(boundary,later);
+  const overlapping=await equipment(end,later);
+  const success=await setup.preview([adjacent,first]);
+  expect(success.status,await success.clone().text()).toBe(200);
+  expect(await success.json()).toEqual({available:[first.id,adjacent.id].sort(),already_firm:[]});
+  const conflict=await setup.preview([overlapping,first]);
+  expect(conflict.status,await conflict.clone().text()).toBe(409);
+  expect(await conflict.json()).toMatchObject({reason:'capacity',error:expect.stringContaining('0 Stück verfügbar, 1 Stück benötigt')});
+  expect(await setup.statuses([first,adjacent,overlapping])).toEqual(['tentative','tentative','tentative']);
+  const confirmed=await setup.apply([first,adjacent]);
+  expect(confirmed.status,await confirmed.clone().text()).toBe(200);
+  expect(await setup.statuses([first,adjacent,overlapping])).toEqual(['firm','firm','tentative']);
+});
+
+test('Vorabprüfung achtet auf Projekt, Revision, Buchungsstatus und Konto',async()=>{
+  const setup=await batchFixture();
+  const item=await setup.book();
+  const other=await setup.book({project:await setup.createProject()});
+  const missing={id:crypto.randomUUID(),revision:crypto.randomUUID()};
+  expect((await setup.preview([item],{token:null})).status).toBe(401);
+  expect((await setup.preview([item],{token:setup.reader.token})).status).toBe(403);
+  expect((await setup.preview([item],{expected:crypto.randomUUID()})).status).toBe(403);
+  for(const selection of [[],[item,item],[item,{...item,id:item.id.toUpperCase()}],Array.from({length:51},()=>missing)]) {
+    expect((await setup.preview(selection)).status).toBe(400);
+  }
+  for(const invalid of [other,missing]) {
+    const result=await setup.preview([item,invalid]);
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({reservation_id:invalid.id,reason:'unavailable'});
+  }
+  const shifted=await rescheduleReservation(item.id,{revision:item.revision,starts_at:end,ends_at:later},setup.account.id);
+  const stale=await setup.preview([item]);
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toMatchObject({reservation_id:item.id,reason:'changed_period'});
+  expect(await setup.statuses([item])).toEqual(['tentative']);
+  const current={id:item.id,revision:shifted.revision};
+  await setReservation(item.id,'released',setup.account.id);
+  const released=await setup.preview([current]);
+  expect(released.status).toBe(409);
+  expect(await released.json()).toMatchObject({reservation_id:item.id,reason:'released'});
+  await changeStage(setup.project,'cancelled',setup.account.id);
+  const cancelled=await setup.preview([current]);
+  expect(cancelled.status).toBe(409);
+  const result=await cancelled.json();
+  expect(result).toMatchObject({code:'reservation_batch_project_status'});
+  expect(result).not.toHaveProperty('reservation_id');
+  expect(await setup.firmHistory()).toEqual([]);
+});
+
+test('Festbuchung prüft die gesamte Auswahl nach einer konkurrierenden Buchung erneut',async()=>{
+  const setup=await batchFixture();
+  const first=await setup.book({quantity:2});
+  const second=await setup.book({quantity:2});
+  const competing=await setup.book({quantity:4,project:await setup.createProject()});
+  const planned=await setup.preview([first,second]);
+  expect(planned.status,await planned.clone().text()).toBe(200);
+  expect(await planned.json()).toEqual({available:[first.id,second.id].sort(),already_firm:[]});
+  await setReservation(competing.id,'firm',setup.account.id);
+  const booking=await setup.apply([first,second],{key:crypto.randomUUID()});
+  expect(booking.status).toBe(409);
+  expect(await booking.json()).toMatchObject({
+    reason:'capacity',reservation_id:[first.id,second.id].sort()[0],
+    error:expect.stringContaining('0 Stück verfügbar, 2 Stück benötigt'),
+  });
+  expect(await setup.statuses([first,second,competing])).toEqual(['tentative','tentative','firm']);
+  expect(await setup.firmHistory()).toEqual([]);
+});
 
 test('Sammelbuchung prüft die gemeinsame Menge und rollt Status und Verlauf zurück',async()=>{
   const setup=await batchFixture();

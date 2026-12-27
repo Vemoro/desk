@@ -196,8 +196,8 @@ const transitions: Record<Stage, Stage[]> = {
   cancelled: [],
 };
 
-export async function lockPlanning(query: Query) {
-  await query.unsafe('SELECT pg_advisory_xact_lock(61274)');
+export async function lockPlanning(query: Query,mode:'exclusive'|'shared'='exclusive') {
+  await query.unsafe(mode==='shared'?'SELECT pg_advisory_xact_lock_shared(61274)':'SELECT pg_advisory_xact_lock(61274)');
 }
 
 export async function changeStage(id: string, stage: z.infer<typeof projectStage>['stage'], actorId?: string) {

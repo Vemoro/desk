@@ -4,12 +4,11 @@ import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
 import { getProject, lockPlanning } from './core';
 import { recordReservation } from './project-history';
-import { ReservationBatchConflict, type reservationBatchInput } from './reservation-batch-contract';
 import { physical, physicalCount, physicalDelta, requirePhysicalRoom } from './stock-balance';
 import type { StockBalance } from './stock-minimum-contracts';
 import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput } from './contracts';
 
-type Reservation = {
+export type Reservation = {
   id: string; project_id: string; user_id: string | null; item_id: string | null; location_id: string | null;
   quantity: number; starts_at: Date; ends_at: Date; status: 'tentative' | 'firm' | 'released';
 };
@@ -22,7 +21,7 @@ type WriteRequest = { actorId:string; key:string };
 export const item = async (query: Query, id: string) =>
   required(await first<Item>(query, 'SELECT id,kind,inventory_number FROM items WHERE id=$1', [id]), 'Artikel fehlt.');
 const movementColumns='id,item_id,location_id,project_id,reservation_id,actor_id,action,quantity,created_at,corrects_movement_id,correction_reason,delivery_reference';
-const reservationColumns='id,project_id,user_id,item_id,location_id,quantity,starts_at,ends_at,status';
+export const reservationColumns='id,project_id,user_id,item_id,location_id,quantity,starts_at,ends_at,status';
 const reservation = async (query: Query, id: string) =>
   required(await first<Reservation>(query, `SELECT ${reservationColumns} FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
 
@@ -30,18 +29,19 @@ const consumedDelta = "CASE WHEN action='consume' THEN quantity WHEN action='cor
 const movementTotals = `COALESCE(sum(quantity) FILTER (WHERE action='issue'),0) AS issued,
                         COALESCE(sum(quantity) FILTER (WHERE action='return'),0) AS returned,
                         COALESCE(sum(${consumedDelta}),0) AS consumed`;
-const activeHolds = `
+const activeHolds = (includeProposed=false)=>`
   SELECT r.id,r.item_id,r.location_id,r.starts_at,r.ends_at,
     greatest(0, r.quantity - COALESCE((SELECT sum(CASE
         WHEN m.action='issue' THEN m.quantity ELSE ${consumedDelta} END)
       FROM movements m WHERE m.reservation_id=r.id),0))::integer AS hold
-  FROM reservations r WHERE r.status='firm'
+  FROM reservations r WHERE r.status='firm'${includeProposed ? ' OR r.id=ANY($5::uuid[])' : ''}
 `;
 
-export async function reservedCapacity(query: Query, material: Item, locationId: string, reservationId: string | null = null) {
+export async function reservedCapacity(query: Query, material: Item, locationId: string,
+  reservationId: string | null = null,proposedIds:readonly string[] = []) {
   // PostgreSQL timestamps preserve the full precision of the half-open time windows.
   const count = await first<{count:number}>(query,`
-    WITH holds AS (${activeHolds}), reference AS (
+    WITH holds AS (${activeHolds(true)}), reference AS (
       SELECT starts_at,ends_at FROM reservations WHERE id=$3
     ), relevant AS (
       SELECT greatest(h.starts_at,r.starts_at) AS starts_at,least(h.ends_at,r.ends_at) AS ends_at,h.hold
@@ -57,24 +57,24 @@ export async function reservedCapacity(query: Query, material: Item, locationId:
     )
     SELECT COALESCE(CASE WHEN $4 THEN (SELECT sum(hold) FROM relevant)
       ELSE (SELECT max(used) FROM capacity) END,0)::integer AS count`,
-    [material.id,locationId,reservationId,material.kind==='consumable']);
+    [material.id,locationId,reservationId,material.kind==='consumable',proposedIds]);
   return count?.count ?? 0;
 }
 
-async function reserveCapacity(query: Query, request: Reservation) {
+export async function reserveCapacity(query: Query, request: Reservation,proposedIds:readonly string[] = []) {
   if (request.user_id) {
     await requireAvailableAssignee(query,request.user_id);
     const conflict = await first(query, `SELECT other.id FROM reservations other
       JOIN reservations requested ON requested.id=$2
-      WHERE other.user_id=$1 AND other.status='firm' AND other.id<>requested.id
+      WHERE other.user_id=$1 AND (other.status='firm' OR other.id=ANY($3::uuid[])) AND other.id<>requested.id
         AND other.starts_at<requested.ends_at AND other.ends_at>requested.starts_at LIMIT 1`,
-    [request.user_id,request.id]);
+    [request.user_id,request.id,proposedIds]);
     if (conflict) throw new DeskError(409, 'Die Person ist in diesem Zeitraum bereits fest eingeplant.');
     return;
   }
   const material = await item(query, request.item_id!);
   const count = await physical(query, material.id, request.location_id!);
-  const reserved = await reservedCapacity(query,material,request.location_id!,request.id);
+  const reserved = await reservedCapacity(query,material,request.location_id!,request.id,proposedIds);
   const available=count-reserved;
   if (available < request.quantity) {
     throw new DeskError(409,`Für diese Reservierung reicht der freie Bestand nicht. ${Math.max(0,available)} Stück verfügbar, ${request.quantity} Stück benötigt.`);
@@ -118,44 +118,10 @@ export async function setReservation(id: string, status: 'firm' | 'released', ac
   });
 }
 
-async function updateReservationStatus(query:Query,current:Reservation,status:'firm'|'released',actorId?:string) {
+export async function updateReservationStatus(query:Query,current:Reservation,status:'firm'|'released',actorId?:string) {
   const updated=await first(query,`UPDATE reservations SET status=$2 WHERE id=$1 RETURNING ${reservationColumns}`,[current.id,status]);
   await recordReservation(query,current.project_id,current.id,actorId,status);
   return updated;
-}
-
-export function confirmReservationBatch(transaction:Query,projectId:string,input:z.infer<typeof reservationBatchInput>,actorId:string,key?:string) {
-  const project_id=projectId.toLowerCase();
-  const reservations=input.reservations.map(entry=>({id:entry.id.toLowerCase(),revision:entry.revision.toLowerCase()}))
-    .sort((left,right)=>left.id.localeCompare(right.id,'en'));
-  return planningWrite('reservation-batch',key ? {actorId,key} : undefined,{project_id,reservations},async query=>{
-    const project=await getProject(project_id,query);
-    if(!['confirmed','running'].includes(project.stage)) throw new DeskError(409,'Für die Festbuchung muss der Auftrag bestätigt oder in Durchführung sein.','reservation_batch_project_status');
-    const candidates=await rows<Reservation & {period_revision:string}>(query,
-      `SELECT ${reservationColumns},period_revision FROM reservations WHERE project_id=$1 AND id=ANY($2::uuid[])`,
-      [project_id,reservations.map(entry=>entry.id)]);
-    const byId=new Map(candidates.map(entry=>[entry.id,entry]));
-    const confirmed:string[]=[];
-    const already_firm:string[]=[];
-    for(const entry of reservations) {
-      const current=byId.get(entry.id);
-      if(!current) throw new ReservationBatchConflict(entry.id,'unavailable','Die ausgewählte Reservierung ist in diesem Projekt nicht verfügbar.');
-      if(current.period_revision!==entry.revision) throw new ReservationBatchConflict(entry.id,'changed_period','Der Zeitraum der ausgewählten Reservierung wurde geändert.');
-      if(current.status==='released') throw new ReservationBatchConflict(entry.id,'released','Die ausgewählte Reservierung wurde freigegeben.');
-      if(current.status==='firm') {
-        already_firm.push(entry.id);
-        continue;
-      }
-      try { await reserveCapacity(query,current); }
-      catch(error) {
-        if(error instanceof DeskError && error.status===409) throw new ReservationBatchConflict(entry.id,'capacity',error.message);
-        throw error;
-      }
-      await updateReservationStatus(query,current,'firm',actorId);
-      confirmed.push(entry.id);
-    }
-    return {confirmed,already_firm};
-  },transaction);
 }
 
 type Period = z.infer<typeof reservationPeriodInput>;
@@ -322,7 +288,7 @@ export async function listStock() {
   return rows<StockBalance>(db, `WITH physical AS (
     SELECT item_id,location_id,sum(${physicalDelta})::integer AS physical
     FROM movements GROUP BY item_id,location_id
-  ), holds AS (${activeHolds}), reserved AS (
+  ), holds AS (${activeHolds()}), reserved AS (
     SELECT h.item_id,h.location_id,sum(h.hold)::integer AS reserved FROM holds h JOIN items i ON i.id=h.item_id
     WHERE i.kind='consumable' OR (h.starts_at<=now() AND h.ends_at>now()) GROUP BY h.item_id,h.location_id
   ), active_minimums AS (
