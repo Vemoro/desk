@@ -94,7 +94,8 @@ test('Desk-Anmeldung erhält Passwortgrenze, Rollen, Token und feste Sitzungsdau
   await db.unsafe('UPDATE auth_sessions SET "expiresAt"=$2 WHERE "userId"=$1',[member.id,nearExpiry]);
   expect((await request('me','GET',undefined,session)).status).toBe(200);
   expect(await first(db,'SELECT "expiresAt" AS expires FROM auth_sessions WHERE "userId"=$1',[member.id])).toEqual({expires:nearExpiry});
-  await db.unsafe('UPDATE auth_sessions SET "expiresAt"=now() WHERE "userId"=$1',[member.id]);
+  const expiredAt = new Date(Date.now()-60_000);
+  await db.unsafe('UPDATE auth_sessions SET "expiresAt"=$2 WHERE "userId"=$1',[member.id,expiredAt]);
   expect((await request('me','GET',undefined,session)).status).toBe(401);
 
   const nextSession = {Cookie:await login()};
