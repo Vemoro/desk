@@ -1,14 +1,13 @@
 import { expect, test } from '@playwright/test';
+import { projectByName } from './session';
 
 test('Projektansichten bleiben im Direktlink und im Browserverlauf erhalten',async({page,baseURL})=>{
   const origin=new URL(baseURL!).origin;
   const password=process.env.DESK_DEMO_PASSWORD!;
   const login=await page.request.post('/api/v1/login',{data:{email:'mira@example.test',password},headers:{Origin:origin}});
   expect(login.ok()).toBeTruthy();
-  const items=await (await page.request.get('/api/v1/projects')).json();
   const name='Veranstaltungsbetreuung im Kulturhaus';
-  const project=items.find((entry:{name:string})=>entry.name===name);
-  expect(project?.id).toBeTruthy();
+  const project=await projectByName(page,name);
   const detail=`/#projects/${project.id}`;
   await page.context().clearCookies();
 

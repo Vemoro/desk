@@ -1,5 +1,5 @@
 import { expect,test,type APIRequestContext,type Page } from '@playwright/test';
-import { project,signIn } from './session';
+import { project,projectByName,signIn } from './session';
 
 const installation='Büroinstallation Westflügel';
 const event='Veranstaltungsbetreuung im Kulturhaus';
@@ -16,9 +16,10 @@ async function open(page:Page,name:string) {
 async function setup(page:Page,baseURL:string|undefined) {
   await signIn(page);
   const headers={Origin:new URL(baseURL!).origin};
-  const items=await (await page.request.get('/api/v1/projects')).json();
-  const first=items.find((row:{name:string})=>row.name===installation);
-  const second=items.find((row:{name:string})=>row.name===event);
+  const [first,second]=await Promise.all([
+    projectByName(page,installation),
+    projectByName(page,event),
+  ]);
   const importCosts=(entries:unknown[])=>page.request.post('/api/v1/costs',{headers,data:{entries}});
   const capture=(id:string,data:{reference:string;name:string;cents:number})=>
     page.request.post('/api/v1/projects/'+id+'/costs',{headers,data});
