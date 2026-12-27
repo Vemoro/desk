@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.5 AS build
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
 WORKDIR /desk
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -7,7 +7,9 @@ ARG DESK_BUILD_COMMIT
 ARG DESK_SOURCE_URL
 RUN bun run build
 
-FROM oven/bun:1.4.5
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS runtime
+# Apply available Alpine security updates while keeping the verified Bun version.
+RUN apk upgrade --no-cache
 WORKDIR /desk
 COPY --from=build --chown=bun:bun /desk/LICENSE ./LICENSE
 COPY --from=build --chown=bun:bun /desk/.output ./.output
@@ -25,6 +27,10 @@ COPY --from=build --chown=bun:bun /desk/src/server/oidc-accounts.ts ./src/server
 COPY --from=build --chown=bun:bun /desk/src/server/oidc-discovery.ts ./src/server/oidc-discovery.ts
 COPY --from=build --chown=bun:bun /desk/src/server/errors.ts ./src/server/errors.ts
 COPY --from=build --chown=bun:bun /desk/src/server/remote.ts ./src/server/remote.ts
+COPY --from=build --chown=bun:bun /desk/src/delivery-reference.ts ./src/delivery-reference.ts
+COPY --from=build --chown=bun:bun /desk/src/text-notes.ts ./src/text-notes.ts
+COPY --from=build --chown=bun:bun /desk/src/time.ts ./src/time.ts
+COPY --from=build --chown=bun:bun /desk/src/server/contracts.ts ./src/server/contracts.ts
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-ticket-link.ts ./src/server/zammad-ticket-link.ts
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-legacy-confirmation.ts ./src/server/zammad-legacy-confirmation.ts
 COPY --from=build --chown=bun:bun /desk/src/server/haben-contact-origin.ts ./src/server/haben-contact-origin.ts

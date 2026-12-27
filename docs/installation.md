@@ -11,7 +11,7 @@ Desk kann eigenständig arbeiten oder ein Zammad-System für Tickets und Nachric
 ## Voraussetzungen für alle Wege
 
 1. Einen Desk-Stand festlegen und dessen Commit oder Release für spätere Updates dokumentieren. Für Desk eine eigene PostgreSQL-Datenbank bereitstellen. Die lokale Compose-Datei verwendet PostgreSQL 17. [Compose-Datei](../compose.yaml)
-2. Desk mit dem [Dockerfile](../Dockerfile) oder aus dem Quellcheckout bauen. `DATABASE_URL` für die Desk-Datenbank und `DESK_ORIGIN` auf die tatsächlich verwendete HTTPS-Adresse setzen. `DESK_AUTH_SECRET` mit einem zufälligen Wert aus mindestens 32 Zeichen dauerhaft im Desk-Dienst hinterlegen. Zugangsdaten über die Laufzeitkonfiguration bereitstellen.
+2. Ein freigegebenes Desk-Image verwenden oder Desk mit dem [Dockerfile](../Dockerfile) beziehungsweise aus dem Quellcheckout bauen. `DATABASE_URL` für die Desk-Datenbank und `DESK_ORIGIN` auf die tatsächlich verwendete HTTPS-Adresse setzen. `DESK_AUTH_SECRET` mit einem zufälligen Wert aus mindestens 32 Zeichen dauerhaft im Desk-Dienst hinterlegen. Zugangsdaten über die Laufzeitkonfiguration bereitstellen.
 3. Vor dem Dienststart die Migration für den gewählten Installationsweg anwenden und das erste Admin-Konto mit der passenden CLI anlegen. Für Proben eine eigene Instanz verwenden. Wer die vorbereiteten Demodaten lädt, braucht eine Datenbank mit dem Suffix `_demo`. Für die Probe des eigenständigen Compose-Beispiels ein eigenes Compose-Projekt mit neuem Volume und freiem `DESK_PORT` verwenden und die Testdaten dort von Hand anlegen. [Lokaler Einstieg](../README.md) · [Betrieb](desk.md#betrieb) · [Admin-CLI](desk.md#update-auf-better-auth) · [Demo-Daten](entwicklung.md#befehle-und-screenshot-workflow)
 
 ## A · Neue Zammad-Instanz einbinden
@@ -37,7 +37,7 @@ Vor einem Update die Desk-Datenbank und den Zammad-Stack getrennt sichern. Für 
 
 ### Eigenständiger Start mit Docker Compose
 
-Vorausgesetzt sind Docker Engine ab Version 28, das Compose-Plugin ab Version 2.20, eine Shell mit OpenSSL und ein Reverse Proxy auf dem Compose-Host oder im Docker-Netz. Das Beispiel verwendet PostgreSQL 17 und baut Desk mit der im Dockerfile festgelegten Bun-Version aus einem Git-Checkout oder einem entpackten Quellpaket. Desk verbindet sich im Compose-Netz mit PostgreSQL. PostgreSQL veröffentlicht keinen Hostport. [Docker-Portfreigaben](https://docs.docker.com/engine/network/port-publishing/) · [Compose für den Betrieb](../compose.selfhost.yaml) · [Dockerfile](../Dockerfile)
+Vorausgesetzt sind Docker Engine ab Version 28, das Compose-Plugin ab Version 2.20, eine Shell mit OpenSSL und ein Reverse Proxy auf dem Compose-Host oder im Docker-Netz. Für den Image-Weg brauchst du Compose ab Version 2.24.4. Beide Wege verwenden PostgreSQL 17. Desk verbindet sich im Compose-Netz mit PostgreSQL. PostgreSQL veröffentlicht keinen Hostport. [Docker-Portfreigaben](https://docs.docker.com/engine/network/port-publishing/) · [Compose für den Betrieb](../compose.selfhost.yaml) · [Dockerfile](../Dockerfile)
 
 Kopiere die [Vorlage](../.env.selfhost.example) bei der Erstinstallation nach `.env.selfhost`. `umask 077` beschränkt den Zugriff auf die neu angelegte Datei. Erzeuge mit `openssl rand -hex 32` zwei unabhängige Werte und trage sie als `DESK_DB_PASSWORD` und `DESK_AUTH_SECRET` ein. Das Hex-Format lässt sich direkt in der Datenbank-URL verwenden. Bewahre das Auth-Secret für Neustarts und Updates auf.
 
@@ -57,6 +57,40 @@ desk_compose() {
   docker compose --env-file .env.selfhost -f compose.selfhost.yaml -p desk-selfhost "$@"
 }
 ```
+
+#### Freigegebenes Image verwenden
+
+Sobald ein Release ein Containerimage ausweist, übernimm dessen vollständigen Image-Verweis mit Digest in `.env.selfhost` unter `DESK_IMAGE`. Lege die Basis-Compose-Datei und das [Image-Override](../compose.selfhost.image.yaml) aus demselben Release nebeneinander ab. Der Digest bindet die Installation an das geprüfte Image. Eine separate Bun-Installation und ein Quellcheckout sind für diesen Weg entbehrlich. Bis zur ersten Image-Freigabe steht der Quellbuild unten zur Verfügung. [Desk-Releases](https://github.com/Vemoro/desk/releases) · [Compose-Override](https://docs.docker.com/reference/compose-file/merge/#reset-value)
+
+```bash
+desk_compose() {
+  docker compose --env-file .env.selfhost -f compose.selfhost.yaml \
+    -f compose.selfhost.image.yaml -p desk-selfhost "$@"
+}
+```
+
+Für einen Reverse Proxy im Docker-Netz verwende die weiter unten beschriebene Compose-Funktion mit beiden Overrides. Führe anschließend diesen Block aus.
+
+```bash
+(
+  set -e
+  desk_compose config --quiet
+  desk_compose pull desk
+  desk_compose up -d --wait db
+  desk_compose run -T --rm --no-deps --pull never desk bun scripts/migrate.ts
+  read -rsp 'Passwort für das Desk-Administrationskonto: ' DESK_ADMIN_PASSWORD
+  printf '\n'
+  export DESK_ADMIN_PASSWORD
+  desk_compose run -T --rm --no-deps --pull never -e DESK_ADMIN_PASSWORD \
+    desk bun scripts/admin.ts admin@example.test 'Desk Administration'
+  unset DESK_ADMIN_PASSWORD
+  desk_compose up -d --wait --wait-timeout 60 --no-deps --no-build --pull never desk
+)
+```
+
+Ersetze `admin@example.test` vor der Ausführung. Bewahre Projektnamen, verwendeten Image-Digest und Konfiguration für einen späteren Versionswechsel auf.
+
+#### Aus dem Quellstand bauen
 
 Führe die Erstinstallation in derselben Bash aus. Im Git-Checkout ermittelt der Block den Commit aus `HEAD`, falls `DESK_BUILD_COMMIT` leer oder ungesetzt ist. Bei einem Quellpaket prüfe zuerst die mitgelieferte Prüfsumme und entpacke das Archiv. Setze dann `DESK_BUILD_COMMIT` in der markierten Zeile innerhalb des Blocks auf die vollständige Commit-ID aus dem Archivnamen. Desk zeigt diesen Commit unter **Mein Konto → Desk-Version** an. [Quellpaket prüfen](release-abnahme.md#quellpaket-des-kandidaten)
 
@@ -92,7 +126,7 @@ Wenn der Reverse Proxy ebenfalls als Container läuft, kann Desk dasselbe extern
 
 Setze in `.env.selfhost` die öffentliche HTTPS-Adresse wie zuvor. Trage für `DESK_PROXY_NETWORK` den Namen eines benutzerdefinierten Docker-Netzes ein, mit dem der Proxy verbunden ist. Verwende beispielsweise ein mit `docker network create desk-proxy` angelegtes Bridge-Netz und binde den Proxy daran an. Die eingebaute Standard-Bridge bietet keine DNS-Auflösung für den Desk-Alias. Verwende als `DESK_PROXY_ALIAS` pro Desk-Instanz einen eigenen Namen in diesem Netz, zum Beispiel `desk-selfhost`. Der Proxy leitet an `http://desk-selfhost:3000` oder an den gewählten Alias auf Port 3000 weiter.
 
-Definiere diese Variante von `desk_compose` im Ordner mit beiden Compose-Dateien. Führe danach den gemeinsamen Installationsblock aus. Verwende die Funktion auch für spätere Starts und bei Updates. Behalte bei einem Wechsel des Proxy-Wegs den Compose-Projektnamen bei, damit Desk dasselbe Datenbankvolume verwendet.
+Definiere diese Variante von `desk_compose` mit den Compose-Dateien. Füge beim Image-Weg vor dem Proxy-Override `-f compose.selfhost.image.yaml` ein. Führe danach den passenden Installationsblock aus. Verwende die Funktion auch für spätere Starts und bei Updates. Behalte bei einem Wechsel des Proxy-Wegs den Compose-Projektnamen bei, damit Desk dasselbe Datenbankvolume verwendet.
 
 ```bash
 desk_compose() {
