@@ -1,5 +1,5 @@
 import { expect,test,type Page } from '@playwright/test';
-import { projectByName,signIn } from './session';
+import { holdRoute,projectByName,settleResponse,signIn } from './session';
 
 async function prepare(page:Page,day:string) {
   await signIn(page);
@@ -34,6 +34,39 @@ async function prepare(page:Page,day:string) {
   await page.getByLabel('Am Datum').fill(day);
   return {existing,requested};
 }
+
+test('Eine verspätete Ablehnung verdrängt den Hinweis des neuen Buchungsversuchs nicht',async({page})=>{
+  const day='2090-03-19';
+  const {requested}=await prepare(page,day);
+  const booking=page.getByRole('row').filter({hasText:'Muster-Montagekoffer'})
+    .filter({has:page.getByRole('button',{name:'Fest reservieren',exact:true})});
+  const button=booking.getByRole('button',{name:'Fest reservieren',exact:true});
+  const delayed=holdRoute();
+  let attempts=0;
+  await page.route('**/api/v1/reservations/'+requested.id,async route=>{
+    if(route.request().method()==='PATCH' && attempts++===0) delayed.resolve(route);
+    else await route.continue();
+  });
+  await button.click();
+  const first=await delayed.request;
+  const old=await first.fetch();
+  expect(old.status()).toBe(409);
+
+  await booking.getByRole('button',{name:'Zeitraum ändern',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Zeitraum ändern',exact:true});
+  await dialog.getByLabel('Von',{exact:true}).fill(day+'T11:00');
+  await dialog.getByLabel('Bis',{exact:true}).fill(day+'T12:00');
+  await dialog.getByRole('button',{name:'Zeitraum speichern',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(booking).toContainText('11:00');
+
+  await button.click();
+  const alert=booking.getByRole('alert');
+  await expect(alert).toContainText('1 Stück verfügbar, 2 Stück benötigt');
+  await settleResponse(page,first,await old.json(),409);
+  await expect(alert).toContainText('1 Stück verfügbar, 2 Stück benötigt');
+  await expect(button).toHaveAccessibleDescription(/1 Stück verfügbar, 2 Stück benötigt/);
+});
 
 const variants=[{mobile:false,theme:'light'},{mobile:true,theme:'dark'}] as const;
 for(const [index,{mobile,theme}] of variants.entries()) {
