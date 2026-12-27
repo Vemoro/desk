@@ -73,13 +73,18 @@ test('Direkte Rückgabe im abgesagten Auftrag übernimmt die richtige Ausgabe un
   await expect(quantity(page)).toHaveAccessibleDescription('Noch 2 buchbar');
 });
 
-test('Direkte Rückgabe wählt nach vollständiger Rückgabe oder Abruffehler keine alte Ausgabe vor',async({page})=>{
+test('Direkte Rückgabe wählt nach vollständiger Rückgabe oder Abruffehler keine alte Ausgabe vor',async({page,browser})=>{
   const {office,event,item}=await setup(page);
   await move(page,office,'issue',1);
   await move(page,event,'issue',1);
   await planning(page,office);
   await expect(prepare(page,item.name)).toBeVisible();
-  await move(page,office,'return',1);
+  const otherSession=await browser.newContext({baseURL:new URL(page.url()).origin});
+  try {
+    const other=await otherSession.newPage();
+    await signIn(other);
+    await move(other,office,'return',1);
+  } finally { await otherSession.close(); }
   await prepare(page,item.name).click();
   await expect(page.getByText('Für diese Reservierung ist keine Rückgabe mehr offen.',{exact:true})).toBeFocused();
   await expect(booking(page)).toHaveValue('');
