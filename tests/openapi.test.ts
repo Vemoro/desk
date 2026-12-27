@@ -229,7 +229,7 @@ test('OpenAPI verlangt die angezeigte Haben-Adresse bei einer Konfliktentscheidu
 
 test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
-  const paginated=new Set(['contacts','projects','projects~1{id}~1history','projects~1{id}~1timeline','tasks','lines','locations','items','reservations','planning~1reservations','movements','costs',
+  const paginated=new Set(['contacts','projects','projects~1{id}~1history','projects~1{id}~1timeline','projects~1{id}~1activity','tasks','lines','locations','items','reservations','planning~1reservations','movements','costs',
     'stock~1counts~1{item_id}~1{location_id}~1history']);
   for(const [path,value] of byPath){
     const operation=/^\/paths\/~1([^/]+)\/(?:get|post|patch|delete)\/parameters$/.exec(path);
@@ -242,7 +242,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','projects~1{id}~1timeline','lines','costs','reservations','planning~1reservations','movements','items','locations'].includes(operation[1]) ? [
+        ...(['contacts','projects','projects~1{id}~1timeline','projects~1{id}~1activity','lines','costs','reservations','planning~1reservations','movements','items','locations'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -569,4 +569,33 @@ test('OpenAPI beschreibt die optionalen Ausgangswerte und Kartenfeldkonflikte',a
   expect(conflict({...payload,current_fields:{}})).toBe(false);
   expect(conflict({...payload,current_fields:{project_id:'unerwartet'}})).toBe(false);
   expect(conflict({error:'Die Zuordnung ist ungültig.'})).toBe(true);
+});
+
+test('OpenAPI führt Kalkulationsänderungen nur im neuen Projektverlauf',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const response='/get/responses/200/content/application~1json/schema';
+  const prefix='/paths/~1projects~1{id}~1';
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success,'date-time':true}});
+  const validate=schemas.compile(byPath.get(prefix+'activity'+response) as object);
+  const event={
+    id:crypto.randomUUID(),created_at:'2028-05-17T11:00:00Z',actor_id:null,actor_name:null,
+    kind:'calculation',source:'desk',status:'deleted',previous_status:null,reservation_id:null,
+    resource_name:null,inventory_number:null,location_name:null,quantity:null,correction_reason:null,
+    period_change:null,calculation_change:{
+      line_id:crypto.randomUUID(),before:{kind:'buy',name:'Montagematerial',quantity:1,unit_cents:12995},after:null,
+    },
+  };
+  expect(validate([event])).toBe(true);
+  for(const path of ['history','timeline']) {
+    const schema=byPath.get(prefix+path+response);
+    expect(JSON.stringify(schema)).not.toContain('calculation_change');
+    expect(schemas.compile(schema as object)([event])).toBe(false);
+  }
+  const cursorSchema=(operation:string)=>{
+    const parameters=byPath.get(prefix+operation+'/get/parameters') as {name:string;schema:object}[];
+    return parameters.find(parameter=>parameter.name==='cursor')!.schema;
+  };
+  const calculationCursor='calculation:'+event.id;
+  expect(schemas.compile(cursorSchema('activity'))(calculationCursor)).toBe(true);
+  expect(schemas.compile(cursorSchema('timeline'))(calculationCursor)).toBe(false);
 });

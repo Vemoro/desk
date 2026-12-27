@@ -140,6 +140,7 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .row-actions { align-items:flex-start; }
 .empty { color:var(--muted); padding:24px 20px; }
 .booking-details { overflow-wrap:anywhere; }
+.calculation-history-values { display:grid; gap:4px; }
 .transfer-details dl { margin:0; }
 .transfer-details dt { color:var(--muted); font-size:var(--text-13); }
 .transfer-details dd { margin:0; }

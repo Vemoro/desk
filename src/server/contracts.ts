@@ -198,6 +198,18 @@ export const projectTimelineResponse = z.array(z.union([
     previous_status:z.null(), period_change:periodChange,
   }),
 ]));
+const calculationState=calculationLineListEntry.omit({id:true,project_id:true});
+export const projectActivityResponse=z.array(z.union([
+  projectTimelineResponse.element.options[0].extend({calculation_change:z.null()}),
+  projectTimelineResponse.element.options[1].extend({calculation_change:z.null()}),
+  projectHistoryEvent.extend({
+    kind:z.literal('calculation'),source:z.literal('desk'),status:z.enum(['created','updated','deleted','copied']),
+    period_change:z.null(),calculation_change:z.strictObject({
+      line_id:id,before:calculationState.nullable(),after:calculationState.nullable(),
+    }),
+  }),
+]));
+export type ProjectActivityEntry=z.infer<typeof projectActivityResponse>[number];
 export type ProjectTimelineEntry = z.infer<typeof projectTimelineResponse>[number];
 export type ProjectHistoryEntry = z.infer<typeof projectHistoryResponse>[number];
 export const costInput = z.strictObject({
