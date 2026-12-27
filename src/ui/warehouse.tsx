@@ -8,7 +8,7 @@ import { Expand, Form, hasPendingWrite, options, Panel, RowActions, Table, type 
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { projectHash } from './project-views';
 import { articleChoices } from './object-choice';
-import { WarehouseBooking } from './warehouse-booking';
+import { WarehouseBooking, bookingPeriod, type PrepareReturn } from './warehouse-booking';
 import { WarehouseCount } from './warehouse-count';
 import { CountMovementAction, CountMovementDialog } from './warehouse-count-history';
 import { WarehouseLocationRename } from './warehouse-location-rename';
@@ -20,17 +20,18 @@ type WarehouseProps={data:Data;run:Run;accountId:string};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
 
 export function Warehouse(props:WarehouseMovementProps) {
+  const prepareReturn=useRef<PrepareReturn>(null);
   const bookings=props.data.reservations.filter(row=>row.item_id&&(row.status==='firm'||row.checked_out>0));
   return <>
-    <WarehouseStock {...props} bookings={bookings}/>
-    <OpenCheckouts data={props.data} bookings={bookings}/>
+    <WarehouseStock {...props} bookings={bookings} prepareReturn={prepareReturn}/>
+    <OpenCheckouts data={props.data} bookings={bookings} onReturn={id=>prepareReturn.current?.(id)}/>
     <WarehouseMovements key={props.accountId} {...props}/>
   </>;
 }
 
 type Bookings=Data['reservations'];
 
-function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings:Bookings}) {
+function WarehouseStock({data,run,accountId,bookings,prepareReturn}:WarehouseProps & {bookings:Bookings;prepareReturn:React.Ref<PrepareReturn>}) {
   const addLocation=useRef<HTMLDetailsElement>(null);
   const addItem=useRef<HTMLDetailsElement>(null);
   const receive=useRef<HTMLDetailsElement>(null);
@@ -78,7 +79,7 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
       ]} submit={(input,key)=>run(()=>api('movements','POST',{action:'receive',item_id:input.item_id,location_id:input.location_id,
         quantity:Number(input.quantity),project_id:input.project_id||undefined,
         delivery_reference:input.delivery_reference||undefined},key),'Wareneingang erfasst.',{reportWriteRejection:true})}/></Expand>
-      <WarehouseBooking data={data} bookings={bookings} run={run} accountId={accountId}/>
+      <WarehouseBooking key={accountId} data={data} bookings={bookings} run={run} accountId={accountId} prepareReturn={prepareReturn}/>
       <WarehouseTransfer key={accountId} data={data} run={run} accountId={accountId}/>
     </div>
     <div className="panel-body form-grid">
@@ -109,13 +110,25 @@ function WarehouseStock({data,run,accountId,bookings}:WarehouseProps & {bookings
   </>;
 }
 
-function OpenCheckouts({data,bookings}:{data:Data;bookings:Bookings}) {
+function OpenCheckouts({data,bookings,onReturn}:{data:Data;bookings:Bookings;onReturn:(id:string)=>void}) {
   const [projectFilter,setProjectFilter]=useState('');
   const [locationFilter,setLocationFilter]=useState('');
   const [checkoutItem,setCheckoutItem]=useState('');
   const projectsById=new Map(data.projects.map((project)=>[project.id,project]));
   const openCheckouts=bookings.filter((row)=>row.checked_out>0);
-  const visibleCheckouts=openCheckouts.filter((row)=>
+  const displayed=openCheckouts.map(row=>({
+    row,article:inventoryName(data.items,row.item_id),location:name(data.locations,row.location_id),
+    project:projectsById.get(row.project_id),period:bookingPeriod(row),
+  }));
+  function displayKey({row,article,location,project,period}:typeof displayed[number]) {
+    return JSON.stringify([project?.name,article,location,period,row.checked_out]);
+  }
+  const occurrences=new Map<string,number>();
+  for(const entry of displayed) {
+    const key=displayKey(entry);
+    occurrences.set(key,(occurrences.get(key)??0)+1);
+  }
+  const visibleCheckouts=displayed.filter(({row})=>
     (!projectFilter || row.project_id===projectFilter)
     && (!locationFilter || row.location_id===locationFilter)
     && (!checkoutItem || row.item_id===checkoutItem));
@@ -145,11 +158,16 @@ function OpenCheckouts({data,bookings}:{data:Data;bookings:Bookings}) {
           </span>
         </div>
       </div>
-      {visibleCheckouts.length ? <Table numeric={[3]} headers={['Projekt','Artikel','Lagerort','Ausgegeben']} rows={visibleCheckouts.map((row)=>{
-        const project=projectsById.get(row.project_id);
+      {visibleCheckouts.length ? <Table numeric={[3]} headers={['Projekt','Artikel','Lagerort','Ausgegeben','Zeitraum','Aktion']} rows={visibleCheckouts.map(entry=>{
+        const {row,article,location,project,period}=entry;
+        const reference=(occurrences.get(displayKey(entry))??0)>1 ? 'Reservierung '+row.id : undefined;
+        const description=[project?.name,article,location,period,'Ausgegeben: '+row.checked_out,reference].filter(Boolean).join(' · ');
         return {key:row.id,cells:[
           project ? <a href={`#projects/${project.id}`}>{project.name}</a> : 'Projekt nicht verfügbar',
-          inventoryName(data.items,row.item_id),name(data.locations,row.location_id),row.checked_out,
+          article,location,row.checked_out,
+          <>{period}{reference && <p className="booking-details">{reference}</p>}</>,
+          <RowActions><button type="button" aria-label={'Rückgabe erfassen · '+description}
+            onClick={()=>onReturn(row.id)}>Rückgabe erfassen</button></RowActions>,
         ]};
       })}/> : <p className="empty" role="status">{openCheckouts.length?'Keine offenen Ausgaben für diese Filter.':'Es gibt keine offenen Ausgaben.'}</p>}
     </Panel>;
