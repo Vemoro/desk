@@ -36,7 +36,7 @@ async function fixture(page:Page){
     return await response.json() as Line;
   }
   const [source,target,empty]=await Promise.all([
-    createProject('Frühere Büroinstallation'),createProject('Neue Büroinstallation'),createProject('Leeres Projekt'),
+    createProject('Veranstaltungsbetreuung'),createProject('Neue Büroinstallation'),createProject('Frühere Büroinstallation'),
   ]);
   const first=await createLine(source.id,'buy','Montagematerial',3,725);
   const second=await createLine(source.id,'sell','Anfahrt',1,0);
@@ -141,4 +141,81 @@ test('aktualisiert die Vorschau bei Konflikt und wiederholt einen gespeicherten 
   await expect(dialog(page)).toHaveCount(0);
   expect(keys).toEqual([expect.any(String),keys[0]]);
   expect(await targetLines(page,target.id)).toEqual(saved);
+  await open(page).click();
+  await chooseSource(page,source.name);
+  await dialog(page).getByRole('checkbox',{name:/Montagematerial Einkauf/}).check();
+  await save(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  expect(keys).toHaveLength(3);
+  expect(keys[2]).not.toBe(keys[0]);
+  expect(await targetLines(page,target.id)).toHaveLength(4);
+});
+
+test('Übernahme aus zwei Projekten ändert kopierte Zeilen unabhängig von der Quelle',async({page})=>{
+  const {source,target,empty,first,headers}=await fixture(page);
+  const second=await page.request.post('/api/v1/lines',{headers,data:{
+    project_id:empty.id,kind:'sell',name:'Versand aus früherer Büroinstallation',quantity:1,unit_cents:4900,
+  }});
+  expect(second.status()).toBe(201);
+  const original=await second.json() as Line;
+  await open(page).click();
+  await chooseSource(page,empty.name);
+  await expect(dialog(page).getByText('Dieses Projekt hat keine Kalkulationspositionen.')).toBeVisible();
+  await dialog(page).getByRole('button',{name:'Vorschau aktualisieren',exact:true}).click();
+  await dialog(page).getByRole('checkbox',{name:/Versand aus früherer Büroinstallation Verkauf/}).check();
+  await save(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await open(page).click();
+  await chooseSource(page,source.name);
+  await dialog(page).getByRole('checkbox',{name:/Montagematerial Einkauf/}).check();
+  await save(page).click();
+  await expect(dialog(page)).toHaveCount(0);
+  const targetRows=await targetLines(page,target.id);
+  expect(targetRows).toHaveLength(3);
+  const copy=targetRows.find(line=>line.name===original.name);
+  expect(copy).toBeDefined();
+  expect(copy!.id).not.toBe(original.id);
+  const row=page.getByRole('row').filter({has:page.getByText(original.name,{exact:true})});
+  await row.getByText('Position bearbeiten',{exact:true}).click();
+  await row.getByLabel('Einzelpreis netto in Euro').fill('42,00');
+  await row.getByRole('button',{name:'Position aktualisieren',exact:true}).click();
+  await expect(row.getByText('42,00 €',{exact:true})).toHaveCount(2);
+  expect(await (await page.request.get(`/api/v1/lines/${original.id}`)).json()).toMatchObject({unit_cents:4900});
+  expect(await (await page.request.get(`/api/v1/lines/${first.id}`)).json()).toMatchObject({unit_cents:725});
+});
+
+test('definitive Ablehnung einer zu großen Auswahl lässt den Entwurf bearbeitbar',async({page})=>{
+  const {source,target,existing}=await fixture(page);
+  await open(page).click();
+  await chooseSource(page,source.name);
+  const buy=dialog(page).getByRole('checkbox',{name:/Montagematerial Einkauf/});
+  await buy.check();
+  await page.route(`**/api/v1/projects/${target.id}/calculation/copy`,route=>route.fulfill({
+    status:413,json:{error:'Die Anfrage ist zu groß.'},
+  }));
+  await save(page).click();
+  await expect(dialog(page).getByRole('alert')).toContainText('Die Anfrage ist zu groß.');
+  await expect(dialog(page).getByRole('button',{name:'Letzten Vorgang erneut senden'})).toHaveCount(0);
+  await buy.uncheck();
+  await expect(buy).not.toBeChecked();
+  expect((await targetLines(page,target.id)).map(line=>line.id)).toEqual([existing.id]);
+});
+
+test('ein Kontowechsel im zweiten Tab legt aus dem alten Dialog keine Position an',async({page,context})=>{
+  const {source,target,existing}=await fixture(page);
+  await open(page).click();
+  await chooseSource(page,source.name);
+  await dialog(page).getByRole('checkbox',{name:/Montagematerial Einkauf/}).check();
+  const other=await context.newPage();
+  try {
+    await other.goto('/');
+    await other.getByRole('button',{name:'Abmelden',exact:true}).click();
+    await expect(other.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+    await signIn(other,'noah@example.test');
+    const response=page.waitForResponse(item=>item.url().endsWith(`/projects/${target.id}/calculation/copy`));
+    await save(page).click();
+    expect((await response).status()).toBe(403);
+    await expect(dialog(page).getByRole('alert')).toContainText('Das angemeldete Konto hat gewechselt.');
+    expect((await targetLines(page,target.id)).map(line=>line.id)).toEqual([existing.id]);
+  } finally {await other.close();}
 });

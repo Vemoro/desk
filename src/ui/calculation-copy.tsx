@@ -27,7 +27,7 @@ function readSelection(value:string|undefined) {
 function LineDescription({line}:{line:Snapshot}) {
   const {kind,name,quantity,unit_cents}=line;
   return <>{name}<small>
-    {kind==='buy'?'Einkauf':'Verkauf'} · Menge {quantity} · Einzelpreis {formatCalculationTotal(BigInt(unit_cents))}
+    {kind==='buy'?'Einkauf':'Verkauf'} · Menge {quantity} · Netto-Einzelpreis {formatCalculationTotal(BigInt(unit_cents))}
     {' · Gesamt '}{formatCalculationTotal(calculationLineCents(quantity,unit_cents))}
   </small></>;
 }
@@ -104,7 +104,7 @@ function CalculationCopyForm({projectId,accountId,projects,contacts,lines,run,sa
   }
 
   return <Form key={revision} fields={[]} caption="Ausgewählte Positionen übernehmen" submit={submit} revealError
-    retryScope={`calculation-copy:${accountId}:${projectId}`} rejectionStatuses={[400,403,404,409]}
+    retryScope={`calculation-copy:${accountId}:${projectId}`} rejectionStatuses={[400,403,404,409,413]}
     definitiveRetryCodes={[sourceChanged]} prepare={()=>({calculation:JSON.stringify(selection)})}
     retryNote="Ein neuer Vorgang kann weitere Positionen anlegen."
     submitBlockedBy={stale || selection.lines.length===0 ? hintId : undefined}>
@@ -126,7 +126,7 @@ function CalculationCopyForm({projectId,accountId,projects,contacts,lines,run,sa
           </p>
           {available.length>0 && <LineOptions lines={available} selected={selected} disabled={locked || stale || refreshing}
             toggle={(id,checked)=>setSelected(current=>checked ? [...current,id] : current.filter(value=>value!==id))}/>}
-          {stale && <div>
+          {(stale || (source && available.length===0)) && <div>
             <button type="button" disabled={refreshing} onClick={()=>void refresh()}>{refreshing?'Wird geladen …':'Vorschau aktualisieren'}</button>
             {refreshError && <p role="alert" className="inline-error">{refreshError}</p>}
           </div>}
