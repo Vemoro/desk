@@ -1,0 +1,399 @@
+{
+  "archive_digest": "sha256:5063ceeff13c65f91d1a29066c8935a322953f9ec636150872d4d0b134d6a044",
+  "platform": {
+    "os": "linux",
+    "architecture": "amd64"
+  },
+  "root_digest": "sha256:29bfc0e7a025b600628cd66e75a58039bcb3114abe126178fab4bc9b5bfb77ed",
+  "manifest_digest": "sha256:0de00028ef8f665cbd1a3505220b7ce1d2cd526d50c76f5e4eccf0c157650228",
+  "config_digest": "sha256:6e4c849f12cb02dddbd73ef27c7a45010bb0a03234bab7b0faea475301382b66",
+  "layer_count": 28,
+  "apk_snapshots": [
+    {
+      "layer": 1,
+      "path": "lib/apk/db/installed",
+      "digest": "sha256:7dad9312ea31880bffb2d50c224e41432467474568b5418060e7ae2a0075361b",
+      "packages": [
+        {
+          "name": "alpine-baselayout",
+          "version": "3.7.2-r1",
+          "source": "alpine-baselayout",
+          "license": "GPL-2.0-only",
+          "aports_commit": "60a7585bbab2fa0f762504eb617dbca90216e31f"
+        },
+        {
+          "name": "alpine-baselayout-data",
+          "version": "3.7.2-r1",
+          "source": "alpine-baselayout",
+          "license": "GPL-2.0-only",
+          "aports_commit": "60a7585bbab2fa0f762504eb617dbca90216e31f"
+        },
+        {
+          "name": "alpine-keys",
+          "version": "2.6-r0",
+          "source": "alpine-keys",
+          "license": "MIT",
+          "aports_commit": "b9f23becced4d7b3ccc0fa0f28530243ccd314a0"
+        },
+        {
+          "name": "alpine-release",
+          "version": "3.24.4-r0",
+          "source": "alpine-base",
+          "license": "MIT",
+          "aports_commit": "105b835acd9971b9770fb61f5a1ddcc133c180dc"
+        },
+        {
+          "name": "apk-tools",
+          "version": "3.0.9-r0",
+          "source": "apk-tools",
+          "license": "GPL-2.0-only",
+          "aports_commit": "13685e8f2cf1c103cbba2fb9efcfcf19f4918df0"
+        },
+        {
+          "name": "busybox",
+          "version": "1.37.0-r31",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.37.0-r31",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19"
+        },
+        {
+          "name": "ca-certificates-bundle",
+          "version": "20261020-r0",
+          "source": "ca-certificates",
+          "license": "MPL-2.0 AND MIT",
+          "aports_commit": "e78f5987166c6ffbe23f6472e2e8f040298fe2da"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.9-r0",
+          "source": "apk-tools",
+          "license": "GPL-2.0-only",
+          "aports_commit": "13685e8f2cf1c103cbba2fb9efcfcf19f4918df0"
+        },
+        {
+          "name": "libcrypto3",
+          "version": "3.5.9-r0",
+          "source": "openssl",
+          "license": "Apache-2.0",
+          "aports_commit": "29b9ec24b1b5b39aeef51fa2a044210e2ec5258e"
+        },
+        {
+          "name": "libssl3",
+          "version": "3.5.9-r0",
+          "source": "openssl",
+          "license": "Apache-2.0",
+          "aports_commit": "29b9ec24b1b5b39aeef51fa2a044210e2ec5258e"
+        },
+        {
+          "name": "musl",
+          "version": "1.2.6-r3",
+          "source": "musl",
+          "license": "MIT",
+          "aports_commit": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e"
+        },
+        {
+          "name": "musl-utils",
+          "version": "1.2.6-r3",
+          "source": "musl",
+          "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+          "aports_commit": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e"
+        },
+        {
+          "name": "scanelf",
+          "version": "1.3.9-r1",
+          "source": "pax-utils",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c61801eeacb3ffcd9c2025b09e402153bb93fb39"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.37.0-r31",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19"
+        },
+        {
+          "name": "zlib",
+          "version": "1.3.2-r1",
+          "source": "zlib",
+          "license": "Zlib",
+          "aports_commit": "0afa2da0e8c8051c6f8f64a7a388e5a259904245"
+        }
+      ]
+    },
+    {
+      "layer": 5,
+      "path": "lib/apk/db/installed",
+      "digest": "sha256:39d9e30055fe2ffb7460deadd5dabfbe1f29b3523389e55bf31f1d9a73aa22ed",
+      "packages": [
+        {
+          "name": "alpine-baselayout",
+          "version": "3.7.2-r1",
+          "source": "alpine-baselayout",
+          "license": "GPL-2.0-only",
+          "aports_commit": "60a7585bbab2fa0f762504eb617dbca90216e31f"
+        },
+        {
+          "name": "alpine-baselayout-data",
+          "version": "3.7.2-r1",
+          "source": "alpine-baselayout",
+          "license": "GPL-2.0-only",
+          "aports_commit": "60a7585bbab2fa0f762504eb617dbca90216e31f"
+        },
+        {
+          "name": "alpine-keys",
+          "version": "2.6-r0",
+          "source": "alpine-keys",
+          "license": "MIT",
+          "aports_commit": "b9f23becced4d7b3ccc0fa0f28530243ccd314a0"
+        },
+        {
+          "name": "alpine-release",
+          "version": "3.24.4-r0",
+          "source": "alpine-base",
+          "license": "MIT",
+          "aports_commit": "105b835acd9971b9770fb61f5a1ddcc133c180dc"
+        },
+        {
+          "name": "apk-tools",
+          "version": "3.0.9-r0",
+          "source": "apk-tools",
+          "license": "GPL-2.0-only",
+          "aports_commit": "13685e8f2cf1c103cbba2fb9efcfcf19f4918df0"
+        },
+        {
+          "name": "busybox",
+          "version": "1.37.0-r31",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.37.0-r31",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19"
+        },
+        {
+          "name": "ca-certificates-bundle",
+          "version": "20261020-r0",
+          "source": "ca-certificates",
+          "license": "MPL-2.0 AND MIT",
+          "aports_commit": "e78f5987166c6ffbe23f6472e2e8f040298fe2da"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.9-r0",
+          "source": "apk-tools",
+          "license": "GPL-2.0-only",
+          "aports_commit": "13685e8f2cf1c103cbba2fb9efcfcf19f4918df0"
+        },
+        {
+          "name": "libcrypto3",
+          "version": "3.5.9-r0",
+          "source": "openssl",
+          "license": "Apache-2.0",
+          "aports_commit": "29b9ec24b1b5b39aeef51fa2a044210e2ec5258e"
+        },
+        {
+          "name": "libgcc",
+          "version": "15.2.0-r5",
+          "source": "gcc",
+          "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+          "aports_commit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae"
+        },
+        {
+          "name": "libssl3",
+          "version": "3.5.9-r0",
+          "source": "openssl",
+          "license": "Apache-2.0",
+          "aports_commit": "29b9ec24b1b5b39aeef51fa2a044210e2ec5258e"
+        },
+        {
+          "name": "libstdc++",
+          "version": "15.2.0-r5",
+          "source": "gcc",
+          "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+          "aports_commit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae"
+        },
+        {
+          "name": "musl",
+          "version": "1.2.6-r3",
+          "source": "musl",
+          "license": "MIT",
+          "aports_commit": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e"
+        },
+        {
+          "name": "musl-utils",
+          "version": "1.2.6-r3",
+          "source": "musl",
+          "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+          "aports_commit": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e"
+        },
+        {
+          "name": "scanelf",
+          "version": "1.3.9-r1",
+          "source": "pax-utils",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c61801eeacb3ffcd9c2025b09e402153bb93fb39"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.37.0-r31",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19"
+        },
+        {
+          "name": "zlib",
+          "version": "1.3.2-r1",
+          "source": "zlib",
+          "license": "Zlib",
+          "aports_commit": "0afa2da0e8c8051c6f8f64a7a388e5a259904245"
+        }
+      ]
+    },
+    {
+      "layer": 7,
+      "path": "lib/apk/db/installed",
+      "digest": "sha256:83466318ccbab03a7e301cdbc4000c9c45f26fd8e3f855aa82b044b612786cfa",
+      "packages": [
+        {
+          "name": "alpine-baselayout",
+          "version": "3.7.2-r1",
+          "source": "alpine-baselayout",
+          "license": "GPL-2.0-only",
+          "aports_commit": "60a7585bbab2fa0f762504eb617dbca90216e31f"
+        },
+        {
+          "name": "alpine-baselayout-data",
+          "version": "3.7.2-r1",
+          "source": "alpine-baselayout",
+          "license": "GPL-2.0-only",
+          "aports_commit": "60a7585bbab2fa0f762504eb617dbca90216e31f"
+        },
+        {
+          "name": "alpine-keys",
+          "version": "2.6-r0",
+          "source": "alpine-keys",
+          "license": "MIT",
+          "aports_commit": "b9f23becced4d7b3ccc0fa0f28530243ccd314a0"
+        },
+        {
+          "name": "alpine-release",
+          "version": "3.24.4-r0",
+          "source": "alpine-base",
+          "license": "MIT",
+          "aports_commit": "105b835acd9971b9770fb61f5a1ddcc133c180dc"
+        },
+        {
+          "name": "apk-tools",
+          "version": "3.0.15-r0",
+          "source": "apk-tools",
+          "license": "GPL-2.0-only",
+          "aports_commit": "5c47f49251ba1169ace7b87cb772edd667668e90"
+        },
+        {
+          "name": "busybox",
+          "version": "1.37.0-r35",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c"
+        },
+        {
+          "name": "busybox-binsh",
+          "version": "1.37.0-r35",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c"
+        },
+        {
+          "name": "ca-certificates-bundle",
+          "version": "20261020-r0",
+          "source": "ca-certificates",
+          "license": "MPL-2.0 AND MIT",
+          "aports_commit": "e78f5987166c6ffbe23f6472e2e8f040298fe2da"
+        },
+        {
+          "name": "libapk",
+          "version": "3.0.15-r0",
+          "source": "apk-tools",
+          "license": "GPL-2.0-only",
+          "aports_commit": "5c47f49251ba1169ace7b87cb772edd667668e90"
+        },
+        {
+          "name": "libcrypto3",
+          "version": "3.5.10-r0",
+          "source": "openssl",
+          "license": "Apache-2.0",
+          "aports_commit": "cfb6d6707229d0229667025f983ba271d3c02bec"
+        },
+        {
+          "name": "libgcc",
+          "version": "15.2.0-r5",
+          "source": "gcc",
+          "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+          "aports_commit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae"
+        },
+        {
+          "name": "libssl3",
+          "version": "3.5.10-r0",
+          "source": "openssl",
+          "license": "Apache-2.0",
+          "aports_commit": "cfb6d6707229d0229667025f983ba271d3c02bec"
+        },
+        {
+          "name": "libstdc++",
+          "version": "15.2.0-r5",
+          "source": "gcc",
+          "license": "GPL-2.0-or-later AND LGPL-2.1-or-later",
+          "aports_commit": "423a8ad043d07f2c7546c8ec3e2b0384cda360ae"
+        },
+        {
+          "name": "musl",
+          "version": "1.2.6-r3",
+          "source": "musl",
+          "license": "MIT",
+          "aports_commit": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e"
+        },
+        {
+          "name": "musl-utils",
+          "version": "1.2.6-r3",
+          "source": "musl",
+          "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+          "aports_commit": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e"
+        },
+        {
+          "name": "scanelf",
+          "version": "1.3.9-r1",
+          "source": "pax-utils",
+          "license": "GPL-2.0-only",
+          "aports_commit": "c61801eeacb3ffcd9c2025b09e402153bb93fb39"
+        },
+        {
+          "name": "ssl_client",
+          "version": "1.37.0-r35",
+          "source": "busybox",
+          "license": "GPL-2.0-only",
+          "aports_commit": "6886ccb041fe43c9cf0f1a76ad3d9a1f2a24785c"
+        },
+        {
+          "name": "zlib",
+          "version": "1.4-r0",
+          "source": "zlib",
+          "license": "Zlib",
+          "aports_commit": "bdf501c870a92a05c097857401f69c48c4810384"
+        }
+      ]
+    }
+  ],
+  "additional_apk_files": []
+}
