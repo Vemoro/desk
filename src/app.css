@@ -140,6 +140,14 @@ tr:nth-last-child(1 of :not([hidden])) td { border-bottom:0; }
 .row-actions { align-items:flex-start; }
 .empty { color:var(--muted); padding:24px 20px; }
 .booking-details { overflow-wrap:anywhere; }
+.transfer-details dl { margin:0; }
+.transfer-details dt { color:var(--muted); font-size:var(--text-13); }
+.transfer-details dd { margin:0; }
+.transfer-overview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px; }
+.transfer-legs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:12px; margin-top:16px; }
+.transfer-legs section { border-top:1px solid var(--border); padding-top:12px; }
+.transfer-legs h3 { margin:0 0 8px; }
+.transfer-legs dl { display:grid; gap:8px; }
 .delivery-reference { overflow-wrap:anywhere; }
 .week-controls { display:flex; align-items:end; flex-wrap:wrap; gap:16px; }
 .week-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); padding:8px; }
