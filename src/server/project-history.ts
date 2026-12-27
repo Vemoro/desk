@@ -1,5 +1,19 @@
+import { z } from 'zod';
+import { activityCategories, type ActivityCategory } from '../project-activity-categories';
+import { id } from './contracts';
 import { db, first, rows, type Query } from './db';
 import { DeskError } from './errors';
+
+const timelineCursorDescription='Optionale Fortsetzung im Projektverlauf. Mit start beginnen, dann Ereignisart und UUID der letzten Zeile als kind:UUID senden. offset muss 0 bleiben. Unbekannte oder projektfremde Anker ergeben HTTP 400.';
+export const timelineCursor=z.union([
+  z.literal('start'),
+  z.templateLiteral([z.enum(['stage','reservation','reservation_period','movement']),':',id]),
+]).optional().describe(timelineCursorDescription);
+export const activityCursor=z.union([timelineCursor.unwrap(),z.templateLiteral([z.literal('calculation'),':',id])])
+  .optional().describe(timelineCursorDescription+' Der Anker muss zur gewählten Kategorie gehören.');
+export const activityCategory=z.enum(activityCategories).optional().describe(
+  'Optionale Kategorie vor der Seiteneinteilung. stage enthält Statuswechsel, planning Buchungen und Zeitraumänderungen, warehouse Lagerbewegungen und calculation Kalkulationsänderungen.',
+);
 
 export function recordStage(query:Query, projectId:string, actorId:string | undefined,
   previous:string, status:string, source:'desk' | 'haben') {
@@ -74,6 +88,10 @@ const activityEvents=`
 const eventTables:Record<string,string>={
   movement:'movements',reservation_period:'reservation_period_history',calculation:'calculation_line_history',
 };
+const categoryKinds:Record<ActivityCategory,readonly string[]>={
+  stage:['stage'],planning:['reservation','reservation_period'],warehouse:['movement'],calculation:['calculation'],
+};
+
 async function timelineAnchor(projectId:string,cursor:string) {
   const [kind,eventId]=cursor.split(':');
   const table=eventTables[kind] ?? 'project_history';
@@ -91,17 +109,22 @@ export function listProjectHistory(projectId:string,limit:number,offset:number,i
   return listEvents(projectId,limit,offset,includePeriods?timelineEvents:historicalEvents,cursor);
 }
 
-export function listProjectActivity(projectId:string,limit:number,offset:number,cursor?:string) {
-  return listEvents(projectId,limit,offset,activityEvents,cursor);
+export function listProjectActivity(projectId:string,limit:number,offset:number,cursor?:string,category?:ActivityCategory) {
+  const kinds=category && categoryKinds[category];
+  if(kinds && cursor && cursor!=='start' && !kinds.includes(cursor.split(':')[0])) {
+    throw new DeskError(400,'Das Ereignis für die Fortsetzung gehört nicht zur ausgewählten Kategorie.');
+  }
+  return listEvents(projectId,limit,offset,activityEvents,cursor,kinds);
 }
 
-async function listEvents(projectId:string,limit:number,offset:number,events:string,cursor?:string) {
+async function listEvents(projectId:string,limit:number,offset:number,events:string,cursor?:string,kinds?:readonly string[]) {
   const anchor=cursor===undefined || cursor==='start' ? undefined : await timelineAnchor(projectId,cursor);
   return rows(db,`
     SELECT e.*, u.name AS actor_name
     FROM (${events}) e
     LEFT JOIN users u ON u.id=e.actor_id
-    ${anchor ? 'WHERE e.created_at<$3::timestamptz OR (e.created_at=$3::timestamptz AND (e.kind,e.id)>($4::text,$5::uuid))' : ''}
-    ORDER BY e.created_at DESC,e.kind,e.id LIMIT $2 ${anchor ? '' : 'OFFSET $3'}
-  `,[projectId,limit,...(anchor ?? [offset])]);
+    WHERE ($3::text[] IS NULL OR e.kind=ANY($3::text[]))
+    ${anchor ? 'AND (e.created_at<$4::timestamptz OR (e.created_at=$4::timestamptz AND (e.kind,e.id)>($5::text,$6::uuid)))' : ''}
+    ORDER BY e.created_at DESC,e.kind,e.id LIMIT $2 ${anchor ? '' : 'OFFSET $4'}
+  `,[projectId,limit,kinds ?? null,...(anchor ?? [offset])]);
 }

@@ -1,6 +1,6 @@
 import { expect,test,type Locator,type Page,type Response } from '@playwright/test';
 import pg from 'pg';
-import { signIn } from './session';
+import { holdRoute,settleResponse,signIn } from './session';
 
 const pageSize=50;
 type TimelineEntry={kind:string;id:string;created_at:string;actor_id:string;status:string};
@@ -155,6 +155,63 @@ test('Projektverlauf hält die Leseposition nach einem Statuswechsel durch ein z
 
 test.describe('Projektverlauf mit Touch',()=>{
   test.use({hasTouch:true,isMobile:true,viewport:{width:390,height:844},deviceScaleFactor:2});
+
+  test('Ereignisfilter wechselt zur ersten Seite und behält die Auswahl beim erneuten Laden',async({page})=>{
+    const data=await seedHistory(101);
+    try {
+      await signIn(page);
+      const view=history(page,data.projectId);
+      const filter=page.getByRole('combobox',{name:'Ereignisart filtern'});
+      const first=view.response();
+      await view.open();
+      await visibleEntries(view.table,await first,'start');
+      await expect(filter).toHaveValue('');
+
+      const selected=view.response();
+      await filter.focus();
+      await page.keyboard.press('ArrowDown');
+      const stage=await selected;
+      expect(new URL(stage.url()).searchParams.get('category')).toBe('stage');
+      await visibleEntries(view.table,stage,'start');
+      await expect(filter).toBeFocused();
+      const older=view.response();
+      await view.older.tap();
+      await visibleEntries(view.table,await older,data.keys[49]);
+
+      const slow=holdRoute();
+      await page.route(url=>view.isTimeline(url) && url.searchParams.get('category')==='warehouse',slow.resolve);
+      await filter.selectOption('warehouse');
+      const stale=await slow.request;
+      expect(new URL(stale.request().url()).searchParams.get('cursor')).toBe('start');
+
+      await page.route(url=>view.isTimeline(url) && url.searchParams.get('category')==='calculation',route=>route.fulfill({
+        status:503,json:{error:'Der Musterverlauf ist vorübergehend nicht verfügbar.'},
+      }),{times:1});
+      const errorResponse=view.response();
+      await filter.selectOption('calculation');
+      const failure=await errorResponse;
+      expect(failure.status()).toBe(503);
+      expectCursor(failure,'start');
+      await expect(page.getByRole('alert')).toHaveText('Der Musterverlauf ist vorübergehend nicht verfügbar.');
+      await settleResponse(page,stale,[]);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(filter).toHaveValue('calculation');
+
+      const retryResponse=view.response();
+      await view.retry.tap();
+      const retried=await retryResponse;
+      expect(retried.url()).toBe(failure.url());
+      expect(await retried.json()).toEqual([]);
+      await expect(page.getByText('Keine Ereignisse in dieser Kategorie.',{exact:true})).toBeVisible();
+      await expect(view.newer).toBeHidden();
+      const all=view.response();
+      await page.getByRole('button',{name:'Alle Ereignisse',exact:true}).tap();
+      const cleared=await all;
+      expect(new URL(cleared.url()).searchParams.has('category')).toBe(false);
+      await visibleEntries(view.table,cleared,'start');
+      await expect(filter).toBeFocused();
+    } finally { await data.cleanup(); }
+  });
 
   test('Erneutes Laden behält den Anker und eine volle letzte Seite bietet keine weiteren Ereignisse an',async({page})=>{
     const data=await seedHistory(100);
