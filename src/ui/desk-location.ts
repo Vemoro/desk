@@ -3,13 +3,15 @@ import type { SearchTarget } from './global-search';
 import { sections, type Section } from './navigation-targets';
 import { projectHash, projectView, type KanbanCardLink, type ProjectView, type ReservationLink } from './project-views';
 
+import type { WarehousePreparationLink } from './warehouse-preparation-link';
+
 export function useDeskLocation(setNotice:(notice:{message:string;error:boolean})=>void,closeSearch:RefObject<(()=>void)|null>) {
   const [section,setSection]=useState<Section>('dashboard');
   const [detailId,setDetailId]=useState('');
   const [view,setView]=useState<ProjectView>('overview');
   const [cardLink,setCardLink]=useState<KanbanCardLink>();
   const [reservationLink,setReservationLink]=useState<ReservationLink>();
-  const [issueLink,setIssueLink]=useState<ReservationLink>();
+  const [warehouseLink,setWarehouseLink]=useState<WarehousePreparationLink>();
   const [planningReturn,setPlanningReturn]=useState<ReservationLink>();
   const [searchFocus,setSearchFocus]=useState<SearchTarget>();
 
@@ -29,8 +31,8 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
       if(task || reservation) closeSearch.current?.();
       setCardLink(task);
       setReservationLink(reservation);
-      setIssueLink(next==='warehouse' && id==='issue' && requestedView && recordId && !extra.length
-        ? {projectId:requestedView,id:recordId} : undefined);
+      setWarehouseLink(next==='warehouse' && (id==='issue' || id==='consume') && requestedView && recordId && !extra.length
+        ? {projectId:requestedView,id:recordId,action:id} : undefined);
       setPlanningReturn(next==='planning' && oldRoute==='projects' && oldView==='planning'
         && oldId && oldRecord && !oldExtra.length ? {projectId:oldId,id:oldRecord} : undefined);
     }
@@ -58,7 +60,7 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setView('overview');
     setCardLink(undefined);
     setReservationLink(undefined);
-    setIssueLink(undefined);
+    setWarehouseLink(undefined);
     location.hash=id && to==='projects' ? projectHash(id) : id && to==='contacts' ? '#contacts/'+id : to;
   }
 
@@ -67,5 +69,5 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setSearchFocus({...target});
   }
 
-  return {section,detailId,view,cardLink,reservationLink,issueLink,planningReturn,navigate,searchNavigate};
+  return {section,detailId,view,cardLink,reservationLink,warehouseLink,planningReturn,navigate,searchNavigate};
 }

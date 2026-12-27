@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import { api, inventoryName, moment, name } from './client';
 import type { Data } from './projects';
 import type { ReservationLookup } from './linked-reservation';
+import type { WarehousePreparationAction, WarehousePreparationLink } from './warehouse-preparation-link';
 import { Expand, Form, hasPendingWrite, type Run } from './widgets';
 
 type Booking = Data['reservations'][number];
@@ -53,19 +54,19 @@ function useIssueClock(action:string,bookings:Booking[]) {
   return {now,refresh:()=>setNow(Date.now())};
 }
 
-export function WarehouseBooking({data,bookings,run,accountId,prepareReturn,issueLookup}:{
-  data:Data; bookings:Booking[]; run:Run; accountId:string; prepareReturn:Ref<PrepareReturn>; issueLookup?:ReservationLookup;
+export function WarehouseBooking({data,bookings,run,accountId,prepareReturn,preparationLookup}:{
+  data:Data; bookings:Booking[]; run:Run; accountId:string; prepareReturn:Ref<PrepareReturn>; preparationLookup?:ReservationLookup<WarehousePreparationLink>;
 }) {
   const panel=useRef<HTMLDetailsElement>(null);
   const pendingContext=useRef<HTMLParagraphElement>(null);
   const [directReturn,setDirectReturn]=useState<string>();
   const [formVersion,setFormVersion]=useState(0);
   const retryScope='movements:'+accountId+':booking';
-  const [directIssue,setDirectIssue]=useState(()=>hasPendingWrite(retryScope)?undefined:issueLookup?.link.id);
-  const [action,setAction]=useState(directIssue?'issue':'');
-  const [bookingId,setBookingId]=useState(directIssue ?? '');
-  const issueNotice=useRef<HTMLParagraphElement>(null);
-  const awaitingIssue=Boolean(directIssue && issueLookup?.state==='loading');
+  const [directBooking,setDirectBooking]=useState(()=>hasPendingWrite(retryScope)?undefined:preparationLookup?.link.id);
+  const [action,setAction]=useState(directBooking ? preparationLookup?.link.action ?? '' : '');
+  const [bookingId,setBookingId]=useState(directBooking ?? '');
+  const preparationNotice=useRef<HTMLParagraphElement>(null);
+  const awaitingPreparation=Boolean(directBooking && preparationLookup?.state==='loading');
   const {now,refresh}=useIssueClock(action,bookings);
   useImperativeHandle(prepareReturn,()=>id=>{
     const details=panel.current;
@@ -76,7 +77,7 @@ export function WarehouseBooking({data,bookings,run,accountId,prepareReturn,issu
       (pendingContext.current ?? details.querySelector('summary'))?.focus();
       return;
     }
-    setDirectIssue(undefined);
+    setDirectBooking(undefined);
     setDirectReturn(id);
     setAction('return');
     setBookingId(id);
@@ -93,21 +94,21 @@ export function WarehouseBooking({data,bookings,run,accountId,prepareReturn,issu
     return [{value:row.id,limit,
       label:bookingContext(data,row)}];
   });
-  const selected=(!directIssue || issueLookup?.state==='ready') ? choices.find(choice=>choice.value===bookingId) : undefined;
+  const selected=(!directBooking || preparationLookup?.state==='ready') ? choices.find(choice=>choice.value===bookingId) : undefined;
   const selectedId=selected?.value;
   const maximum=action ? selected?.limit : undefined;
   const noChoice=eligible.length ? 'Für die passenden Reservierungen ist derzeit keine Menge buchbar.' : emptyChoice[action];
   useEffect(()=>{
-    if (bookingId && !selectedId && !awaitingIssue) setBookingId('');
-  },[bookingId,selectedId,awaitingIssue]);
+    if (bookingId && !selectedId && !awaitingPreparation) setBookingId('');
+  },[bookingId,selectedId,awaitingPreparation]);
 
-  useIssueFormFocus(issueLookup?.state,directIssue,selectedId,retryScope,panel,pendingContext,issueNotice);
+  usePreparationFocus(preparationLookup?.state,directBooking,selectedId,retryScope,panel,pendingContext,preparationNotice);
 
   return <Expand title="Ausgabe, Rückgabe oder Verbrauch" detailsRef={panel}>
-    <Form key={formVersion} caption="Bewegung buchen" retryScope={retryScope} disabled={awaitingIssue} rejectionStatuses={[400,403,409]}
+    <Form key={formVersion} caption="Bewegung buchen" retryScope={retryScope} disabled={awaitingPreparation} rejectionStatuses={[400,403,409]}
       onConfirmed={values=>{if(values.reservation_id===directReturn) setDirectReturn(undefined);}} fields={[
-      {name:'action',label:'Bewegungsart',choices:actions,required:true,value:action,onChange:value=>{setDirectReturn(undefined);setDirectIssue(undefined);setAction(value);refresh();}},
-      {name:'reservation_id',label:'Projektreservierung',choices,required:true,value:selectedId,onChange:value=>{setDirectReturn(undefined);setDirectIssue(undefined);setBookingId(value);},
+      {name:'action',label:'Bewegungsart',choices:actions,required:true,value:action,onChange:value=>{setDirectReturn(undefined);setDirectBooking(undefined);setAction(value);refresh();}},
+      {name:'reservation_id',label:'Projektreservierung',choices,required:true,value:selectedId,onChange:value=>{setDirectReturn(undefined);setDirectBooking(undefined);setBookingId(value);},
         hint:choices.length===0 ? noChoice : undefined,describedBy:selected?'warehouse-booking-details':undefined},
       {name:'quantity',label:'Menge',type:'number',min:1,max:maximum,value:1,required:true,
         describedBy:maximum?'warehouse-booking-quantity':undefined},
@@ -121,13 +122,13 @@ export function WarehouseBooking({data,bookings,run,accountId,prepareReturn,issu
             {pending && <> · {bookingContext(data,pending)}</>} · Reservierung {pendingValues.reservation_id}
           </p>;
         }
-        if(!selected && directIssue && issueLookup) return <IssuePreparationNotice state={issueLookup.state} messageRef={issueNotice}
-          retry={()=>{setBookingId(directIssue);issueLookup.retry();}}/>;
+        if(!selected && directBooking && preparationLookup) return <WarehousePreparationNotice state={preparationLookup.state} action={preparationLookup.link.action} messageRef={preparationNotice}
+          retry={()=>{setBookingId(directBooking);preparationLookup.retry();}}/>;
         if(!selected) return directReturn && <p role="status" className="wide">
           Für diese Ausgabe ist keine Rückgabe mehr offen. Prüfe die aktuelle Liste.
         </p>;
         return <p id="warehouse-booking-details" className="wide booking-details">{selected.label}
-          {(directReturn || directIssue) && <> · Reservierung {directReturn ?? directIssue}</>}
+          {(directReturn || directBooking) && <> · Reservierung {directReturn ?? directBooking}</>}
           {maximum ? <> · <strong id="warehouse-booking-quantity">Noch {maximum} buchbar</strong></> : null}
         </p>;
       }}
@@ -135,9 +136,9 @@ export function WarehouseBooking({data,bookings,run,accountId,prepareReturn,issu
   </Expand>;
 }
 
-function useIssueFormFocus(
-  state:ReservationLookup['state']|undefined,directIssue:string|undefined,selectedId:string|undefined,retryScope:string,
-  panel:RefObject<HTMLDetailsElement|null>,pendingContext:RefObject<HTMLParagraphElement|null>,issueNotice:RefObject<HTMLParagraphElement|null>,
+function usePreparationFocus(
+  state:ReservationLookup['state']|undefined,directBooking:string|undefined,selectedId:string|undefined,retryScope:string,
+  panel:RefObject<HTMLDetailsElement|null>,pendingContext:RefObject<HTMLParagraphElement|null>,preparationNotice:RefObject<HTMLParagraphElement|null>,
 ) {
   useLayoutEffect(()=>{
     const details=panel.current;
@@ -145,20 +146,21 @@ function useIssueFormFocus(
     if(hasPendingWrite(retryScope)) {
       details.open=true;
       (pendingContext.current ?? details.querySelector('summary'))?.focus();
-    } else if(directIssue) {
+    } else if(directBooking) {
       details.open=true;
       if(selectedId) details.querySelector<HTMLInputElement>('input[name="quantity"]')?.focus();
-      else issueNotice.current?.focus();
+      else preparationNotice.current?.focus();
     }
-  },[state,directIssue,retryScope,selectedId,panel,pendingContext,issueNotice]);
+  },[state,directBooking,retryScope,selectedId,panel,pendingContext,preparationNotice]);
 }
 
-function IssuePreparationNotice({state,messageRef,retry}:{
-  state:ReservationLookup['state'];messageRef:RefObject<HTMLParagraphElement|null>;retry:()=>void;
+function WarehousePreparationNotice({state,action,messageRef,retry}:{
+  state:ReservationLookup['state'];action:WarehousePreparationAction;messageRef:RefObject<HTMLParagraphElement|null>;retry:()=>void;
 }) {
-  const message=state==='loading' ? 'Reservierung wird für die Ausgabe geprüft …'
+  const context=action==='issue' ? 'eine Geräteausgabe' : 'einen Verbrauch';
+  const message=state==='loading' ? 'Reservierung wird geprüft …'
     : state==='error' ? 'Aktuelle Reservierung konnte nicht geladen werden.'
-    : 'Diese Reservierung ist derzeit nicht für eine Geräteausgabe verfügbar.';
+    : 'Diese Reservierung ist derzeit nicht für '+context+' verfügbar.';
   return <div className="wide">
     <p ref={messageRef} tabIndex={-1} role="status">{message}</p>
     {state==='error' && <button type="button" onClick={retry}>Reservierung erneut laden</button>}
