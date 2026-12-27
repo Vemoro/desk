@@ -8,13 +8,14 @@ import { Expand, Form, hasPendingWrite, options, Panel, RowActions, Table, type 
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { projectHash } from './project-views';
 import { articleChoices } from './object-choice';
-import { WarehouseBooking, bookingPeriod, type PrepareReturn } from './warehouse-booking';
+import { WarehouseBooking, type PrepareReturn } from './warehouse-booking';
 import { WarehouseCount } from './warehouse-count';
 import { CountMovementAction, CountMovementDialog } from './warehouse-count-history';
 import { WarehouseLocationRename } from './warehouse-location-rename';
 import { PhysicalStock, WarehouseMinimum } from './warehouse-minimum';
 import { WarehouseTransfer } from './warehouse-transfer';
 import { downloadWarehouseStock } from './warehouse-stock-export';
+import { OpenCheckouts } from './warehouse-open-checkouts';
 
 type WarehouseProps={data:Data;run:Run;accountId:string};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
@@ -108,69 +109,6 @@ function WarehouseStock({data,run,accountId,bookings,prepareReturn}:WarehousePro
       : <ListEmpty action={<button type="button" onClick={openNext}>{next.label}</button>}>{next.hint}</ListEmpty>}
     </Panel>
   </>;
-}
-
-function OpenCheckouts({data,bookings,onReturn}:{data:Data;bookings:Bookings;onReturn:(id:string)=>void}) {
-  const [projectFilter,setProjectFilter]=useState('');
-  const [locationFilter,setLocationFilter]=useState('');
-  const [checkoutItem,setCheckoutItem]=useState('');
-  const projectsById=new Map(data.projects.map((project)=>[project.id,project]));
-  const openCheckouts=bookings.filter((row)=>row.checked_out>0);
-  const displayed=openCheckouts.map(row=>({
-    row,article:inventoryName(data.items,row.item_id),location:name(data.locations,row.location_id),
-    project:projectsById.get(row.project_id),period:bookingPeriod(row),
-  }));
-  function displayKey({row,article,location,project,period}:typeof displayed[number]) {
-    return JSON.stringify([project?.name,article,location,period,row.checked_out]);
-  }
-  const occurrences=new Map<string,number>();
-  for(const entry of displayed) {
-    const key=displayKey(entry);
-    occurrences.set(key,(occurrences.get(key)??0)+1);
-  }
-  const visibleCheckouts=displayed.filter(({row})=>
-    (!projectFilter || row.project_id===projectFilter)
-    && (!locationFilter || row.location_id===locationFilter)
-    && (!checkoutItem || row.item_id===checkoutItem));
-  return <Panel title="Offene Ausgaben">
-      <div className="panel-body">
-        <div className="form-grid">
-          <Field label="Projekt filtern">{props=><select {...props} value={projectFilter} onChange={(event)=>setProjectFilter(event.target.value)}>
-            <option value="">Alle Projekte</option>
-            {options(data.projects).map(({value,label})=><option key={value} value={value}>{label}</option>)}
-          </select>}</Field>
-          <Field label="Lagerort filtern">{props=><select {...props} value={locationFilter} onChange={(event)=>setLocationFilter(event.target.value)}>
-            <option value="">Alle Lagerorte</option>
-            {options(data.locations).map(({value,label})=><option key={value} value={value}>{label}</option>)}
-          </select>}</Field>
-          <Field label="Artikel filtern">{props=><select {...props} value={checkoutItem} onChange={(event)=>setCheckoutItem(event.target.value)}>
-            <option value="">Alle Artikel</option>
-            {data.items.map((item)=><option key={item.id} value={item.id}>
-              {inventoryLabel(item)}{item.code ? ` · ${item.code}` : ''}
-            </option>)}
-          </select>}</Field>
-        </div>
-        <div className="actions">
-          <button type="button" disabled={!projectFilter && !locationFilter && !checkoutItem}
-            onClick={()=>{setProjectFilter('');setLocationFilter('');setCheckoutItem('');}}>Filter zurücksetzen</button>
-          <span className="subtle" role="status">
-            {visibleCheckouts.length===1 ? '1 offene Ausgabe' : `${visibleCheckouts.length} offene Ausgaben`}
-          </span>
-        </div>
-      </div>
-      {visibleCheckouts.length ? <Table numeric={[3]} headers={['Projekt','Artikel','Lagerort','Ausgegeben','Zeitraum','Aktion']} rows={visibleCheckouts.map(entry=>{
-        const {row,article,location,project,period}=entry;
-        const reference=(occurrences.get(displayKey(entry))??0)>1 ? 'Reservierung '+row.id : undefined;
-        const description=[project?.name,article,location,period,'Ausgegeben: '+row.checked_out,reference].filter(Boolean).join(' · ');
-        return {key:row.id,cells:[
-          project ? <a href={`#projects/${project.id}`}>{project.name}</a> : 'Projekt nicht verfügbar',
-          article,location,row.checked_out,
-          <>{period}{reference && <p className="booking-details">{reference}</p>}</>,
-          <RowActions><button type="button" aria-label={'Rückgabe erfassen · '+description}
-            onClick={()=>onReturn(row.id)}>Rückgabe erfassen</button></RowActions>,
-        ]};
-      })}/> : <p className="empty" role="status">{openCheckouts.length?'Keine offenen Ausgaben für diese Filter.':'Es gibt keine offenen Ausgaben.'}</p>}
-    </Panel>;
 }
 
 export const defaultMovementFilters={query:'',kind:'',project:'',location:'',from:'',to:''};
