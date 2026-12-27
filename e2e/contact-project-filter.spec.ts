@@ -84,6 +84,7 @@ test('Eine Projektanlage aktualisiert die Treffer und lässt den Kontakt geöffn
     data:{name:'Muster Projektfilter',email:'projektfilter@example.test'},
   });
   expect(response.status(),await response.text()).toBe(201);
+  await page.reload();
   await page.goto('/#contacts');
   const panel=page.getByRole('region',{name:'Interessenten und Kontakte',exact:true});
   const relation=panel.getByLabel('Projektbezug',{exact:true});
