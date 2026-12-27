@@ -173,8 +173,10 @@ test.describe('Globale Kontaktsuche am Smartphone',()=>{
 
 test('Ein Zammad-Ticketlink findet Projekte nur mit exakt bestätigter Adresse und ID',async({page})=>{
   const address='https://support.example.test';
+  const link=address+'/#ticket/zoom/42';
   const baseProject={name:'Büroinstallation Westflügel',stage:'complete',zammad_ticket_id:42};
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[
+    {id:'muster-text',name:'Projekt mit Ticketlink im Freitext',stage:'planning',offer_ref:link},
     {...baseProject,id:'muster-buero',zammad_ticket_origin:address},
     {...baseProject,id:'andere-instanz',zammad_ticket_origin:'https://andere.example.test'},
     {...baseProject,id:'unbestaetigt',name:'Ohne bestätigte Adresse',zammad_ticket_origin:null},
@@ -211,8 +213,8 @@ test('Ein Zammad-Ticketlink findet Projekte nur mit exakt bestätigter Adresse u
   await input.fill('http://localhost:3080/#ticket/zoom/42');
   await expect(results).toHaveCount(1);
   await expect(results.first()).toHaveAccessibleName(/Lokales Testprojekt.*Kommunikation/);
-  await input.fill('  https://support.example.test/#ticket/zoom/42  ');
-  await expect(results).toHaveCount(1);
+  await input.fill('  '+link+'  ');
+  await expect(results).toHaveCount(2);
   await expect(results.first()).toHaveAccessibleName(/Büroinstallation Westflügel.*Kommunikation/);
   expect(requests).toEqual([]);
 

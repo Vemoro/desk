@@ -43,8 +43,11 @@ export function GlobalSearch({allowed,projects,contacts,stale,dismiss,select}:{
   const trimmed=query.trim();
   const term=trimmed.toLocaleLowerCase('de');
   const matchesPhone=phoneMatcher(term);
-  const matches=searchItems(allowed,term?projects:[],term?contacts:[],trimmed).filter(item=>
-    item.view==='communication' || `${item.label} ${item.detail}`.toLocaleLowerCase('de').includes(term) || matchesPhone(item.phone));
+  const items=searchItems(allowed,term?projects:[],term?contacts:[],trimmed);
+  const ticketMatch=items.find(item=>item.view==='communication');
+  const matches=items.filter(item=>item!==ticketMatch &&
+    (`${item.label} ${item.detail}`.toLocaleLowerCase('de').includes(term) || matchesPhone(item.phone)));
+  if(ticketMatch) matches.unshift(ticketMatch);
   const visible=matches.slice(0,40);
 
   useEffect(()=>{
