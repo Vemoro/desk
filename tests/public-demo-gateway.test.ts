@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { demoGateway, permittedDemoRoute } from './gateway';
-import { demoOrigin, guestEmail, upstreamDesk } from './settings';
+import { demoGateway, permittedDemoRoute } from '../demo/public/gateway';
+import { demoOrigin, guestEmail, upstreamDesk } from '../demo/public/settings';
 
 const origin = 'http://localhost:4321';
 const project = '11111111-1111-4111-8111-111111111111';

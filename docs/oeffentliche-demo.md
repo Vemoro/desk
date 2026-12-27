@@ -38,7 +38,35 @@ Die Demo-Datenbank liegt auf einem auf 256 MiB beschränkten `tmpfs`. Die Daten 
 bash demo/public/reset.sh "$demo_config"
 ```
 
-Für den Zeitplan kann auf dem separaten Demo-Host ein Timer denselben Aufruf einmal täglich während eines angekündigten Wartungsfensters ausführen. Verwende einen eigenen eingeschränkten Betriebszugang für den Demo-Host und lasse die Error- und Healthchecks überwachen. Die Konfiguration begrenzt den Container-RAM auf zusammen rund 1,9 GiB beim vollständigen Start. Als Startgröße sind 3 GiB für diesen Stack und zwei vCPUs zusätzlich zu den Anforderungen vorhandener Dienste einzuplanen. Die reale Startzeit und Zahl gleichzeitiger Besucher müssen auf dem Demo-Host gemessen werden.
+### Wiederanlauf nach einem Neustart
+
+Nach einem Neustart des Datenbankcontainers oder Hosts ist ein vollständiger Demo-Reset erforderlich. PostgreSQL startet leer. Desk meldet dann fehlende Migrationen über `/api/v1/ready` mit HTTP 503. Ein einzelner Containerneustart führt die Vorbereitung und das Einspielen der Musteraufträge nicht erneut aus.
+
+Überwache `http://127.0.0.1:4321/api/v1/ready` auf dem Host mit dem konfigurierten Loopback-Port. Nach einem Datenbankneustart oder bei wiederholtem Healthcheck-Fehler führe den obigen Reset aus. Bei Erfolg liefert der Endpunkt HTTP 200. Prüfe danach Gastanmeldung und beide Musteraufträge mit `verify.ts`. Zur Abnahme in einer isolierten Vorschau kannst du den Ausfall mit `docker compose --project-name desk-public-demo --env-file "$demo_config" -f demo/public/compose.yaml restart db` nachstellen und den Reset anschließend durchführen.
+
+Auf einem dedizierten Linux-Host mit systemd kann dieselbe geprüfte Reset-Operation beim Booten und im täglichen Wartungsfenster laufen. Lege folgenden Dienst als `desk-public-demo-reset.service` und den Timer als `desk-public-demo-reset.timer` an. Passe beide absoluten Pfade und den Namen des Demo-Betriebskontos an. Gib diesem Konto Zugriff auf Docker nur auf dem dedizierten Demo-Host. [systemd-Dienst](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html) · [systemd-Timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
+
+```ini
+[Unit]
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=desk-demo
+ExecStart=/bin/bash /srv/desk-demo/demo/public/reset.sh /etc/desk-demo/demo.env
+```
+
+```ini
+[Timer]
+OnBootSec=45s
+OnCalendar=*-*-* 04:00:00
+
+[Install]
+WantedBy=timers.target
+```
+
+Prüfe beide Dateien auf dem Demo-Host mit `systemd-analyze verify`. Aktiviere den Timer mit `systemctl enable --now desk-public-demo-reset.timer`. Für die sofortige Wiederherstellung nach einem Datenbankneustart dient `systemctl start desk-public-demo-reset.service`. Bei einem geplanten Stopp deaktiviere zuerst den Timer. Die Konfiguration begrenzt den Container-RAM auf zusammen rund 1,9 GiB beim Start. Plane 3 GiB und zwei vCPUs für den Stack ein. Miss die Startzeit und die Zahl gleichzeitiger Besucher auf dem Demo-Host.
 
 Wenn der Start fehlschlägt, nimm das Gateway am vorgeschalteten Proxy aus dem Routing. Prüfe `docker compose ... ps` und die anonymisierten Dienstlogs, stelle den zuvor geprüften Image-Digest und die passende Demo-Konfiguration wieder her und starte mit leerer Demo-Datenbank neu. Die Vorschaudaten haben dadurch einen definierten Ausgangszustand. Eine laufende Desk-Installation bleibt auf ihrem eigenen Host oder Stack.
 
@@ -52,7 +80,7 @@ Wenn der Start fehlschlägt, nimm das Gateway am vorgeschalteten Proxy aus dem R
 Die automatisierten Prüfungen nutzen denselben Gateway-Einstieg. Für die Browserprüfung werden die Desktop-Testabhängigkeiten und Playwright-Chromium aus der [Entwicklungsdoku](entwicklung.md#prüfungen-und-dokumentation) benötigt. Setze die Prüfumgebung auf Hostseite und übergib ihr ausschließlich die Demo-Origin und das Demo-Gastpasswort. Nutze `--pilot` nur im abgeschotteten Schreibmodus. Dort erzeugt die Prüfung einen synthetischen Kontakt als Reset-Probe.
 
 ```bash
-bun test demo/public/gateway.test.ts
+bun test tests/public-demo-gateway.test.ts
 DESK_DEMO_ORIGIN=http://localhost:4321 DESK_DEMO_GUEST_PASSWORD="$demo_guest_password" bun demo/public/verify.ts
 DESK_DEMO_ORIGIN=http://localhost:4321 DESK_DEMO_GUEST_PASSWORD="$demo_guest_password" bun demo/public/browser-check.ts
 ```
