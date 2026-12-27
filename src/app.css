@@ -214,6 +214,7 @@ tr:has([data-linked-reservation]) > td { background:var(--tint); }
 .kanban-heading { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
 .kanban-heading .actions { align-items:end; }
 .kanban-heading .kanban-title { align-items:center; }
+.kanban-assignee-filter { max-width:min(100%,22rem); }
 .kanban-filter-feedback { display:grid; gap:8px; margin-bottom:12px; }
 .board { display:grid; grid-template-columns:repeat(4,minmax(208px,1fr)); align-items:start; gap:12px; overflow-x:auto; padding:4px 4px 12px; }
 .board-column { display:grid; align-content:start; gap:8px; background:var(--soft); border:1px solid var(--border); border-radius:var(--radius); min-height:164px; padding:12px; }
