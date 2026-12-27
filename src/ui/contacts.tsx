@@ -10,6 +10,8 @@ import { ContactEditForm } from './contact-edit';
 import { ContactProjectCreation,type CreatedContactProject } from './project-creation';
 import type { RequestContactSwitch } from './contact-draft-navigation';
 
+type ProjectRelation='all'|'none'|'open'|'closed';
+
 function focusContactDetail(panel:HTMLElement|null) {
   panel?.focus({preventScroll:true});
   panel?.querySelector(':scope > header')?.scrollIntoView({block:'nearest'});
@@ -20,9 +22,11 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
   requestContactSwitch:RequestContactSwitch;
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
+  const [relation,setRelation]=useState<ProjectRelation>('all');
   const [comparisons,setComparisons]=useState(()=>new Map<string,any>());
   const contactPanel=useRef<HTMLElement>(null);
   const contactSearch=useRef<HTMLInputElement>(null);
+  const projectRelation=useRef<HTMLSelectElement>(null);
   const creation=useRef<HTMLDetailsElement>(null);
   const contactDetail=useRef<HTMLElement>(null);
   const isOpen=useRef(false);
@@ -69,16 +73,32 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
     });
   }
 
-  const visible=filterContacts(data.contacts,search);
+  const visible=filterContacts(data.contacts,data.projects,search,relation);
   const openCreation=()=>openListForm(creation);
+  function resetFilters() {
+    setSearch('');
+    setRelation('all');
+    (search.trim()?contactSearch:projectRelation).current?.focus();
+  }
+
   return <>
     <PageHeading title="Kontakte" action={<button type="button" className="primary" onClick={openCreation}>Neuer Kontakt</button>}/>
     <Panel title="Interessenten und Kontakte" focusRef={contactPanel} action={<ContactListActions visible={visible} importHaben={haben?()=>run(()=>api('haben/contacts/import','POST',{}),'Haben-Kontakte importiert.'):undefined}/>}>
-      <div className="panel-body"><Field label="Kontakte suchen" className="filter">{props=><input {...props} ref={contactSearch} type="search" value={search} onChange={(event)=>setSearch(event.target.value)}/>}</Field>
+      <div className="panel-body"><div className="form-grid">
+        <Field label="Kontakte suchen" className="filter">{props=><input {...props} ref={contactSearch}
+          type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)}/>}</Field>
+        <Field label="Projektbezug" className="filter">{props=><select {...props} ref={projectRelation}
+          value={relation} onChange={event=>setRelation(event.currentTarget.value as ProjectRelation)}>
+          <option value="all">Alle Kontakte</option>
+          <option value="none">Ohne Projekt</option>
+          <option value="open">Mit offenem Projekt</option>
+          <option value="closed">Nur beendete Projekte</option>
+        </select>}</Field>
+      </div>
         <ContactCreation key={accountId} accountId={accountId} contacts={data.contacts} details={creation}
           run={run} openContact={openContact} onCreated={id=>{if(isOpen.current) selectContact(id);}}/></div>
-      <ContactResults visible={visible} search={search} openContact={chooseContact} openCreation={openCreation}
-        resetSearch={()=>{setSearch('');contactSearch.current?.focus();}}/>
+      <ContactResults visible={visible} hasContacts={data.contacts.length>0} relationFiltered={relation!=='all'}
+        openContact={chooseContact} openCreation={openCreation} resetFilters={resetFilters}/>
     </Panel>
     {contact&&<div id="desk-contact-detail"><ContactDetail accountId={accountId} contact={contact} dataVersion={dataVersion} projects={projects} run={run} haben={haben}
       comparison={comparison} sync={sync} detailRef={contactDetail} draftNavigation={draftNavigation} openProject={openProject}/></div>}
@@ -96,21 +116,32 @@ function ContactListActions({visible,importHaben}:{visible:Row[];importHaben?:()
   </div>;
 }
 
-function filterContacts(contacts:Row[],search:string) {
+function filterContacts(contacts:Row[],projects:Row[],search:string,relation:ProjectRelation) {
   const query=search.trim().toLowerCase();
   const phoneDigits=/^[\d\s+()-]+$/.test(query) ? query.replace(/\D/g,'') : '';
-  return contacts.filter(row=>`${row.name} ${row.email}`.toLowerCase().includes(query)
+  const matches=contacts.filter(row=>`${row.name} ${row.email}`.toLowerCase().includes(query)
     || (phoneDigits!=='' && (row.phone ?? '').replace(/\D/g,'').includes(phoneDigits)));
+  if(relation==='all') return matches;
+
+  const linked=new Set(projects.map(project=>project.contact_id));
+  if(relation==='none') return matches.filter(row=>!linked.has(row.id));
+
+  const open=new Set(projects.filter(project=>isOpenProject(project.stage)).map(project=>project.contact_id));
+  if(relation==='open') return matches.filter(row=>open.has(row.id));
+  return matches.filter(row=>linked.has(row.id)&&!open.has(row.id));
 }
 
-function ContactResults({visible,search,openContact,openCreation,resetSearch}:{
-  visible:Row[];search:string;openContact:(contact:Row,trigger:HTMLButtonElement)=>void;openCreation:()=>void;resetSearch:()=>void;
+function ContactResults({visible,hasContacts,relationFiltered,openContact,openCreation,resetFilters}:{
+  visible:Row[];hasContacts:boolean;relationFiltered:boolean;openContact:(contact:Row,trigger:HTMLButtonElement)=>void;
+  openCreation:()=>void;resetFilters:()=>void;
 }) {
   if(visible.length) return <Table headers={['Name','E-Mail','Telefon']} rows={visible.map(row=>({key:row.id,cells:[
     <button type="button" className="text-button" onClick={event=>openContact(row,event.currentTarget)}>{row.name}</button>,row.email||'–',row.phone||'–',
   ]}))}/>;
-  if(search.trim()) return <ListEmpty action={<button type="button" onClick={resetSearch}>Suche leeren</button>}>
-    Keine Kontakte entsprechen der Suche.
+  if(hasContacts) return <ListEmpty action={<button type="button" onClick={resetFilters}>
+    {relationFiltered?'Filter zurücksetzen':'Suche leeren'}
+  </button>}>
+    {relationFiltered?'Keine Kontakte entsprechen den gewählten Filtern.':'Keine Kontakte entsprechen der Suche.'}
   </ListEmpty>;
   return <ListEmpty action={<button type="button" onClick={openCreation}>Neuer Kontakt</button>}>
     Hier erscheinen deine Interessenten und Kontakte.
