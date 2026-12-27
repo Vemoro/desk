@@ -128,18 +128,19 @@ function ReservationActions({row,resource,location,canBook,canReschedule,blocked
 }) {
   const context=useId();
   const errorId=useId();
-  const [bookingError,setBookingError]=useState('');
+  const [rejection,setRejection]=useState<{revision:string;message:string}>();
+  const bookingError=rejection?.revision===row.period_revision ? rejection?.message : undefined;
   const errorNotice=useRef<HTMLParagraphElement>(null);
   useEffect(()=>{
     if(bookingError) errorNotice.current?.scrollIntoView({block:'nearest'});
   },[bookingError]);
 
   async function book() {
-    setBookingError('');
+    setRejection(undefined);
     try {
       await run(()=>api(`reservations/${row.id}`,'PATCH',{status:'firm'}),'Fest reserviert.',{reportWriteRejection:Boolean(row.item_id)});
     } catch(error) {
-      setBookingError(error instanceof Error?error.message:'Die Reservierung konnte nicht festgelegt werden.');
+      setRejection({revision:row.period_revision,message:error instanceof Error?error.message:'Die Reservierung konnte nicht festgelegt werden.'});
     }
   }
 

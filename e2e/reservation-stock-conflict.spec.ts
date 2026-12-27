@@ -42,7 +42,8 @@ for(const [index,{mobile,theme}] of variants.entries()) {
 
     test('Materialkonflikt nennt verfügbare und benötigte Menge im beantragten Zeitraum',async({page})=>{
       await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
-      const {existing,requested}=await prepare(page,`2090-03-${15+index}`);
+      const day=`2090-03-${15+index}`;
+      const {existing,requested}=await prepare(page,day);
       const booking=page.getByRole('row').filter({hasText:'Muster-Montagekoffer'})
         .filter({has:page.getByRole('button',{name:'Fest reservieren',exact:true})});
       const button=booking.getByRole('button',{name:'Fest reservieren',exact:true});
@@ -62,6 +63,14 @@ for(const [index,{mobile,theme}] of variants.entries()) {
         expect.objectContaining({id:existing.id,status:'firm'}),
         expect.objectContaining({id:requested.id,status:'tentative'}),
       ]));
+      await booking.getByRole('button',{name:'Zeitraum ändern',exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'Zeitraum ändern',exact:true});
+      await dialog.getByLabel('Von',{exact:true}).fill(day+'T15:00');
+      await dialog.getByLabel('Bis',{exact:true}).fill(day+'T17:00');
+      await dialog.getByRole('button',{name:'Zeitraum speichern',exact:true}).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(booking).toContainText('15:00');
+      await expect(alert).toHaveCount(0);
     });
   });
 }
