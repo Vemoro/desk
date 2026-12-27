@@ -4,12 +4,12 @@ import type { ReservationLink } from './project-views';
 type LookupState='loading'|'ready'|'missing'|'error';
 export type ReservationLookup={link:ReservationLink;state:LookupState;retry:()=>void};
 
-export function useReservationLookup(link:ReservationLink|undefined,session:number|undefined,available:boolean,appliedRead:number,failedRead:number,load:()=>Promise<boolean>):ReservationLookup|undefined {
+export function useReservationLookup(link:ReservationLink|undefined,session:number|undefined,available:boolean,appliedRead:number,failedRead:number,load:()=>Promise<boolean>,refreshOnOpen=false):ReservationLookup|undefined {
   const [attempt,setAttempt]=useState(0);
   const [request,setRequest]=useState<{link:ReservationLink;session:number;attempt:number;after:number}>();
   const begin=useEffectEvent(()=>{
     const after=Math.max(appliedRead,failedRead);
-    if(!available) void load();
+    if(refreshOnOpen || !available) void load();
     return after;
   });
 
@@ -18,10 +18,10 @@ export function useReservationLookup(link:ReservationLink|undefined,session:numb
   },[link,session,attempt]);
 
   if(!link) return undefined;
-  let state:LookupState=available ? 'ready' : 'loading';
-  if(!available && request?.link===link && request.session===session && request.attempt===attempt) {
+  let state:LookupState=available && !refreshOnOpen ? 'ready' : 'loading';
+  if(state==='loading' && request?.link===link && request.session===session && request.attempt===attempt) {
     // Only the newest accepted read can confirm absence. An older response can still be in flight.
-    if(appliedRead>request.after) state='missing';
+    if(appliedRead>request.after) state=available ? 'ready' : 'missing';
     else if(failedRead>request.after) state='error';
   }
   return {link,state,retry:()=>setAttempt(value=>value+1)};
