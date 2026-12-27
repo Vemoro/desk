@@ -15,12 +15,13 @@ import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
 import { copyCalculationLines } from './calculation-copy';
 import { calculationCopyInput,calculationCopyResponse,calculationCopyConflict } from './calculation-copy-contract';
-import { confirmReservationBatch, createReservation, listPlanningReservations, listReservations, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { createReservation, listPlanningReservations, listReservations, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { confirmReservationBatch,previewReservationBatch } from './reservation-batch';
 import { StockMinimumConflict } from './stock-minimums';
 import { StockCountConflict } from './stock-counts';
 import { registerStockRoutes } from './api-stock-routes';
 
-import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchResponse } from './reservation-batch-contract';
+import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchPreviewResponse, reservationBatchResponse } from './reservation-batch-contract';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
 import { checkZammadConnection, conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
@@ -201,6 +202,9 @@ action('PATCH','/reservations/{id}','Reservierung festlegen oder freigeben',rese
 action('POST','/projects/{id}/reservations/confirm','Vormerkungen gemeinsam fest reservieren',reservationBatchInput,
   ({actor,path,requestKey,query},input)=>confirmReservationBatch(query,id.parse(path[1]),input,actor.id,requestKey),
   {keyed:true,expectAccount:true,accountAccess:'shared',successStatus:200,response:reservationBatchResponse,conflictResponse:reservationBatchConflictResponse});
+action('POST','/projects/{id}/reservations/preview','Verfügbarkeit einer Sammelbuchung vorab prüfen',reservationBatchInput,
+  ({path,query},input)=>previewReservationBatch(query,id.parse(path[1]),input),
+  {expectAccount:true,accountAccess:'shared',successStatus:200,response:reservationBatchPreviewResponse,conflictResponse:reservationBatchConflictResponse});
 get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
   ({path})=>readReservationPeriod(id.parse(path[1])),{response:reservationPeriodResponse});
 action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,

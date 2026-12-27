@@ -15,6 +15,10 @@ export const reservationBatchResponse=z.strictObject({
   confirmed:z.array(id).describe('In diesem Vorgang fest gebuchte Reservierungen.'),
   already_firm:z.array(id).describe('Bei der Prüfung bereits fest gebuchte Reservierungen mit gleicher Zeitraumrevision.'),
 });
+export const reservationBatchPreviewResponse=z.strictObject({
+  available:z.array(id).describe('Nach aktuellem Stand gemeinsam fest buchbare Vormerkungen.'),
+  already_firm:reservationBatchResponse.shape.already_firm,
+});
 
 const reasons=z.enum(['unavailable','changed_period','released','capacity']);
 export const reservationBatchConflictResponse=z.union([

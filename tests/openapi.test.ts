@@ -422,6 +422,27 @@ test('OpenAPI beschreibt die buchbare Menge und die offene Ausgabe je Reservieru
   expect(byPath.get(item+'/properties/checked_out')).toMatchObject({type:'integer',description:expect.stringContaining('Rückgaben')});
 });
 
+test('OpenAPI beschreibt die Vorabprüfung einer Sammelbuchung ohne Vorgangsschlüssel',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const root='/paths/~1projects~1{id}~1reservations';
+  const preview=root+'~1preview/post';
+  const confirm=root+'~1confirm/post';
+  const content='/content/application~1json/schema';
+  const body='/requestBody'+content;
+  expect(byPath.has(preview+body)).toBe(true);
+  expect(byPath.get(preview+body)).toEqual(byPath.get(confirm+body));
+  const headers=(byPath.get(preview+'/parameters') as {name:string;in:string}[]).filter(entry=>entry.in==='header');
+  expect(headers.map(entry=>entry.name)).toEqual(['Desk-Expected-Account']);
+  const schemas=new Ajv2020({formats:{uuid:(value:string)=>z.uuid().safeParse(value).success}});
+  const success=schemas.compile(byPath.get(preview+'/responses/200'+content) as object);
+  expect(success({available:[crypto.randomUUID()],already_firm:[]})).toBe(true);
+  expect(success({confirmed:[crypto.randomUUID()],already_firm:[]})).toBe(false);
+  expect(byPath.has(preview+'/responses/201/description')).toBe(false);
+  const conflict='/responses/409'+content;
+  expect(byPath.has(preview+conflict)).toBe(true);
+  expect(byPath.get(preview+conflict)).toEqual(byPath.get(confirm+conflict));
+});
+
 test('OpenAPI beschreibt den Anhangsdownload mit Kennungen, Zuordnungsstand und Binärantwort',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const operation='/paths/~1projects~1{id}~1zammad~1attachment/get';
