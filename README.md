@@ -7,7 +7,7 @@
 
 **Vemoro Desk ist Open-Source-Projektverwaltung für kleine Dienstleistungsteams, die Kundenaufträge auf dem eigenen Server organisieren.** Du erfasst Anfragen, planst Aufgaben, Personal und Material und behältst Lagerbestand und Projektkosten im Blick. Der Ablauf reicht vom ersten Kontakt bis zur dokumentierten Rechnungsreferenz.
 
-[English README](README.en.md) · [Produktseite](https://vemoro.de/desk/) · [Stabile Releases](https://github.com/Vemoro/desk/releases/latest) · [Installation mit Docker Compose](docs/installation.md#eigenständiger-start-mit-docker-compose) · [Mitwirken](CONTRIBUTING.md)
+[English README](README.en.md) · [Produktseite](https://vemoro.de/desk/) · [Demo ansehen](#desk-in-der-praxis) · [Stabile Releases](https://github.com/Vemoro/desk/releases/latest) · [Installation mit Docker Compose](docs/installation.md#eigenständiger-start-mit-docker-compose) · [Mitwirken](CONTRIBUTING.md)
 
 [![Lizenz AGPL-3.0-only](docs/marke/badge-lizenz.svg)](LICENSE)
 [![Betrieb mit Docker](docs/marke/badge-betrieb.svg)](docs/installation.md)
@@ -54,7 +54,9 @@ In der Demo durchläuft der fiktive **Muster Auftragsservice** denselben Ablauf 
 
 ## Desk in der Praxis
 
-Der [34-Sekunden-Rundgang durch eine Büroinstallation (MP4)](docs/media/desk-kurzdemo.mp4) zeigt Projekt, Kanban, Ressourcen und Ist-Kosten in Desk 0.3.0.0. Das Video ist stumm und hat deutsche Einblendungen. Alle Aufträge und Kontakte im Rundgang sind fiktiv.
+Die [41-Sekunden-Demo eines vollständigen Auftrags (MP4)](docs/media/desk-project-workflow-v0.4.0.0.mp4) zeigt Desk 0.4.0.0 vom neuen Kontakt über Aufgaben, Ressourcen, Lager und Ist-Kosten bis zur Rechnungsreferenz. Die Aufnahme ist stumm, mit deutscher Oberfläche und englischen Einblendungen.
+
+Der [34-Sekunden-Rundgang durch eine Büroinstallation (MP4)](docs/media/desk-kurzdemo.mp4) zeigt die Projektansichten in Desk 0.3.0.0 mit deutschen Einblendungen. Beide Videos verwenden fiktive Daten.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/controlling-dunkel.png">

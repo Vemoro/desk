@@ -7,11 +7,13 @@
 
 **Desk is self-hosted project and resource planning for small service teams.** Keep client enquiries, Kanban tasks, staff and equipment bookings, stock movements and project costs together, from the first contact to the invoice reference. Desk is open source under [AGPL-3.0-only](LICENSE).
 
-[Deutsche README](README.md) · [Product site](https://vemoro.de/en/desk/) · [Latest stable release](https://github.com/Vemoro/desk/releases/latest) · [Quickstart](#get-started) · [Contributing](CONTRIBUTING.en.md)
+[Deutsche README](README.md) · [Product site](https://vemoro.de/en/desk/) · [Video demo](#see-desk-in-action) · [Latest stable release](https://github.com/Vemoro/desk/releases/latest) · [Quickstart](#get-started) · [Contributing](CONTRIBUTING.en.md)
 
 ## See Desk in action
 
-The [34-second office installation walkthrough (MP4)](docs/media/desk-kurzdemo.mp4) shows a project, its Kanban board, resource bookings and actual costs in Desk 0.3.0.0. The video is silent with German captions. It uses fictional clients and projects.
+The [41-second workflow demo (MP4)](docs/media/desk-project-workflow-v0.4.0.0.mp4) follows a job in Desk 0.4.0.0 from a new contact through tasks, resources, stock and actual costs to the invoice reference. The recording is silent, with a German interface and English captions.
+
+The [34-second office installation walkthrough (MP4)](docs/media/desk-kurzdemo.mp4) shows the project views in Desk 0.3.0.0 with German captions. Both videos use fictional data.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/controlling-dunkel.png">
