@@ -6,6 +6,9 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 
 ### Projektarbeit
 
+- Lege einen ähnlichen Auftrag aus einem früheren Projekt an. Wähle die benötigten Aufgabentitel und Kalkulationspositionen aus der Vorschau. Desk speichert sie zusammen mit dem neuen Projekt.
+- Filtere das Projekt-Kanban nach einer bestimmten zuständigen Person. Die Auswahl lässt sich mit Suche und Terminfiltern kombinieren.
+- Der Projektverlauf zeigt Anlage, Übernahme, Änderungen und Löschung von Kalkulationspositionen mit den betroffenen Werten. Wenn verfügbar, zeigt Desk auch das zugehörige Konto. Filtere den gesamten Verlauf nach Projektstatus, Ressourcenplanung, Lager oder Kalkulation.
 - Übernimm ausgewählte Aufgabentitel aus einem anderen Projekt als Checkliste ins Kanban. Desk zeigt die Titel vor dem Speichern an und hängt die ausgewählten Karten an die Spalte **Offen** an. Eine veraltete Auswahl lässt sich vor der Übernahme aktualisieren.
 - Blättere in der Übersicht durch alle passenden fälligen Aufgaben. Mit **Ohne Termin** findest du offene Aufgaben aktiver Projekte, die noch eingeplant werden müssen. Beide Ansichten lassen sich nach Zuständigkeit filtern.
 - Springe aus der Übersicht direkt zur zugehörigen Kanban-Karte. Im Karteneditor kannst du den Link zur Karte kopieren.
@@ -19,10 +22,10 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 
 - Die Buchungssuche bleibt beim Wechsel zum Projekt erhalten. Über die Uhrzeit eines Einsatzes gelangst du direkt zur passenden Reservierung.
 - Lade gefilterte Wochenbuchungen als CSV herunter. Für die eigenen fest reservierten Personaleinsätze gibt es eine Kalenderdatei im ICS-Format. Die Kalendereinträge bilden den Stand zum Zeitpunkt des Exports ab.
-- Wähle im Projekt mehrere Vormerkungen aus und prüfe sie gemeinsam, bevor du sie fest buchst. Bei einem Konflikt bucht Desk keine der ausgewählten Vormerkungen fest.
+- Wähle im Projekt mehrere Vormerkungen zur Festbuchung aus. Desk prüft beim Öffnen, ob die Auswahl gemeinsam buchbar ist, und erklärt erkennbare Konflikte vor der Bestätigung. Beim Bestätigen prüft Desk die Auswahl erneut und bucht sie nur vollständig.
 
 - Übernimm ausgewählte Kalkulationspositionen aus einem anderen Projekt. In der Vorschau siehst du Art, Menge, Netto-Einzelpreis und Summe.
-- Bei abgelehnten Materialreservierungen zeigt Desk die im geprüften Zeitraum verfügbare und die benötigte Menge.
+- Reicht der Bestand beim Festreservieren oder Verschieben nicht, zeigt Desk die verfügbare und die benötigte Materialmenge.
 
 ### Projektlager
 
@@ -37,7 +40,7 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 
 ### Aktualisierung
 
-Sichere die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im Laufzeit-Image die Migrationen `022_kanban_checklist_requests.sql`, `023_warehouse_transfers.sql`, `024_stock_minimums.sql`, `025_stock_counts.sql` und `026_calculation_copy_requests.sql` an. Vorgangsbelege erkennen einen wiederholten Sendeversuch für bereits gespeicherte Kanban- oder Kalkulationsübernahmen. Für den Rückwechsel zu 0.4.0.0 verwende die passende Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
+Sichere die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im Laufzeit-Image die Migrationen `022_kanban_checklist_requests.sql`, `023_warehouse_transfers.sql`, `024_stock_minimums.sql`, `025_stock_counts.sql`, `026_calculation_copy_requests.sql` und `027_calculation_line_history.sql` an. Vorhandene Kalkulationspositionen bleiben erhalten. Die Verlaufseinträge beginnen mit Änderungen nach dem Update. Vorgangsbelege erkennen einen wiederholten Sendeversuch für bereits gespeicherte Kanban- oder Kalkulationsübernahmen. Für den Rückwechsel zu 0.4.0.0 verwende die passende Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
 
 Die PWA-Abnahme auf einem echten iPhone, die Live-Abnahmen an Haben und Zammad für diesen Stand sowie der lesende Abruf projektbezogener Ist-Kosten aus Haben bleiben offen. Ist-Kosten lassen sich in Desk weiter per CSV übernehmen oder manuell zuordnen. [iPhone-Abnahme](https://github.com/Vemoro/desk/issues/85) · [Haben-Ist-Kosten](https://github.com/Vemoro/desk/issues/6)
 
