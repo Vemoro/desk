@@ -1,0 +1,125 @@
+name: desk-public-demo
+
+x-runtime: &runtime
+  image: ${DESK_DEMO_IMAGE:?Geprüftes Desk-Laufzeitimage angeben}
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 96
+  init: true
+
+x-database-url: &database-url
+  DATABASE_URL: postgres://desk_demo:${DESK_DEMO_DB_PASSWORD:?Demo-Datenbankpasswort setzen}@db:5432/desk_demo
+
+services:
+  db:
+    image: ${DESK_DEMO_POSTGRES_IMAGE:-postgres:17}
+    networks: [private]
+    mem_limit: 640m
+    cpus: 1
+    pids_limit: 96
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /var/lib/postgresql/data:size=256m
+    environment:
+      POSTGRES_DB: desk_demo
+      POSTGRES_USER: desk_demo
+      POSTGRES_PASSWORD: ${DESK_DEMO_DB_PASSWORD:?Demo-Datenbankpasswort setzen}
+    command: ["postgres", "-c", "max_connections=30"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "desk_demo", "-d", "desk_demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  prepare:
+    <<: *runtime
+    networks: [private]
+    mem_limit: 256m
+    cpus: 1
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *database-url
+      DESK_ADMIN_PASSWORD: ${DESK_DEMO_ADMIN_PASSWORD:?Privates Demo-Adminpasswort setzen}
+    command:
+      - sh
+      - -ec
+      - |
+        bun scripts/migrate.ts
+        bun scripts/admin.ts verwaltung@example.test 'Demo-Verwaltung'
+
+  desk:
+    <<: *runtime
+    networks: [private]
+    mem_limit: 640m
+    cpus: 1
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    environment:
+      <<: *database-url
+      DESK_ORIGIN: ${DESK_DEMO_ORIGIN:?Eigene Demo-Origin setzen}
+      DESK_AUTH_SECRET: ${DESK_DEMO_AUTH_SECRET:?Eigenes Demo-Sitzungssecret setzen}
+      HABEN_URL: ""
+      HABEN_TOKEN: ""
+      ZAMMAD_URL: ""
+      ZAMMAD_TOKEN: ""
+      DESK_OIDC_ISSUER: ""
+      DESK_OIDC_CLIENT_ID: ""
+      DESK_OIDC_CLIENT_SECRET: ""
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:3000/api/v1/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  seed:
+    <<: *runtime
+    networks: [private]
+    mem_limit: 192m
+    cpus: 1
+    read_only: true
+    depends_on:
+      desk:
+        condition: service_healthy
+    environment:
+      DESK_DEMO_ORIGIN: ${DESK_DEMO_ORIGIN:?Eigene Demo-Origin setzen}
+      DESK_DEMO_ADMIN_PASSWORD: ${DESK_DEMO_ADMIN_PASSWORD:?Privates Demo-Adminpasswort setzen}
+      DESK_DEMO_GUEST_PASSWORD: ${DESK_DEMO_GUEST_PASSWORD:?Demo-Gastpasswort setzen}
+    volumes:
+      - ./seed.ts:/demo/seed.ts:ro
+      - ./settings.ts:/demo/settings.ts:ro
+    command: ["bun", "/demo/seed.ts"]
+
+  gateway:
+    <<: *runtime
+    networks: [private, ingress]
+    mem_limit: 192m
+    cpus: 1
+    read_only: true
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    environment:
+      DESK_DEMO_ORIGIN: ${DESK_DEMO_ORIGIN:?Eigene Demo-Origin setzen}
+      DESK_DEMO_GUEST_PASSWORD: ${DESK_DEMO_GUEST_PASSWORD:?Demo-Gastpasswort setzen}
+      DESK_DEMO_MODE: ${DESK_DEMO_MODE:-preview}
+    volumes:
+      - ./gateway.ts:/demo/gateway.ts:ro
+      - ./settings.ts:/demo/settings.ts:ro
+    command: ["bun", "/demo/gateway.ts"]
+    ports:
+      - "127.0.0.1:${DESK_DEMO_PORT:-4321}:8080"
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8080/api/v1/ready',{signal:AbortSignal.timeout(2000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+networks:
+  private:
+    internal: true
+  ingress:
