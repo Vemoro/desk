@@ -1,5 +1,5 @@
-name: Fehler melden
-description: Einen beobachteten Fehler so beschreiben, dass das Desk-Team ihn nachstellen kann.
+name: Fehler melden / Report a bug
+description: Einen reproduzierbaren Fehler melden / Report a reproducible problem
 title: "[Fehler] "
 labels: ["bug"]
 body:
@@ -7,43 +7,46 @@ body:
     attributes:
       value: |
         Prüfe zuerst die [vorhandenen Issues](https://github.com/Vemoro/desk/issues).
-        Verwende fiktive oder anonymisierte Angaben. Entferne Zugangsdaten und personenbezogene Daten auch aus Logs und Screenshots.
+        Verwende fiktive oder anonymisierte Angaben. Entferne Zugangsdaten und personenbezogene Daten aus Logs und Screenshots.
+
+        Check the [existing issues](https://github.com/Vemoro/desk/issues) first.
+        Use fictional or anonymised examples. Remove credentials and personal information from logs and screenshots.
   - type: input
     id: tested-version
     attributes:
-      label: Getesteter Stand
-      description: "Pflichtangabe. Nenne das Release oder den Commit, auf dem der Fehler auftrat."
-      placeholder: "Beispiel: Commit a1b2c3d"
+      label: Getesteter Stand / Version tested
+      description: Gib das Release oder den Commit an. / Specify the release or commit.
+      placeholder: Commit a1b2c3d
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Schritte zum Nachstellen
-      description: "Pflichtangabe. Beschreibe die Ausgangssituation und die Schritte in ihrer Reihenfolge."
+      label: Schritte zum Nachstellen / Steps to reproduce
+      description: Beschreibe die Ausgangssituation und die Schritte in ihrer Reihenfolge. / Describe the initial setup and the steps in order.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Erwartetes Verhalten
-      description: "Pflichtangabe. Was hättest du nach diesen Schritten erwartet?"
+      label: Erwartetes Verhalten / Expected behaviour
+      description: Was hättest du nach diesen Schritten erwartet? / What did you expect?
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Beobachtetes Verhalten
-      description: "Pflichtangabe. Was ist stattdessen passiert?"
+      label: Beobachtetes Verhalten / Actual behaviour
+      description: Was ist passiert? / What happened?
     validations:
       required: true
   - type: input
     id: environment
     attributes:
-      label: Browser und Bildschirmgröße
-      description: "Optional. Ergänze Browser, Version und Bildschirmgröße, wenn sie für den Fehler relevant sind."
+      label: Browser und Bildschirmgröße / Browser and viewport
+      description: Ergänze Browser, Version und Bildschirmgröße, wenn sie relevant sind. / Include browser, version and viewport if relevant.
   - type: textarea
     id: details
     attributes:
-      label: Weitere Angaben
-      description: "Optional. Ergänze bereinigte Fehlermeldungen, Logs oder Screenshots."
+      label: Weitere Angaben / Additional details
+      description: Ergänze bereinigte Fehlermeldungen, Logs oder Screenshots. / Add sanitised errors, logs or screenshots.

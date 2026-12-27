@@ -1,5 +1,7 @@
 # Desk Roadmap
 
+[English roadmap overview](roadmap.en.md)
+
 Desk unterstützt kleine projektorientierte Teams mit CRM, Projekt- und Ressourcenplanung, Kanban, Kalkulation, Lagerwirtschaft, Controlling und einer REST-API. Der allgemeine Ablauf reicht von der Anfrage bis zur dokumentierten Rechnungsreferenz. Die fiktiven Musteraufträge Veranstaltungsbetreuung und Büroinstallation prüfen denselben Ablauf. [Vereinbarter Kern](https://github.com/Vemoro/desk/issues/1)
 
 Haben ergänzt Angebot, Belegkosten und Abrechnung. Zammad ergänzt Ticketverkehr und Nachrichten. Ohne beide Anbindungen bleiben Projektarbeit, Kalkulation, Lager und Controlling nutzbar. Angelegte Links, Referenzen und Notizen helfen bei der Arbeit mit anderen Systemen.
