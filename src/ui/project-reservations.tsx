@@ -7,6 +7,7 @@ import { emptyReservationFilters, reservationFilter, ReservationFilters } from '
 import { ReservationPeriodDialog, type PeriodEdit } from './reservation-period';
 import { localTimeProblem, parseLocalMinute } from './reservation-period-time';
 import { WorkStatus } from './work-status';
+import { warehousePreparationHash, warehousePreparationLabels, type WarehousePreparationAction } from './warehouse-preparation-link';
 import { ConfirmDialog, Expand, Form, options, Panel, RowActions, Table, type Confirmation, type Run } from './widgets';
 import type { Data } from './projects';
 
@@ -31,6 +32,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
     if(link) {setConfirmation(undefined);setPeriodEdit(undefined);}
   }
 
+  const itemKinds=new Map(data.items.map(item=>[item.id,item.kind]));
   const equipmentIds=new Set(data.items.filter(item=>item.kind==='equipment').map(item=>item.id));
   const usedReservations=new Set(data.movements.map(movement=>movement.reservation_id));
   const filter=reservationFilter(filters,data,equipmentIds);
@@ -86,7 +88,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
         equipmentIds.has(row.item_id) ? row.checked_out ?? '–' : '–',
         <WorkStatus label={reservationStages[row.status]} role={row.status==='tentative'?'waiting':row.status==='firm'?'active':'neutral'}/>,
         <ReservationActions row={row} resource={row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)}
-          location={row.item_id?name(data.locations,row.location_id):undefined} issueLink={row.status==='firm' && equipmentIds.has(row.item_id) ? '#warehouse/issue/'+project.id+'/'+row.id : undefined}
+          location={row.item_id?name(data.locations,row.location_id):undefined} preparation={warehouseAction(row,itemKinds.get(row.item_id))}
           canBook={['confirmed','running'].includes(project.stage)} blocked={blockedPeople.has(row.user_id)}
           canReschedule={isOpenProject(project.stage) && !usedReservations.has(row.id)}
           onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation} editPeriod={setPeriodEdit}/>],
@@ -95,6 +97,12 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
     {periodEdit && <ReservationPeriodDialog edit={periodEdit} run={run}
       dismiss={()=>setPeriodEdit(undefined)} fallbackFocus={resourceSelector}/>}
     {batch.dialog}</Panel>;
+}
+
+function warehouseAction(row:Row,kind:string|undefined):WarehousePreparationAction|undefined {
+  if(row.status!=='firm') return undefined;
+  if(kind==='equipment') return 'issue';
+  if(kind==='consumable') return 'consume';
 }
 
 function useStatusActionFocus(reservations:Row[],resourceSelector:RefObject<HTMLSelectElement|null>) {
@@ -121,8 +129,8 @@ function useStatusActionFocus(reservations:Row[],resourceSelector:RefObject<HTML
   return {rememberStatusFocus,forgetStatusFocus};
 }
 
-function ReservationActions({row,resource,location,issueLink,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
-  row:Row;resource:string;location?:string;issueLink?:string;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
+function ReservationActions({row,resource,location,preparation,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
+  row:Row;resource:string;location?:string;preparation?:WarehousePreparationAction;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
   confirm:(confirmation:Confirmation)=>void;editPeriod:(edit:PeriodEdit)=>void;
   onFocus:(event:FocusEvent<HTMLButtonElement>)=>void;onBlur:(event:FocusEvent<HTMLButtonElement>)=>void;
 }) {
@@ -160,7 +168,7 @@ function ReservationActions({row,resource,location,issueLink,canBook,canReschedu
       description:`Die Reservierung „${reservation}“ wird freigegeben. Wenn du die Ressource wieder einplanen möchtest, lege eine neue Reservierung an.`,
       trigger:event.currentTarget,submit:()=>api(`reservations/${row.id}`,'PATCH',{status:'released'}),feedback:'Reservierung freigegeben.',
     })}>Freigeben</button>
-    {issueLink && <a className="reservation-action-link" href={issueLink} aria-describedby={context}>Ausgabe vorbereiten</a>}
+    {preparation && <a className="reservation-action-link" href={warehousePreparationHash(preparation,row.project_id,row.id)} aria-describedby={context}>{warehousePreparationLabels[preparation]}</a>}
     {row.status==='tentative' && canBook && (blocked ? <span className="subtle">Konto gesperrt</span>
       : <button type="button" aria-describedby={bookingError?`${context} ${errorId}`:context}
         onFocus={onFocus} onBlur={onBlur} onClick={book}>Fest reservieren</button>)}

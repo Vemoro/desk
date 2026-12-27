@@ -2,11 +2,11 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ReservationLink } from './project-views';
 
 type LookupState='loading'|'ready'|'missing'|'error';
-export type ReservationLookup={link:ReservationLink;state:LookupState;retry:()=>void};
+export type ReservationLookup<Link extends ReservationLink=ReservationLink>={link:Link;state:LookupState;retry:()=>void};
 
-export function useReservationLookup(link:ReservationLink|undefined,session:number|undefined,available:boolean,appliedRead:number,failedRead:number,load:()=>Promise<boolean>,refreshOnOpen=false):ReservationLookup|undefined {
+export function useReservationLookup<Link extends ReservationLink>(link:Link|undefined,session:number|undefined,available:boolean,appliedRead:number,failedRead:number,load:()=>Promise<boolean>,refreshOnOpen=false):ReservationLookup<Link>|undefined {
   const [attempt,setAttempt]=useState(0);
-  const [request,setRequest]=useState<{link:ReservationLink;session:number;attempt:number;after:number}>();
+  const [request,setRequest]=useState<{link:Link;session:number;attempt:number;after:number}>();
   const begin=useEffectEvent(()=>{
     const after=Math.max(appliedRead,failedRead);
     if(refreshOnOpen || !available) void load();

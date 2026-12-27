@@ -18,8 +18,9 @@ import { TransferMovementAction,TransferMovementDialog,type OpenTransferMovement
 import { downloadWarehouseStock } from './warehouse-stock-export';
 import { OpenCheckouts } from './warehouse-open-checkouts';
 import type { ReservationLookup } from './linked-reservation';
+import type { WarehousePreparationLink } from './warehouse-preparation-link';
 
-type WarehouseProps={data:Data;run:Run;accountId:string;issueLookup?:ReservationLookup};
+type WarehouseProps={data:Data;run:Run;accountId:string;preparationLookup?:ReservationLookup<WarehousePreparationLink>};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
 
 export function Warehouse(props:WarehouseMovementProps) {
@@ -34,7 +35,7 @@ export function Warehouse(props:WarehouseMovementProps) {
 
 type Bookings=Data['reservations'];
 
-function WarehouseStock({data,run,accountId,bookings,prepareReturn,issueLookup}:WarehouseProps & {bookings:Bookings;prepareReturn:React.Ref<PrepareReturn>}) {
+function WarehouseStock({data,run,accountId,bookings,prepareReturn,preparationLookup}:WarehouseProps & {bookings:Bookings;prepareReturn:React.Ref<PrepareReturn>}) {
   const addLocation=useRef<HTMLDetailsElement>(null);
   const addItem=useRef<HTMLDetailsElement>(null);
   const receive=useRef<HTMLDetailsElement>(null);
@@ -82,8 +83,8 @@ function WarehouseStock({data,run,accountId,bookings,prepareReturn,issueLookup}:
       ]} submit={(input,key)=>run(()=>api('movements','POST',{action:'receive',item_id:input.item_id,location_id:input.location_id,
         quantity:Number(input.quantity),project_id:input.project_id||undefined,
         delivery_reference:input.delivery_reference||undefined},key),'Wareneingang erfasst.',{reportWriteRejection:true})}/></Expand>
-      <WarehouseBooking key={JSON.stringify([accountId,issueLookup?.link])} data={data} bookings={bookings}
-        run={run} accountId={accountId} prepareReturn={prepareReturn} issueLookup={issueLookup}/>
+      <WarehouseBooking key={JSON.stringify([accountId,preparationLookup?.link])} data={data} bookings={bookings}
+        run={run} accountId={accountId} prepareReturn={prepareReturn} preparationLookup={preparationLookup}/>
       <WarehouseTransfer key={accountId} data={data} run={run} accountId={accountId}/>
     </div>
     <div className="panel-body form-grid">
