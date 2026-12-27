@@ -27,6 +27,10 @@ COPY --from=build --chown=bun:bun /desk/src/server/oidc-accounts.ts ./src/server
 COPY --from=build --chown=bun:bun /desk/src/server/oidc-discovery.ts ./src/server/oidc-discovery.ts
 COPY --from=build --chown=bun:bun /desk/src/server/errors.ts ./src/server/errors.ts
 COPY --from=build --chown=bun:bun /desk/src/server/remote.ts ./src/server/remote.ts
+COPY --from=build --chown=bun:bun /desk/src/delivery-reference.ts ./src/delivery-reference.ts
+COPY --from=build --chown=bun:bun /desk/src/text-notes.ts ./src/text-notes.ts
+COPY --from=build --chown=bun:bun /desk/src/time.ts ./src/time.ts
+COPY --from=build --chown=bun:bun /desk/src/server/contracts.ts ./src/server/contracts.ts
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-ticket-link.ts ./src/server/zammad-ticket-link.ts
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-legacy-confirmation.ts ./src/server/zammad-legacy-confirmation.ts
 COPY --from=build --chown=bun:bun /desk/src/server/haben-contact-origin.ts ./src/server/haben-contact-origin.ts

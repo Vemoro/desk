@@ -133,3 +133,22 @@ fi
 
 # The automatic failure snapshot can include the filled login password.
 PLAYWRIGHT_NO_COPY_PROMPT=1 run_step bunx playwright test --project runtime-image
+
+# The browser smoke expects an empty project list, so seed this fixture afterwards.
+echo "Zammad-Vorschau mit der CLI im Laufzeit-Image prüfen"
+project_id="$(compose exec -T db psql -X -Atq -v ON_ERROR_STOP=1 -U desk -d desk <<'SQL'
+WITH contact AS (
+  INSERT INTO contacts (name) VALUES ('Muster Runtime') RETURNING id
+)
+INSERT INTO projects (name, contact_id, zammad_ticket_id, zammad_ticket_revision)
+SELECT 'Muster Ticketvorschau', id, 42, gen_random_uuid() FROM contact
+RETURNING projects.id;
+SQL
+)"
+compose exec -T desk bun scripts/zammad-confirm.ts preview https://zammad.example.test "$project_id" | bun -e '
+  const preview=await Bun.stdin.json();
+  if (preview.origin!=="https://zammad.example.test" || preview.projects.length!==1 ||
+      preview.projects[0].projectId!==process.argv[1] || preview.projects[0].ticketId!==42) {
+    throw new Error("Die gepackte Zammad-CLI liefert keine passende Ticketvorschau.");
+  }
+' "$project_id"

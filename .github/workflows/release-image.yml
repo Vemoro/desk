@@ -15,19 +15,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
           persist-credentials: false
-      - name: Exakten Kandidaten auschecken
+      - name: Commit der gewählten Referenz prüfen
         env:
           CANDIDATE_SHA: ${{ inputs.commit }}
         run: |
-          if [[ ! "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
-              ! git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD; then
-            echo "Der Kandidat braucht eine vollständige Commit-ID aus der Historie der gewählten Referenz." >&2
+          if [[ ! "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ||
+                "$CANDIDATE_SHA" != "$GITHUB_SHA" ||
+                "$CANDIDATE_SHA" != "$(git rev-parse HEAD)" ]]; then
+            echo "Wähle den Branch oder Tag des Kandidaten und gib dessen vollständige Commit-ID ein." >&2
             exit 1
           fi
-          git switch --detach "$CANDIDATE_SHA"
-          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
