@@ -7,6 +7,7 @@ const project={id:'buero',name:'Büroinstallation Westflügel',stage:'cancelled'
 const otherProject={id:'kultur',name:'Veranstaltungsbetreuung im Kulturhaus',stage:'confirmed'};
 const first={id:'montage',name:'Montagekoffer',code:'GER-20',kind:'equipment'};
 const second={id:'messtechnik',name:'Messkoffer',code:'GER-21',kind:'equipment'};
+const consumable={id:'kabelbinder',name:'Kabelbinder',code:'MAT-21',kind:'consumable'};
 const main={id:'haupt',name:'Hauptlager'};
 const side={id:'werkstatt',name:'Werkstatt'};
 const sample={project_id:project.id,item_id:first.id,location_id:main.id,status:'released',quantity:2,
@@ -19,11 +20,12 @@ async function setupCheckouts(page:Page) {
     {...sample,id:'ende-spaeter',location_id:side.id,ends_at:'2028-05-17T10:30:00Z'},
     {...sample,id:'ende-vorbei',project_id:otherProject.id,ends_at:'2028-05-17T09:45:00Z'},
     {...sample,id:'vollstaendig-zurueck',location_id:side.id,item_id:second.id,checked_out:0},
+    {...sample,id:'verbraucht',item_id:consumable.id,ends_at:'2028-05-17T09:30:00Z',checked_out:0},
   ];
   await page.clock.install({time:new Date('2028-05-17T09:59:30Z')});
   await page.clock.pauseAt(zero);
   for (const [path,json] of Object.entries({
-    items:[first,second],locations:[main,side],projects:[project,otherProject],reservations,
+    items:[first,second,consumable],locations:[main,side],projects:[project,otherProject],reservations,
   })) {
     await page.route('**/api/v1/'+path+'?*',route=>route.fulfill({json}));
   }
@@ -125,6 +127,7 @@ test('Die Übersicht übernimmt die genaue Zeitgrenze aus den offenen Ausgaben',
   await expect(heading).toBeFocused();
   await expect(page.getByRole('checkbox',{name:'Nur ab Einsatzende'})).toBeChecked();
   await expect(page.getByText('3 offene Ausgaben',{exact:true})).toBeVisible();
+  await expect(page.getByRole('row').filter({hasText:consumable.name})).toHaveCount(0);
   const panel=page.locator('section.panel').filter({has:heading});
   await panel.getByRole('button',{name:'Filter zurücksetzen',exact:true}).click();
   await expect(page.getByText('4 offene Ausgaben',{exact:true})).toBeVisible();

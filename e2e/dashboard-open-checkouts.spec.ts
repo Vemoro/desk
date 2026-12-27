@@ -62,7 +62,10 @@ test('Offene Ausgaben aus abgesagten Aufträgen führen zur Rückgabe und versch
   await expect(metric.locator('strong')).toHaveText(String(initial-1));
   expect(movements).toEqual(Array(2).fill({action:'return',reservation_id:ended.id,quantity:1}));
 
-  await page.goto('/?normal=1#warehouse');
+  await metric.press('Enter');
+  await expect(filter).toBeChecked();
+  const navigation=page.getByRole('navigation',{name:'Hauptnavigation'});
+  await navigation.getByRole('button',{name:'Projektlager',exact:true}).click();
   await expect(filter).not.toBeChecked();
   await expect(firstRow).toHaveCount(0);
   await expect(secondRow).toBeVisible();
