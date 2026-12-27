@@ -97,14 +97,15 @@ export function WarehouseBooking({data,bookings,run,accountId,prepareReturn}:{
   },[bookingId,selectedId]);
 
   return <Expand title="Ausgabe, Rückgabe oder Verbrauch" detailsRef={panel}>
-    <Form key={formVersion} caption="Bewegung buchen" retryScope={retryScope} rejectionStatuses={[400,403,409]} fields={[
+    <Form key={formVersion} caption="Bewegung buchen" retryScope={retryScope} rejectionStatuses={[400,403,409]}
+      onConfirmed={values=>{if(values.reservation_id===directReturn) setDirectReturn(undefined);}} fields={[
       {name:'action',label:'Bewegungsart',choices:actions,required:true,value:action,onChange:value=>{setDirectReturn(undefined);setAction(value);refresh();}},
       {name:'reservation_id',label:'Projektreservierung',choices,required:true,value:selectedId,onChange:value=>{setDirectReturn(undefined);setBookingId(value);},
         hint:choices.length===0 ? noChoice : undefined,describedBy:selected?'warehouse-booking-details':undefined},
       {name:'quantity',label:'Menge',type:'number',min:1,max:maximum,value:1,required:true,
         describedBy:maximum?'warehouse-booking-quantity':undefined},
     ]} submit={(input,key)=>run(()=>api('movements','POST',{...input,quantity:Number(input.quantity)},key,accountId),
-      'Lagerbewegung gebucht.',{reportWriteRejection:true})}>
+      'Lagerbewegung gebucht.',{reportInlineError:true})}>
       {({pendingValues})=>{
         if(pendingValues) {
           const pending=data.reservations.find(row=>row.id===pendingValues.reservation_id);
