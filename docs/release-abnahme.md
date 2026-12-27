@@ -30,6 +30,12 @@ Gleiche die öffentliche Desk Roadmap unmittelbar nach der freigegebenen Veröff
 
 Der [Board-Skill](../.agents/skills/desk-board-pflegen/SKILL.md#abschluss-und-veröffentlichung) beschreibt den Umgang mit reiner Repository-Dokumentation, nicht geplanten Issues und Duplikaten.
 
+## Vorgebaute Images prüfen
+
+Starte **Desk-Containerkandidat prüfen** mit der vollständigen Commit-ID des Kandidaten. Der Workflow baut das Image für Linux/amd64 aus Git, protokolliert die lokale Image-ID und scannt dasselbe Image mit Trivy auf Schwachstellen sowie auf versehentlich enthaltene Secrets der Stufen **High** und **Critical**. Funde oder Scanfehler stoppen den Lauf. Die Probe prüft außerdem den Compose-Start ohne Quellbuild mit leerer PostgreSQL-Datenbank, Migration, Adminanlage und Browseranmeldung. Sie vergleicht Lizenz, Drittanbieterhinweise, Quellcode-Link und angezeigten Commit. Der Workflow besitzt Leserechte. [Containerprüfung](../.github/workflows/release-image.yml)
+
+Dokumentiere vor einer Veröffentlichung die Prüfung der tatsächlich enthaltenen Basisimage-Komponenten und ihrer Lizenz- und Quellcodepflichten. Verknüpfe den veröffentlichten Quellstand mit dem Image-Build und halte Commit, getestete Plattform, Trivy-Lauf und vorgesehenen Registry-Digest fest. Freigegebenes Image und geprüfter Kandidat müssen zusammenpassen. Wenn für die Veröffentlichung neu gebaut wird, prüfe das Veröffentlichungsimage erneut. Melde Anhänge und Image-Verweis erst nach abgeschlossener Lizenzprüfung und Freigabe als installierbar. [Lizenzinventar](lizenzinventar.md) · [Lizenzprüfung](https://github.com/Vemoro/desk/issues/50) · [Trivy-Imageprüfungen](https://trivy.dev/docs/latest/target/container_image/)
+
 ## Quellpaket des Kandidaten
 
 Für Desk 0.1.0.0 stehen das geprüfte Quellarchiv und `SHA256SUMS` unter **Assets** bereit. Erzeuge neue Kandidaten im öffentlichen Repository lokal wie unten beschrieben. Der Workflow **Desk-Quellpaket prüfen** ist auf private Repositories und Commits aus der Historie von `main` beschränkt. [Desk 0.1.0.0](https://github.com/Vemoro/desk/releases/tag/v0.1.0.0)

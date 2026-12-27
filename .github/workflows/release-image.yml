@@ -1,0 +1,50 @@
+name: Desk-Containerkandidat prüfen
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Vollständige Commit-ID des Desk-Kandidaten
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  image:
+    name: Compose-Installation und Trivy-Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exakten Kandidaten auschecken
+        env:
+          CANDIDATE_SHA: ${{ inputs.commit }}
+        run: |
+          if [[ ! "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] ||
+              ! git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD; then
+            echo "Der Kandidat braucht eine vollständige Commit-ID aus der Historie der gewählten Referenz." >&2
+            exit 1
+          fi
+          git switch --detach "$CANDIDATE_SHA"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - name: Trivy 0.77.0 installieren
+        run: |
+          archive="$RUNNER_TEMP/trivy.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz \
+            --output "$archive"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/desk-image-bin"
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP/desk-image-bin" trivy
+          echo "$RUNNER_TEMP/desk-image-bin" >> "$GITHUB_PATH"
+      - name: Image prüfen und über Compose starten
+        env:
+          DESK_RUNTIME_SCAN: '1'
+          DESK_RUNTIME_TEST_SOURCE_URL: https://github.com/Vemoro/desk/tree/${{ inputs.commit }}
+        run: bash scripts/check-runtime-image.sh

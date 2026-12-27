@@ -6,19 +6,27 @@ commit="$(git rev-parse HEAD)"
 project="desk-runtime-$(openssl rand -hex 8)"
 image="${DESK_RUNTIME_IMAGE:-$project}"
 port="${DESK_RUNTIME_TEST_PORT:-4180}"
-db_password="$(openssl rand -hex 24)"
-auth_secret="$(openssl rand -hex 32)"
-DESK_RUNTIME_TEST_PASSWORD="$(openssl rand -hex 24)"
-export DESK_RUNTIME_TEST_PASSWORD
+DESK_DB_PASSWORD="$(openssl rand -hex 24)"
+DESK_AUTH_SECRET="$(openssl rand -hex 32)"
+DESK_ADMIN_PASSWORD="$(openssl rand -hex 24)"
+export DESK_DB_PASSWORD DESK_AUTH_SECRET DESK_ADMIN_PASSWORD
+export DESK_RUNTIME_TEST_PASSWORD="$DESK_ADMIN_PASSWORD"
 export DESK_RUNTIME_TEST_COMMIT="$commit"
 export DESK_E2E_URL="http://127.0.0.1:$port"
-export DATABASE_URL="postgres://desk:$db_password@$project-db:5432/desk"
+export DESK_IMAGE="$image" DESK_ORIGIN="$DESK_E2E_URL" DESK_PORT="$port"
+export DESK_OIDC_ISSUER= DESK_OIDC_CLIENT_ID= DESK_OIDC_CLIENT_SECRET=
+export HABEN_URL= HABEN_TOKEN= HABEN_OFFER_TAX_ORIGIN= HABEN_OFFER_TAX_TREATMENT=
+export ZAMMAD_URL= ZAMMAD_TOKEN= ZAMMAD_GROUP=
 
-db_container=
-db_volume=
-desk_container=
-network=
+umask 077
+scratch="$(mktemp -d)"
+touch "$scratch/empty.env"
+compose() {
+  docker compose --env-file "$scratch/empty.env" -f compose.selfhost.yaml -f compose.selfhost.image.yaml -p "$project" "$@"
+}
+
 active_pid=
+stack_started=false
 run_step() {
   local result=0
   "$@" <&0 &
@@ -29,22 +37,14 @@ run_step() {
   return "$result"
 }
 cleanup() {
-  local status=$? cleanup_failed=0 temporary
+  local status=$? cleanup_failed=0
   if [[ -n "$active_pid" ]]; then kill "$active_pid" 2>/dev/null || true; fi
-  if [[ -n "$desk_container" ]]; then docker rm -fv "$desk_container" >/dev/null || cleanup_failed=1; fi
-  if [[ -n "$network" ]]; then
-    for temporary in "$project-migrate" "$project-admin"; do
-      if docker container inspect "$temporary" >/dev/null 2>&1; then
-        docker rm -fv "$temporary" >/dev/null || cleanup_failed=1
-      fi
-    done
-  fi
-  if [[ -n "$db_container" ]]; then docker rm -fv "$db_container" >/dev/null || cleanup_failed=1; fi
-  if [[ -n "$db_volume" ]]; then docker volume rm "$db_volume" >/dev/null || cleanup_failed=1; fi
-  if [[ -n "$network" ]]; then docker network rm "$network" >/dev/null || cleanup_failed=1; fi
+  if [[ "$stack_started" == true ]]; then compose down --volumes --remove-orphans >/dev/null || cleanup_failed=1; fi
   if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]] && docker image inspect "$image" >/dev/null 2>&1; then
     docker image rm "$image" >/dev/null || cleanup_failed=1
   fi
+  rm -f "$scratch/empty.env" "$scratch/trivy.json"
+  rmdir "$scratch" || cleanup_failed=1
   if ((cleanup_failed)); then
     echo "Runtime-Testressourcen für $project konnten nicht vollständig entfernt werden." >&2
     if ((status==0)); then status=1; fi
@@ -56,55 +56,68 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]]; then
-  source_path="code.example.test/desk/$commit.tar.gz"
-  export DESK_RUNTIME_TEST_SOURCE_URL="https://$source_path"
+  export DESK_RUNTIME_TEST_SOURCE_URL="${DESK_RUNTIME_TEST_SOURCE_URL:-https://code.example.test/desk/$commit.tar.gz}"
   git archive --format=tar "$commit" | docker build --build-arg "DESK_BUILD_COMMIT=$commit" \
-    --build-arg "DESK_SOURCE_URL=https:$source_path" --tag "$image" -
+    --build-arg "DESK_SOURCE_URL=$DESK_RUNTIME_TEST_SOURCE_URL" --tag "$image" -
 fi
+image_id="$(docker image inspect --format '{{.Id}}' "$image")"
+printf 'Runtime-Prüfung %s: %s (%s)\n' "$project" "$image_id" "$commit"
+compose config --format json | bun -e '
+  const desk=(await Bun.stdin.json()).services.desk;
+  if (desk.build || desk.image!==process.env.DESK_IMAGE) {
+    throw new Error("Der Image-Installationsweg muss ohne Quellbuild konfiguriert sein.");
+  }
+'
 
 echo "Desk-Lizenz im Runtime-Image"
 license_hash() {
   sed $'s/\r$//' | openssl dgst -sha256
 }
 expected_license="$(git show "$commit:LICENSE" | license_hash)"
-image_license="$(docker run --rm --entrypoint sh "$image" -c 'cat /desk/LICENSE' | license_hash)"
+image_license="$(docker run --rm --entrypoint sh "$image_id" -c 'cat /desk/LICENSE' | license_hash)"
 if [[ "$image_license" != "$expected_license" ]]; then
   echo "Die Lizenz im Laufzeit-Image stimmt nicht mit dem Git-Stand überein." >&2
   exit 1
 fi
 
-echo "Runtime-Prüfung $project"
-network="$(docker network create "$project")"
-db_volume="$(docker volume create "$project-db")"
-db_container="$(MSYS2_ARG_CONV_EXCL='type=volume,' docker create --name "$project-db" --network "$network" \
-  --mount "type=volume,source=$db_volume,target=/var/lib/postgresql/data" \
-  -e POSTGRES_USER=desk -e POSTGRES_DB=desk -e "POSTGRES_PASSWORD=$db_password" postgres:17)"
-docker start "$db_container" >/dev/null
-for ((attempt=0; attempt<30; attempt++)); do
-  if docker exec "$db_container" pg_isready -h 127.0.0.1 -U desk -d desk >/dev/null; then break; fi
-  sleep 1
-done
-if ((attempt==30)); then
-  echo "PostgreSQL wurde nicht innerhalb von 30 Versuchen bereit." >&2
-  exit 1
+if [[ "${DESK_RUNTIME_SCAN:-0}" == 1 ]]; then
+  echo "Trivy prüft das geprüfte Image auf schwerwiegende Schwachstellen und Secrets."
+  scan_status=0
+  trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
+    --exit-code 1 --format json --output "$scratch/trivy.json" "$image_id" || scan_status=$?
+  if [[ -s "$scratch/trivy.json" ]]; then
+    # Keep raw secret matches out of CI logs and artifacts.
+    bun -e '
+      const results=(await Bun.file(process.argv[1]).json()).Results ?? [];
+      const vulnerabilities=results.flatMap(entry=>entry.Vulnerabilities ?? []);
+      const secretCount=results.reduce((count,entry)=>count+(entry.Secrets?.length ?? 0),0);
+      console.log(`Trivy: ${vulnerabilities.length} Schwachstellen, ${secretCount} Secret-Funde.`);
+      for (const {VulnerabilityID,PkgName,InstalledVersion,FixedVersion} of vulnerabilities) {
+        console.log(JSON.stringify({VulnerabilityID,PkgName,InstalledVersion,FixedVersion}));
+      }
+    ' "$scratch/trivy.json"
+  fi
+  if ((scan_status!=0)); then exit "$scan_status"; fi
+  if [[ ! -s "$scratch/trivy.json" ]]; then
+    echo "Trivy hat keinen Prüfbericht erzeugt." >&2
+    exit 1
+  fi
 fi
 
-echo "Migration im Runtime-Image"
-run_step docker run --rm --name "$project-migrate" --network "$network" -e DATABASE_URL "$image" bun scripts/migrate.ts
-DESK_ADMIN_PASSWORD="$DESK_RUNTIME_TEST_PASSWORD" \
-  run_step docker run --rm --name "$project-admin" --network "$network" -e DATABASE_URL -e DESK_ADMIN_PASSWORD \
-  "$image" bun scripts/admin.ts runtime@example.test 'Muster Runtime'
-desk_container="$(DESK_AUTH_SECRET="$auth_secret" docker create --name "$project-desk" --network "$network" \
-  -p "127.0.0.1:$port:3000" -e DATABASE_URL -e DESK_AUTH_SECRET -e "DESK_ORIGIN=$DESK_E2E_URL" "$image")"
-docker start "$desk_container" >/dev/null
-for ((attempt=0; attempt<30; attempt++)); do
-  if curl -fs --max-time 3 "$DESK_E2E_URL/api/v1/ready" >/dev/null; then break; fi
-  sleep 1
-done
-if ((attempt==30)); then
-  echo "Desk wurde im Runtime-Image nicht innerhalb von 30 Versuchen bereit." >&2
+echo "Migration und Adminanlage über den Compose-Image-Weg"
+stack_started=true
+run_step compose up -d --wait --wait-timeout 60 db
+run_step compose run -T --rm --no-deps --pull never desk bun scripts/migrate.ts
+run_step compose run -T --rm --no-deps --pull never -e DESK_ADMIN_PASSWORD \
+  desk bun scripts/admin.ts runtime@example.test 'Muster Runtime'
+unset DESK_ADMIN_PASSWORD
+run_step compose up -d --wait --wait-timeout 60 --no-deps --no-build --pull never desk
+desk_container="$(compose ps -q desk)"
+if [[ "$(docker inspect --format '{{.Image}}' "$desk_container")" != "$image_id" ]]; then
+  echo "Compose hat ein anderes als das geprüfte Desk-Image gestartet." >&2
   exit 1
 fi
+curl -fsS --max-time 5 "$DESK_E2E_URL/api/v1/ready" >/dev/null
 
 echo "Drittanbieterhinweise vom Runtime-Image abrufen"
 expected_notices="$(git show "$commit:public/third-party-notices.txt" | license_hash)"
