@@ -149,3 +149,18 @@ test('Der direkte Einstieg zeigt den inzwischen verschobenen Zeitraum',async({pa
   await expect(bookingField(page)).toHaveValue(reservations[0].id);
   await expect(page.locator('#warehouse-booking-details')).toContainText(formatted);
 });
+
+test('Direkte Auswahl verlangt das richtige Projekt und eine noch verfügbare Menge',async({page})=>{
+  const {projects,reservations,item}=await setup(page);
+  await page.goto('/?ausgabe=1#warehouse/issue/'+projects[1].id+'/'+reservations[0].id);
+  await expect(page.getByText('Diese Reservierung ist derzeit nicht für eine Geräteausgabe verfügbar.',{exact:true})).toBeFocused();
+  await expect(bookingField(page)).toHaveValue('');
+
+  await openPlanning(page,projects[0].id);
+  await expect(prepareIssue(page,item.name)).toBeVisible();
+  await write(page,'movements',{action:'issue',reservation_id:reservations[0].id,quantity:3});
+  await prepareIssue(page,item.name).click();
+  await expect(page.getByText('Diese Reservierung ist derzeit nicht für eine Geräteausgabe verfügbar.',{exact:true})).toBeFocused();
+  await expect(bookingField(page)).toHaveValue('');
+  await expect(bookingField(page).locator('option[value="'+reservations[1].id+'"]')).toHaveCount(1);
+});
