@@ -92,15 +92,18 @@ function BatchAvailability({state,attempt,hintId,locked,retry}:{
 }) {
   const progress=useRef<HTMLParagraphElement>(null);
   useEffect(()=>{
-    if(attempt && state.kind==='checking') progress.current?.focus();
-  },[attempt,state.kind]);
-  if(state.kind==='checking') return <p id={hintId} role="status" tabIndex={-1} ref={progress}>Verfügbarkeit wird geprüft …</p>;
-  if(state.kind==='available') return <p id={hintId} role="status">Die Auswahl wäre nach aktuellem Stand buchbar.</p>;
+    if(attempt) progress.current?.focus();
+  },[attempt]);
+  const problem='message' in state;
+  const message='message' in state ? state.message : {
+    checking:'Verfügbarkeit wird geprüft …',
+    available:'Die Auswahl wäre nach aktuellem Stand buchbar.',
+    outdated:'Die Vorschau ist nicht mehr aktuell.',
+  }[state.kind];
   return <div>
-    <p id={hintId} role={state.kind==='outdated'?'status':'alert'} className={state.kind==='outdated'?'subtle':'inline-error'}>
-      {state.kind==='conflict' || state.kind==='failed' ? state.message : 'Die Vorschau ist nicht mehr aktuell.'}
-    </p>
-    <button type="button" disabled={locked} onClick={retry}>Verfügbarkeit erneut prüfen</button>
+    <p id={hintId} role={problem?'alert':'status'} className={problem?'inline-error':undefined} tabIndex={-1} ref={progress}>{message}</p>
+    {(problem || state.kind==='outdated') &&
+      <button type="button" disabled={locked} onClick={retry}>Verfügbarkeit erneut prüfen</button>}
   </div>;
 }
 

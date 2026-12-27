@@ -258,6 +258,7 @@ test('Ein erneuter Verfügbarkeitscheck bucht nicht und eine Konkurrenzbuchung w
   expect(released.status(),await released.text()).toBe(200);
   await dialog.getByRole('button',{name:'Verfügbarkeit erneut prüfen',exact:true}).click();
   await expect(bookable(page)).toBeVisible();
+  await expect(bookable(page)).toBeFocused();
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   await expect(confirmBooking(page)).toBeEnabled();
   expect(sequence).toEqual(['preview','preview','confirm','preview']);
