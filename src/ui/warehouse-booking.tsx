@@ -71,7 +71,7 @@ export function WarehouseBooking({data,bookings,run,accountId}:{
         hint:choices.length===0 ? noChoice : undefined,describedBy:selected?'warehouse-booking-details':undefined},
       {name:'quantity',label:'Menge',type:'number',min:1,max:maximum,value:1,required:true,
         describedBy:maximum?'warehouse-booking-quantity':undefined},
-    ]} submit={(input,key)=>run(()=>api('movements','POST',{...input,quantity:Number(input.quantity)},key),
+    ]} submit={(input,key)=>run(()=>api('movements','POST',{...input,quantity:Number(input.quantity)},key,accountId),
       'Lagerbewegung gebucht.',{reportWriteRejection:true})}>
       {selected&&<p id="warehouse-booking-details" className="wide booking-details">{selected.label}
         {maximum ? <> · <strong id="warehouse-booking-quantity">Noch {maximum} buchbar</strong></> : null}

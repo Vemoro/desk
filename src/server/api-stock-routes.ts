@@ -26,7 +26,7 @@ export function registerStockRoutes({get,action,readListCursor,movementCursor}:S
     pageOrder:'Zeitpunkt absteigend, ID',
     queryParameters:{cursor:movementCursor},
   });
-  action('POST','/movements','Lagerbewegung erfassen',movementInput,({actor,requestKey},input)=>createMovement(input,actor.id,requestKey),{keyed:true});
+  action('POST','/movements','Lagerbewegung erfassen',movementInput,({actor,requestKey},input)=>createMovement(input,actor.id,requestKey),{keyed:true,expectAccount:true});
   action('POST','/movements/{id}/corrections','Wareneingang oder Verbrauch korrigieren',movementCorrection,({path,actor,requestKey},input)=>
     correctMovement(path[1],input,actor.id,requestKey),{keyed:true});
 
