@@ -36,8 +36,8 @@ export function normalizeChecklistCards(cards:ChecklistInput['cards']) {
 }
 
 export async function saveChecklist(query:Query,projectId:string,source:string,cards:ChecklistInput['cards']) {
-  // Dieselbe Projektsperre wie bei Kartenänderungen, in stabiler Reihenfolge für Übernahmen in beide Richtungen.
-  const projects=await rows<{id:string}>(query,'SELECT id FROM projects WHERE id IN ($1,$2) ORDER BY id FOR UPDATE',
+  // Serialisiert Kartenänderungen, ohne die Fremdschlüsselprüfung beim Schreiben des Kalkulationsverlaufs zu blockieren.
+  const projects=await rows<{id:string}>(query,'SELECT id FROM projects WHERE id IN ($1,$2) ORDER BY id FOR NO KEY UPDATE',
     [projectId,source]);
   if(projects.length!==2) throw new DeskError(404,'Quell- oder Zielprojekt nicht gefunden.');
   const sourceTasks=await rows<{id:string;name:string}>(query,`

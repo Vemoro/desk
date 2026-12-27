@@ -1,9 +1,10 @@
 import { expect,test } from 'bun:test';
 import { handle } from '../src/server/api';
 import { createAccount,createToken } from '../src/server/auth';
+import { recordCalculationChanges } from '../src/server/calculation-line-history';
 import { projectResponse } from '../src/server/contracts';
 import { createProject,createTask,saveCore } from '../src/server/core';
-import { db,rows } from '../src/server/db';
+import { db,first,rows } from '../src/server/db';
 import { required } from '../src/server/errors';
 
 if(!new URL(process.env.DATABASE_URL!).pathname.endsWith('_test')) {
@@ -174,6 +175,48 @@ test('Ein Fehler beim Schreiben des Kalkulationsverlaufs rollt auch Projekt und 
   expect(await projectsFor(contact.id)).toEqual([{id:saved.id}]);
   expect(await tasks(saved.id)).toHaveLength(input.preparation.cards.length);
   expect(await lines(saved.id)).toHaveLength(input.preparation.lines.length);
+});
+
+test('Projektvorbereitung und gleichzeitige Kalkulationsbearbeitung enden mit Quellkonflikt statt Deadlock',async()=>{
+  const {owner,source,contact,preparation,input}=await fixture();
+  const {id:line_id,...previous_state}=preparation.lines[0];
+  const current_state={...previous_state,unit_cents:previous_state.unit_cents+100};
+  const locked=Promise.withResolvers<number>();
+  const finishEdit=Promise.withResolvers<void>();
+  const edit=db.begin(async transaction=>{
+    await transaction.unsafe("SET LOCAL lock_timeout='3s'");
+    const {pid}=required(await first<{pid:number}>(transaction,'SELECT pg_backend_pid() AS pid'));
+    // Dieselbe Sperre und dieselbe Verlaufsbuchung wie beim Ändern der Kalkulationsposition.
+    await transaction.unsafe('SELECT id FROM lines WHERE id=$1 FOR UPDATE',[line_id]);
+    await transaction.unsafe('UPDATE lines SET unit_cents=$2 WHERE id=$1',[line_id,current_state.unit_cents]);
+    locked.resolve(pid);
+    await finishEdit.promise;
+    await recordCalculationChanges(transaction,source.id,owner.actor.id,'updated',[{line_id,previous_state,current_state}]);
+  });
+  void edit.catch(error=>locked.reject(error));
+  const pid=await locked.promise;
+  const prepared=request('projects',owner.token,input,crypto.randomUUID());
+  try {
+    let waiting=false;
+    const deadline=Date.now()+2500;
+    while(!waiting && Date.now()<deadline) {
+      waiting=Boolean(await first(db,`
+        SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
+        AND $1::integer=ANY(pg_blocking_pids(pid)) AND query LIKE '%FROM lines WHERE project_id=%'
+      `,[pid]));
+      if(!waiting) await Bun.sleep(20);
+    }
+    expect(waiting).toBe(true);
+  } finally {
+    finishEdit.resolve();
+    await Promise.allSettled([edit,prepared]);
+  }
+  await edit;
+  const conflict=await prepared;
+  expect(conflict.status,await conflict.clone().text()).toBe(409);
+  expect(await conflict.json()).toMatchObject({code:'calculation_copy_source_changed'});
+  expect(await projectsFor(contact.id)).toEqual([]);
+  expect(await lines(source.id)).toContainEqual({id:line_id,...current_state});
 });
 
 test('Projektvorbereitung erlaubt Teilauswahlen und weist ungültige Vorgänge ab',async()=>{

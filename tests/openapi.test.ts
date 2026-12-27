@@ -211,6 +211,8 @@ test('OpenAPI beschreibt bestätigte Aufgaben und Kalkulationswerte bei der Proj
   expect(validate({...ordinary,preparation:{source_project_id,cards:[card]}})).toBe(true);
   expect(validate({...ordinary,preparation:{source_project_id,lines:[line]}})).toBe(true);
   expect(validate({...ordinary,preparation:{source_project_id,cards:[card],lines:[line]}})).toBe(true);
+  expect(validate({...ordinary,preparation:{source_project_id}})).toBe(false);
+  expect(validate({...ordinary,preparation:{source_project_id,cards:[],lines:[]}})).toBe(false);
   expect(validate({...ordinary,preparation:{source_project_id,cards:[{...card,status:'done'}]}})).toBe(false);
   expect(validate({...ordinary,preparation:{source_project_id,lines:[{...line,quantity:0}]}})).toBe(false);
   expect(byPath.has('/paths/~1projects~1{id}/patch'+body+'/properties/preparation')).toBe(false);
