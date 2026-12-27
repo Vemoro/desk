@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { reservationBatchLimit } from '../reservation-batch';
 import { api, ApiError, inventoryName, moment, name, type Row } from './client';
 import { Field } from './field';
@@ -51,11 +51,12 @@ function BatchPreview({rows}:{rows:BatchRow[]}) {
 
 type Availability={kind:'checking'|'available'|'outdated'} | {kind:'conflict'|'failed';message:string};
 
-function useBatchAvailability(draft:BatchDraft,scope:string,accountId:string,projectId:string) {
+function useBatchAvailability(draft:BatchDraft,scope:string,accountId:string,projectId:string,run:Run) {
   const [restored]=useState(()=>hasPendingWrite(scope));
   const [attempt,setAttempt]=useState(0);
   const [state,setState]=useState<Availability>({kind:restored?'outdated':'checking'});
   const hintId=useId();
+  const refreshPlanning=useEffectEvent(()=>{void run(async()=>{},undefined,{kind:'read'});});
 
   useEffect(()=>{
     if((restored && !attempt) || !draft.rows.length) return;
@@ -68,6 +69,8 @@ function useBatchAvailability(draft:BatchDraft,scope:string,accountId:string,pro
         if(error instanceof ApiError && (error.status===409 || error.status===404)) {
           const problem=identifyBatchConflict(error,draft.rows);
           setState({kind:'conflict',message:problem instanceof Error ? problem.message : error.message});
+          const reason=(error.data as {reason?:string}|undefined)?.reason;
+          if(reason!=='capacity') refreshPlanning();
         } else setState({kind:'failed',message:'Die Verfügbarkeit konnte nicht geprüft werden.'});
       },
     );
@@ -81,17 +84,23 @@ function useBatchAvailability(draft:BatchDraft,scope:string,accountId:string,pro
 
   const visible=draft.rows.length>0;
   const blocking=visible && (state.kind==='checking' || state.kind==='conflict' || state.kind==='outdated');
-  return {state,visible,blockedBy:blocking?hintId:undefined,hintId,retry,outdate:()=>setState({kind:'outdated'})};
+  return {state,attempt,visible,blockedBy:blocking?hintId:undefined,hintId,retry,outdate:()=>setState({kind:'outdated'})};
 }
 
-function BatchAvailability({state,hintId,retry}:{state:Availability;hintId:string;retry:()=>void}) {
-  if(state.kind==='checking') return <p id={hintId} role="status">Verfügbarkeit wird geprüft …</p>;
+function BatchAvailability({state,attempt,hintId,locked,retry}:{
+  state:Availability;attempt:number;hintId:string;locked:boolean;retry:()=>void;
+}) {
+  const progress=useRef<HTMLParagraphElement>(null);
+  useEffect(()=>{
+    if(attempt && state.kind==='checking') progress.current?.focus();
+  },[attempt,state.kind]);
+  if(state.kind==='checking') return <p id={hintId} role="status" tabIndex={-1} ref={progress}>Verfügbarkeit wird geprüft …</p>;
   if(state.kind==='available') return <p id={hintId} role="status">Die Auswahl wäre nach aktuellem Stand buchbar.</p>;
   return <div>
     <p id={hintId} role={state.kind==='outdated'?'status':'alert'} className={state.kind==='outdated'?'subtle':'inline-error'}>
       {state.kind==='conflict' || state.kind==='failed' ? state.message : 'Die Vorschau ist nicht mehr aktuell.'}
     </p>
-    <button type="button" onClick={retry}>Verfügbarkeit erneut prüfen</button>
+    <button type="button" disabled={locked} onClick={retry}>Verfügbarkeit erneut prüfen</button>
   </div>;
 }
 
@@ -99,7 +108,7 @@ function BatchDialog({draft,scope,accountId,projectId,run,fallbackFocus,dismiss,
   draft:BatchDraft;scope:string;accountId:string;projectId:string;run:Run;
   fallbackFocus:RefObject<HTMLElement|null>;dismiss:()=>void;onBooked:(outcome:BatchOutcome)=>void;
 }) {
-  const availability=useBatchAvailability(draft,scope,accountId,projectId);
+  const availability=useBatchAvailability(draft,scope,accountId,projectId,run);
 
   async function submit(serialized:string,key?:string) {
     const rows=readBatch(serialized);
@@ -123,17 +132,17 @@ function BatchDialog({draft,scope,accountId,projectId,run,fallbackFocus,dismiss,
   }
 
   return <FormDialog title="Vormerkungen fest reservieren" trigger={draft.trigger} dismiss={dismiss} fallbackFocus={fallbackFocus} focusFallbackAfterSave>{save=>
-    <Form fields={[]} caption="Festbuchung bestätigen" busyCaption="Auswahl wird fest reserviert …"
+    <Form key={availability.attempt} fields={[]} caption="Festbuchung bestätigen" busyCaption="Auswahl wird fest reserviert …"
       submitBlockedBy={draft.rows.length ? availability.blockedBy : 'reservation-batch-empty'} retryScope={scope}
       revealError rejectionStatuses={[400,403,409]}
       definitiveRetryCodes={['invalid_input','reservation_batch_conflict','reservation_batch_project_status']}
       retryNote="Bei der Wiederholung prüft Desk denselben Buchungsversuch mit der ursprünglichen Auswahl."
       prepare={()=>({selection:JSON.stringify(draft.rows)})}
       submit={(values,key)=>save(()=>submit(values.selection,key))}>
-      {({pendingValues})=><>
+      {({locked,pendingValues})=><>
         <BatchPreview rows={pendingValues ? readBatch(pendingValues.selection) : draft.rows}/>
         {!pendingValues && availability.visible && <BatchAvailability
-          state={availability.state} hintId={availability.hintId} retry={availability.retry}/>}
+          state={availability.state} attempt={availability.attempt} hintId={availability.hintId} locked={locked} retry={availability.retry}/>}
       </>}
     </Form>
   }</FormDialog>;

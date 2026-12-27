@@ -86,10 +86,14 @@ for(const mobile of [false,true]) {
   });
 }
 
-test('Vorabprüfung erkennt eine inzwischen verschobene Vormerkung ohne Festbuchung',async({page})=>{
+test('Vorabprüfung lädt nach einer verschobenen Vormerkung die aktuelle Auswahl',async({page})=>{
   const {headers,equipment,staff,get}=await prepare(page,'2028-07-19');
   const writes:string[]=[];
-  page.on('request',request=>{if(request.url().endsWith('/reservations/confirm')) writes.push(request.method());});
+  const previews:{id:string;revision:string}[][]=[];
+  page.on('request',request=>{
+    if(request.url().endsWith('/reservations/confirm')) writes.push(request.method());
+    if(request.url().endsWith('/reservations/preview')) previews.push(request.postDataJSON().reservations);
+  });
   await selectCase(page).check();
   await selectPerson(page).check();
   const periodPath='/api/v1/reservations/'+equipment.id+'/period';
@@ -108,6 +112,19 @@ test('Vorabprüfung erkennt eine inzwischen verschobene Vormerkung ohne Festbuch
   for(const row of [equipment,staff]) {
     expect(reservations.find((entry:{id:string})=>entry.id===row.id).status).toBe('tentative');
   }
+
+  await page.keyboard.press('Escape');
+  await expect(batchDialog(page)).toHaveCount(0);
+  await expect(page.getByRole('checkbox',{name:/Montagekoffer.*13:00.*14:00.*auswählen/})).toBeVisible();
+  await selectCase(page).check();
+  await selectPerson(page).check();
+  await bookButton(page).press('Enter');
+  await expect(batchDialog(page).getByText(/13:00.*14:00/)).toBeVisible();
+  await expect(bookable(page)).toBeVisible();
+  expect(previews).toHaveLength(2);
+  expect(previews[0]).toContainEqual({id:equipment.id,revision});
+  expect(previews[1]).toContainEqual({id:equipment.id,revision:(await shifted.json()).revision});
+  expect(writes).toEqual([]);
 });
 
 test('Nach Antwortverlust und Neuladen bestätigt Desk denselben Buchungsvorgang',async({page})=>{
@@ -236,6 +253,14 @@ test('Ein erneuter Verfügbarkeitscheck bucht nicht und eine Konkurrenzbuchung w
   for(const row of [equipment,staff]) {
     expect(reservations.find((entry:{id:string})=>entry.id===row.id).status).toBe('tentative');
   }
+
+  const released=await page.request.patch('/api/v1/reservations/'+competing.id,{headers,data:{status:'released'}});
+  expect(released.status(),await released.text()).toBe(200);
+  await dialog.getByRole('button',{name:'Verfügbarkeit erneut prüfen',exact:true}).click();
+  await expect(bookable(page)).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(confirmBooking(page)).toBeEnabled();
+  expect(sequence).toEqual(['preview','preview','confirm','preview']);
 });
 
 test('Die lange Smartphone-Vorschau erreicht das Auswahlmaximum und ihre Aktionen',async({page})=>{
