@@ -23,7 +23,7 @@ test -e .env || cp .env.example .env
 bun install --frozen-lockfile
 ```
 
-In `.env`, verify the local `DATABASE_URL` and set `DESK_AUTH_SECRET` to a new random value of at least 32 characters. For example, generate one using `openssl rand -hex 32`. Keep `.env` out of your commit. Wait for PostgreSQL to accept connections, then migrate and create a local administrator.
+In `.env`, verify the local `DATABASE_URL` and set `DESK_AUTH_SECRET` to a new random value of at least 32 characters. For example, generate one using `openssl rand -hex 32`. Keep `.env` out of your commit. Wait for PostgreSQL to accept connections, then migrate and create a local administrator. Use a password with 12 to 200 characters.
 
 ```bash
 bun run migrate
