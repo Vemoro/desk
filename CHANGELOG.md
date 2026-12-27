@@ -12,11 +12,17 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 - Sind beim Abrechnen oder Absagen noch Kanban-Aufgaben offen, zeigt Desk ihre Anzahl im Bestätigungsdialog. Die Karten bleiben im Projekt erhalten. Aufgaben mit Termin fallen nach dem Wechsel aus **Fällige Aufgaben** in der Übersicht. [Desk-Anleitung](docs/desk.md#ein-auftrag)
 - Lege ein Projekt direkt beim geöffneten Kontakt an. Desk übernimmt den Kontakt in das Projektformular.
 
+- Lade die sichtbaren Aufgaben des geöffneten Projekt-Kanbans als CSV herunter. Die Datei enthält Aufgabe, Status, Zuständigkeit und Termin in der gefilterten Kartenreihenfolge.
+- Filtere Kontakte danach, ob ihnen Projekte zugeordnet sind. Suche und CSV-Download verwenden die gleichen Treffer.
+
 ### Wochen- und Ressourcenplanung
 
 - Die Buchungssuche bleibt beim Wechsel zum Projekt erhalten. Über die Uhrzeit eines Einsatzes gelangst du direkt zur passenden Reservierung.
 - Lade gefilterte Wochenbuchungen als CSV herunter. Für die eigenen fest reservierten Personaleinsätze gibt es eine Kalenderdatei im ICS-Format. Die Kalendereinträge bilden den Stand zum Zeitpunkt des Exports ab.
 - Wähle im Projekt mehrere Vormerkungen aus und prüfe sie gemeinsam, bevor du sie fest buchst. Bei einem Konflikt bucht Desk keine der ausgewählten Vormerkungen fest.
+
+- Übernimm ausgewählte Kalkulationspositionen aus einem anderen Projekt. In der Vorschau siehst du Art, Menge, Netto-Einzelpreis und Summe.
+- Bei abgelehnten Materialreservierungen zeigt Desk die im geprüften Zeitraum verfügbare und die benötigte Menge.
 
 ### Projektlager
 
@@ -26,9 +32,12 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 - Lade den gefilterten Bestand je Lagerort als CSV herunter. Ist ein Mindestbestand hinterlegt, enthält die Datei auch den Mindestwert und die Fehlmenge.
 - Wähle unter **Offene Ausgaben** die Aktion **Rückgabe erfassen**. Bei einem neuen Entwurf wählt Desk die zugehörige Reservierung im Buchungsformular aus. Prüfe die Menge und buche die Rückgabe.
 
+- Erkenne offene Geräterückgaben ab dem geplanten Einsatzende und grenze die Liste darauf ein.
+- Öffne im Lagerjournal beide Buchungen einer Umlagerung gemeinsam, auch wenn ein Filter eine der Buchungen in der Liste ausblendet.
+
 ### Aktualisierung
 
-Sichere die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im Laufzeit-Image die Migrationen `022_kanban_checklist_requests.sql`, `023_warehouse_transfers.sql`, `024_stock_minimums.sql` und `025_stock_counts.sql` an. Die neuen Vorgangsbelege stellen sicher, dass ein erneuter Sendeversuch für dieselbe bereits gespeicherte Übernahme dieselben Karten bestätigt. Für den Rückwechsel zu 0.4.0.0 verwende die passende Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
+Sichere die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im Laufzeit-Image die Migrationen `022_kanban_checklist_requests.sql`, `023_warehouse_transfers.sql`, `024_stock_minimums.sql`, `025_stock_counts.sql` und `026_calculation_copy_requests.sql` an. Vorgangsbelege erkennen einen wiederholten Sendeversuch für bereits gespeicherte Kanban- oder Kalkulationsübernahmen. Für den Rückwechsel zu 0.4.0.0 verwende die passende Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)
 
 Die PWA-Abnahme auf einem echten iPhone, die Live-Abnahmen an Haben und Zammad für diesen Stand sowie der lesende Abruf projektbezogener Ist-Kosten aus Haben bleiben offen. Ist-Kosten lassen sich in Desk weiter per CSV übernehmen oder manuell zuordnen. [iPhone-Abnahme](https://github.com/Vemoro/desk/issues/85) · [Haben-Ist-Kosten](https://github.com/Vemoro/desk/issues/6)
 
