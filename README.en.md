@@ -1,6 +1,26 @@
-# Desk
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/marke/desk-logo-dunkel.svg">
+  <img src="docs/marke/desk-logo-hell.svg" alt="Desk" width="200">
+</picture>
 
-Desk is open-source project management for small teams that organise client work on their own server. It brings enquiries, contacts, Kanban tasks, staff and equipment reservations, project stock and actual costs together. A sample office installation shows how those pieces fit together. [Download the short demo (MP4, German)](docs/media/desk-kurzdemo.mp4)
+# Vemoro Desk
+
+**Desk is self-hosted project and resource planning for small service teams.** Keep client enquiries, Kanban tasks, staff and equipment bookings, stock movements and project costs together, from the first contact to the invoice reference. Desk is open source under [AGPL-3.0-only](LICENSE).
+
+[Deutsche README](README.md) · [Product site](https://vemoro.de/en/desk/) · [Video demo](#see-desk-in-action) · [Latest stable release](https://github.com/Vemoro/desk/releases/latest) · [Quickstart](#get-started) · [Contributing](CONTRIBUTING.en.md)
+
+## See Desk in action
+
+The [41-second workflow demo (MP4)](docs/media/desk-project-workflow-v0.4.0.0.mp4) follows a job in Desk 0.4.0.0 from a new contact through tasks, resources, stock and actual costs to the invoice reference. The recording is silent, with a German interface and English captions.
+
+The [34-second office installation walkthrough (MP4)](docs/media/desk-kurzdemo.mp4) shows the project views in Desk 0.3.0.0 with German captions. Both videos use fictional data.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/controlling-dunkel.png">
+  <img src="docs/screenshots/controlling-hell.png" alt="Desk 0.4.0.0 compares planned purchases with a recorded cost for a sample event project." width="960">
+</picture>
+
+[Mobile stock view](docs/screenshots/projektlager-hell-handy.png) · [More application screenshots](docs/desk.md#ansichten)
 
 ## Features
 
@@ -13,10 +33,16 @@ Desk is open-source project management for small teams that organise client work
 | **Communication** | Keep external links and notes on the project. Connect Zammad to work with linked tickets, add internal notes and send replies with a PDF attachment. |
 | **Team and API** | Assign administrator and team member roles, sign in with a password or passkey and install Desk as a web app on Android or Windows. Connect other tools through the versioned REST API with OpenAPI and revocable tokens. |
 
+## Optional integrations
+
+Desk runs independently. With a supported [Haben](https://haben.app/) connection, Desk can prepare quote drafts, read quote status and sync individually linked contacts when requested. Send quotes and issue invoices in Haben or your chosen billing system. Desk stores their references on the project.
+
+Connect [Zammad](https://zammad.com/) to create or link tickets, read conversations, add internal notes and send replies with PDF attachments. Project costs can be imported from CSV or recorded manually. Direct import of actual costs from Haben awaits its read API. [Cost integration status](https://github.com/Vemoro/desk/issues/6)
+
 ## Get started
 
 1. Download the source archive and `SHA256SUMS` from the [latest stable release](https://github.com/Vemoro/desk/releases/latest). Verify the archive before extracting it.
 2. Follow the [standalone Docker Compose setup](docs/installation.md#eigenständiger-start-mit-docker-compose) in the extracted version. The guide is in German and includes the configuration, database migration and first administrator account.
 3. Open Desk and create a contact and a project. Use the Kanban board and add staff or stock reservations as needed.
 
-Desk runs independently. Connect a supported Haben instance to create quote drafts, read quote status and sync linked contacts. Quotes are sent and invoices are issued in Haben or your billing system. [Installation options](docs/installation.md) · [English product documentation](https://vemoro.de/en/desk/documentation/) · [German README](README.md) · [AGPL-3.0-only licence](LICENSE)
+[English product documentation](https://vemoro.de/en/desk/documentation/) · [Local development quickstart](CONTRIBUTING.en.md#run-a-local-copy) · [Roadmap](docs/roadmap.en.md) · [Private security reporting](SECURITY.en.md)
