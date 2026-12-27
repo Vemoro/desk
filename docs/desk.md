@@ -219,6 +219,12 @@ Unter **Projektlager → Bestand je Lagerort** öffnet **Lagerort umbenennen** d
 
 Bei einem Änderungskonflikt zeigt Desk den gespeicherten Namen und lässt deinen Entwurf im Feld stehen. Mit **Aktuellen Namen übernehmen** legst du den angezeigten Namen als neuen Ausgangsstand fest. Erst **Namen speichern** versucht die Änderung erneut. Mit **Schließen** oder Escape brichst du die Bearbeitung ab.
 
+### Offene Ausgaben ab Einsatzende finden
+
+Im **Projektlager** zeigt **Offene Ausgaben** den Hinweis **Einsatzende erreicht**, sobald der geplante Zeitraum einer noch offenen Geräteausgabe endet. Das gilt auch bei abgesagten Projekten. Aktiviere **Nur ab Einsatzende**, um diese Ausgaben anzuzeigen. Der Filter wirkt gemeinsam mit Projekt, Lagerort und Artikel. Die Liste aktualisiert sich beim Erreichen des Einsatzendes und bei der Rückkehr zum Tab.
+
+Die Zeile zeigt die noch ausgegebene Menge. Wähle **Rückgabe erfassen**, um die passende Reservierung im Buchungsformular zu öffnen.
+
 ### Ist-Kosten filtern
 
 In **Ist-Kosten** lassen sich Belege nach Referenz oder Bezeichnung suchen und zugleich nach Quelle und Projektzuordnung filtern. Wählst du unter **Zuordnung filtern** den Eintrag **Ohne Zuordnung** und weist einem Beleg ein Projekt zu, verschwindet er aus der gefilterten Liste. Die Filter bleiben gesetzt. **Filter zurücksetzen** zeigt wieder alle Belege. Die Spalte **Kostenstelle** zeigt den am Beleg gespeicherten Wert. Bei einem Beleg ohne Kostenstelle steht dort „–“. Eine manuelle Projektzuordnung ändert diesen Belegwert nicht.
