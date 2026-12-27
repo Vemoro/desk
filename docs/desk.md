@@ -259,6 +259,8 @@ Bei einem Änderungskonflikt zeigt Desk den gespeicherten Namen und lässt deine
 
 ### Offene Ausgaben ab Einsatzende finden
 
+In der **Übersicht** zählt **Offene Ausgaben ab Einsatzende** Reservierungen projektübergreifend, sobald ihr Einsatz beendet und mindestens ein Gerät noch ausgegeben ist. Auch freigegebene Reservierungen bleiben sichtbar. Wähle die Kennzahl, um die gefilterte Liste im **Projektlager** zu öffnen. Nach einer Teilrückgabe gehört die Reservierung weiter zur Zahl, bis alle Geräte zurück sind.
+
 Im **Projektlager** zeigt **Offene Ausgaben** den Hinweis **Einsatzende erreicht**, sobald der geplante Zeitraum einer noch offenen Geräteausgabe endet. Das gilt auch bei abgesagten Projekten. Aktiviere **Nur ab Einsatzende**, um diese Ausgaben anzuzeigen. Der Filter wirkt gemeinsam mit Projekt, Lagerort und Artikel. Die Liste aktualisiert sich beim Erreichen des Einsatzendes und bei der Rückkehr zum Tab.
 
 Die Zeile zeigt die noch ausgegebene Menge. Wähle **Rückgabe erfassen**, um das Buchungsformular zu öffnen. Für einen neuen Entwurf übernimmt Desk die passende Reservierung. Bei einem offenen Sendeversuch zeigt Desk dessen ursprüngliche Angaben.

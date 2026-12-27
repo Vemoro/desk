@@ -8,6 +8,7 @@ import type { Data } from './projects';
 import { Form, Panel, Pill, Table } from './widgets';
 import { useLocalDayWithFocus } from './local-day';
 import { DashboardTasks, dashboardOpenTasks } from './dashboard-tasks';
+import { endedCheckoutsPath, useOpenCheckouts } from './warehouse-checkouts';
 
 export function BuildInfo() {
   const [copyStatus,setCopyStatus]=useState('');
@@ -48,13 +49,19 @@ export function Dashboard({data,accountId,select,open}:{data:Data;accountId:stri
   const today=useLocalDayWithFocus(taskList,periodField);
   const openTasks=dashboardOpenTasks(data.tasks,new Set(active.map(project=>project.id)));
   const overdueCount=openTasks.filter(({due})=>due && due<today).length;
+  const {checkouts,now}=useOpenCheckouts(data.reservations);
+  const endedCheckouts=checkouts.filter(({deadline})=>deadline<=now).length;
   const metrics=[
     ['Aktive Projekte',active.length],['Offene Aufgaben',data.tasks.filter((task)=>task.status!=='done').length],
     ['Überfällige Aufgaben',overdueCount],
     ['Feste Reservierungen',data.reservations.filter((entry)=>entry.status==='firm').length],['Kosten ohne Zuordnung',data.costs.filter((entry)=>!entry.project_id).length],
   ];
   return <>
-    <div className="metrics dashboard-metrics">{metrics.map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
+    <div className="metrics dashboard-metrics">{metrics.map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+      <a className="metric dashboard-metric-link" href={`#warehouse/${endedCheckoutsPath}`}>
+        <span>Offene Ausgaben ab Einsatzende</span><strong>{endedCheckouts}</strong>
+      </a>
+    </div>
     <Panel title="Aktive Projekte" action={<button className="primary" onClick={open}>Alle Projekte</button>}>
       <Table headers={['Projekt','Kontakt','Status','Termin']} rows={active.map((row)=>({key:row.id,cells:[
         <button className="text-button" onClick={()=>select(row.id)}>{row.name}</button>,name(data.contacts,row.contact_id),<Pill label={projectStages[row.stage]} tone="accent"/>,calendarDate(row.due),
