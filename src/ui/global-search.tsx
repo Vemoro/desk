@@ -1,20 +1,26 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { zammadTicketUrl } from '../zammad-ticket-url';
 import { calendarDate, type Row } from './client';
 import { phoneMatcher } from './contact-search';
 import { Field } from './field';
 import { Icon } from './icons';
 import { sections, type Section } from './navigation-targets';
+import type { ProjectView } from './project-views';
 
-export type SearchTarget = {section:Section;id?:string};
+export type SearchTarget = {section:Section;id?:string;view?:ProjectView};
 type SearchItem = SearchTarget & {label:string;detail:string;phone?:string|null};
 
-function searchItems(allowed:Section[],projects:Row[],contacts:Row[]) {
+function searchItems(allowed:Section[],projects:Row[],contacts:Row[],query:string) {
   const names=new Map(contacts.map(contact=>[contact.id,contact.name]));
   const items:SearchItem[]=allowed.map(section=>({section,label:sections[section][0],detail:'Arbeitsbereich'}));
-  items.push(...projects.map(project=>({section:'projects' as const,id:project.id,label:project.name,
-    detail:['Projekt',names.get(project.contact_id),project.cost_center,project.offer_ref,
-      project.invoice_ref && `Rechnung ${project.invoice_ref}`,
-      project.due && calendarDate(project.due)].filter(Boolean).join(' · ')})));
+  items.push(...projects.map((project):SearchItem=>{
+    const ticketMatch=project.zammad_ticket_origin && project.zammad_ticket_id &&
+      query===zammadTicketUrl(project.zammad_ticket_origin,project.zammad_ticket_id);
+    return {section:'projects',id:project.id,label:project.name,view:ticketMatch?'communication':undefined,
+      detail:['Projekt',names.get(project.contact_id),project.cost_center,project.offer_ref,
+        project.invoice_ref && `Rechnung ${project.invoice_ref}`,
+        project.due && calendarDate(project.due),ticketMatch && 'Kommunikation · Zammad-Ticket'].filter(Boolean).join(' · ')};
+  }));
   items.push(...contacts.map(contact=>({section:'contacts' as const,id:contact.id,label:contact.name,phone:contact.phone,
     detail:['Kontakt',contact.email,contact.phone].filter(Boolean).join(' · ')})));
   const counts=new Map<string,number>();
@@ -34,10 +40,11 @@ export function GlobalSearch({allowed,projects,contacts,stale,dismiss,select}:{
   const search=useRef<HTMLInputElement>(null);
   const resultList=useRef<HTMLUListElement>(null);
   const [query,setQuery]=useState('');
-  const term=query.trim().toLocaleLowerCase('de');
+  const trimmed=query.trim();
+  const term=trimmed.toLocaleLowerCase('de');
   const matchesPhone=phoneMatcher(term);
-  const matches=searchItems(allowed,term?projects:[],term?contacts:[]).filter(item=>
-    `${item.label} ${item.detail}`.toLocaleLowerCase('de').includes(term) || matchesPhone(item.phone));
+  const matches=searchItems(allowed,term?projects:[],term?contacts:[],trimmed).filter(item=>
+    item.view==='communication' || `${item.label} ${item.detail}`.toLocaleLowerCase('de').includes(term) || matchesPhone(item.phone));
   const visible=matches.slice(0,40);
 
   useEffect(()=>{

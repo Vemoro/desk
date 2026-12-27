@@ -169,3 +169,79 @@ test.describe('Globale Kontaktsuche am Smartphone',()=>{
     await expect(page.getByRole('main')).toBeFocused();
   });
 });
+
+
+test('Ein Zammad-Ticketlink findet Projekte nur mit exakt bestätigter Adresse und ID',async({page})=>{
+  const address='https://support.example.test';
+  const baseProject={name:'Büroinstallation Westflügel',stage:'complete',zammad_ticket_id:42};
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[
+    {...baseProject,id:'muster-buero',zammad_ticket_origin:address},
+    {...baseProject,id:'andere-instanz',zammad_ticket_origin:'https://andere.example.test'},
+    {...baseProject,id:'unbestaetigt',name:'Ohne bestätigte Adresse',zammad_ticket_origin:null},
+    {...baseProject,id:'andere-id',name:'Andere Ticket-ID',zammad_ticket_id:420,zammad_ticket_origin:address},
+    {...baseProject,id:'lokale-instanz',name:'Lokales Testprojekt',zammad_ticket_origin:'http://localhost:3080'},
+  ]}));
+  await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:false,haben:false}}));
+  await signIn(page);
+  await page.getByRole('button',{name:'Suchen in Desk',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Desk durchsuchen'});
+  const input=dialog.getByRole('searchbox');
+  const results=dialog.getByRole('list',{name:'Suchtreffer'}).getByRole('button');
+  const requests:string[]=[];
+  page.on('request',request=>requests.push(request.url()));
+
+  for(const query of [
+    'https://fremd.example.test/#ticket/zoom/42',
+    'https://support.example.test/#ticket/zoom/4',
+    'https://support.example.test/#ticket/zoom/42/7',
+    'https://support.example.test/weitere-app/#ticket/zoom/42',
+    'https://benutzer@support.example.test/#ticket/zoom/42',
+    'https://support.example.test/?filter=test#ticket/zoom/42',
+  ]) {
+    await input.fill(query);
+    await expect(dialog.getByText('Keine passenden Treffer.')).toBeVisible();
+  }
+  await input.fill('https://andere.example.test/#ticket/zoom/42');
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toHaveAccessibleName(/Büroinstallation Westflügel.*Kommunikation/);
+  await input.press('Enter');
+  await expect(page).toHaveURL(/#projects\/andere-instanz\/communication$/);
+  await page.getByRole('button',{name:'Suchen in Desk',exact:true}).click();
+  requests.length=0;
+  await input.fill('http://localhost:3080/#ticket/zoom/42');
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toHaveAccessibleName(/Lokales Testprojekt.*Kommunikation/);
+  await input.fill('  https://support.example.test/#ticket/zoom/42  ');
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toHaveAccessibleName(/Büroinstallation Westflügel.*Kommunikation/);
+  expect(requests).toEqual([]);
+
+  await input.press('Enter');
+  await expect(page).toHaveURL(/#projects\/muster-buero\/communication$/);
+  await expect(page.getByRole('link',{name:'Kommunikation',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
+test.describe('Ticketlinks in der Smartphone-Suche',()=>{
+  test.use({viewport:{width:390,height:844},hasTouch:true});
+
+  test('Ticketlink öffnet Kommunikation über den mobilen Sucheinstieg',async({page})=>{
+    await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[
+      {id:'muster-veranstaltung',name:'Veranstaltungsbetreuung im Kulturhaus',stage:'running',zammad_ticket_id:9,
+        zammad_ticket_origin:'https://andere.example.test'},
+    ]}));
+    const problem='Dieses Ticket gehört zu einer anderen Zammad-Adresse.';
+    await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
+    await page.route('**/api/v1/projects/muster-veranstaltung/zammad',route=>route.fulfill({json:{articles:[],outgoing:[],problem}}));
+    await signIn(page);
+    await page.getByRole('button',{name:'Menü',exact:true}).tap();
+    await page.getByRole('button',{name:'Suchen in Desk',exact:true}).tap();
+    const dialog=page.getByRole('dialog',{name:'Desk durchsuchen'});
+    await dialog.getByRole('searchbox').fill('https://andere.example.test/#ticket/zoom/9');
+    await dialog.getByRole('button',{name:/Veranstaltungsbetreuung im Kulturhaus.*Kommunikation/}).tap();
+    await expect(page).toHaveURL(/#projects\/muster-veranstaltung\/communication$/);
+    await expect(page.getByRole('link',{name:'Kommunikation',exact:true})).toHaveAttribute('aria-current','page');
+    await expect(page.getByRole('main')).toBeFocused();
+    await expect(page.getByText(problem,{exact:true})).toBeVisible();
+  });
+});

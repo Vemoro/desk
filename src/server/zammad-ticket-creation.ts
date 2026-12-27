@@ -1,3 +1,4 @@
+import { zammadTicketUrl } from '../zammad-ticket-url';
 import { z } from 'zod';
 import { ticketId, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
 import { db, first, type Query } from './db';
@@ -102,12 +103,12 @@ function finishTicketCreation(projectId:string,id:string,remote:Remote,ticket:z.
     const current=await projectTicketLink(projectId,transaction);
     const creation=await readTicketCreation(projectId,transaction);
     if(current.ticketId===ticket.id && current.origin===remote.origin) {
-      return {...ticket,revision:current.revision,url:remote.origin+'/#ticket/zoom/'+ticket.id};
+      return {...ticket,revision:current.revision,url:zammadTicketUrl(remote.origin,ticket.id)};
     }
     if(current.ticketId || creation?.id!==id) throw changedCreation();
     const {revision}=await writeTicketLink(transaction,projectId,{ticketId:ticket.id,origin:remote.origin});
     await clearTicketCreation(projectId,id,transaction);
-    return {...ticket,revision,url:remote.origin+'/#ticket/zoom/'+ticket.id};
+    return {...ticket,revision,url:zammadTicketUrl(remote.origin,ticket.id)};
   });
 }
 
