@@ -42,6 +42,11 @@ test('Offene Ausgaben erreichen ihre Zeitgrenze mit gespeicherter Präzision',as
   const panel=await openCheckouts(page);
   const filter=panel.getByRole('checkbox',{name:'Nur ab Einsatzende',exact:true});
   const reached=panel.getByText('Einsatzende erreicht',{exact:true});
+  let bookings=0;
+  await page.route('**/api/v1/movements',route=>{
+    if(route.request().method()==='POST') bookings++;
+    return route.continue();
+  });
   await expect(filter).not.toBeChecked();
   await expect(reached).toHaveCount(1);
   await filter.press('Space');
@@ -61,11 +66,6 @@ test('Offene Ausgaben erreichen ihre Zeitgrenze mit gespeicherter Präzision',as
   await expect(panel.getByText('1 offene Ausgabe',{exact:true})).toBeVisible();
   const result=panel.getByRole('row').filter({has:page.getByText(second.name,{exact:true})});
   await expect(result.locator('[data-label="Ausgegeben"]')).toHaveText('1');
-  let bookings=0;
-  await page.route('**/api/v1/movements',route=>{
-    if(route.request().method()==='POST') bookings++;
-    return route.continue();
-  });
   await result.getByRole('button',{name:/Rückgabe erfassen/}).press('Enter');
   await expect(page.getByRole('combobox',{name:'Projektreservierung',exact:true})).toHaveValue('ende-mikro');
   await expect(page.getByRole('spinbutton',{name:'Menge',exact:true})).toBeFocused();

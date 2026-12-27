@@ -223,7 +223,7 @@ Bei einem Änderungskonflikt zeigt Desk den gespeicherten Namen und lässt deine
 
 Im **Projektlager** zeigt **Offene Ausgaben** den Hinweis **Einsatzende erreicht**, sobald der geplante Zeitraum einer noch offenen Geräteausgabe endet. Das gilt auch bei abgesagten Projekten. Aktiviere **Nur ab Einsatzende**, um diese Ausgaben anzuzeigen. Der Filter wirkt gemeinsam mit Projekt, Lagerort und Artikel. Die Liste aktualisiert sich beim Erreichen des Einsatzendes und bei der Rückkehr zum Tab.
 
-Die Zeile zeigt die noch ausgegebene Menge. Wähle **Rückgabe erfassen**, um die passende Reservierung im Buchungsformular zu öffnen.
+Die Zeile zeigt die noch ausgegebene Menge. Wähle **Rückgabe erfassen**, um das Buchungsformular zu öffnen. Für einen neuen Entwurf übernimmt Desk die passende Reservierung. Bei einem offenen Sendeversuch zeigt Desk dessen ursprüngliche Angaben.
 
 ### Ist-Kosten filtern
 
