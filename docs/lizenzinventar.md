@@ -101,7 +101,11 @@ Das Verzeichnis der installierten Abhängigkeiten ist größer als die Ausliefer
 
 - Nitro enthält bereits vorgebündelten Code aus `hookable` und `ufo`. Die beim Build verwendeten Module heißen `hookable.mjs` und `ufo.mjs`. Das Lockfile des Nitro-Quellstands ordnet sie `hookable 6.1.2` und `ufo 1.6.4` zu. [Nitro-Quellstand und Lockfile](https://github.com/nitrojs/nitro/blob/c7cf4fe9cc3b0f5a05ca4e48d0ad6d533b03e939/pnpm-lock.yaml)
 - Die Build-Ausgaben enthalten virtuelle Module mit Laufzeitcode von Vite 8.3.8 und Rolldown 1.2.19, darunter die Vorladehilfe von Vite und die Modulhelfer von Rolldown. Für deren Zuordnung sind `LICENSE.md` im Vite-Paket sowie `LICENSE` und `THIRD-PARTY-LICENSE` im Rolldown-Paket maßgebliche Quellen.
-- Das Basisimage enthält Bun und 80 Debian-Pakete. Diese Komponenten gehören in eine eigene Prüfung des vollständigen Container-Images. [Bun-Quellstand](https://github.com/oven-sh/bun/tree/a7733435cf40429e3b35c36072769df2052b80f1)
+- Das im November geprüfte Laufzeitimage enthielt Bun und 80 Debian-Pakete. Die aktuelle Laufzeitstufe verwendet das per Digest festgelegte offizielle Bun-Image für Alpine mit Paketupdates aus dem Alpine-Zweig 3.24. Die Build-Stufe verwendet weiterhin Bun 1.4.5 auf Debian. [Dockerfile](../Dockerfile) · [Bun-Quellstand](https://github.com/oven-sh/bun/tree/a7733435cf40429e3b35c36072769df2052b80f1) · [Offizielle Bun-Image-Varianten](https://bun.sh/docs/installation#image-variants)
+
+## Basisimage eines Veröffentlichungskandidaten prüfen
+
+Erfasse für das tatsächlich geprüfte Image Bun-Revision, Architektur und die Paketdaten aus `/lib/apk/db/installed`. Erfasse auch die entsprechenden Daten des ursprünglichen Laufzeit-Basisimages. Paketupdates verändern die oberste Dateisicht. Die früheren Paketstände können in mitgelieferten Schichten verbleiben. Der `c`-Eintrag je Alpine-Paket verweist auf den Aports-Commit und `o` auf das Quellpaket. Verwende diese Angaben, um die zugehörigen Lizenztexte, Quellarchive, Bauanweisungen und Patches zu bestimmen. In der Probe waren unter anderem BusyBox und APK Tools mit `GPL-2.0-only` enthalten. Halte die Nachweise und die Erfüllung der Quellcodepflichten für jede zur Veröffentlichung vorgesehene Architektur in Issue #50 fest. [Alpine-Paketdatenbank](https://pkgs.alpinelinux.org/packages) · [Alpine-Bauskripte](https://github.com/alpinelinux/aports) · [Issue #50](https://github.com/Vemoro/desk/issues/50)
 
 ## Befunde für die Auslieferung
 

@@ -1,0 +1,4 @@
+services:
+  desk:
+    build: !reset null
+    image: ${DESK_IMAGE:?DESK_IMAGE auf ein freigegebenes Desk-Image setzen}

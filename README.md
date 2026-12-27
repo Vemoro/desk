@@ -5,9 +5,9 @@
 
 # Den ganzen Auftrag im Blick.
 
-**Desk ist Projektverwaltung für kleine Teams, die Kundenaufträge auf dem eigenen Server organisieren.** Du erfasst Anfragen, planst Aufgaben, Personal und Material und behältst Lagerbestand und Projektkosten im Blick. Der Ablauf reicht vom ersten Kontakt bis zur dokumentierten Rechnungsreferenz.
+**Vemoro Desk ist Open-Source-Projektverwaltung für kleine Dienstleistungsteams, die Kundenaufträge auf dem eigenen Server organisieren.** Du erfasst Anfragen, planst Aufgaben, Personal und Material und behältst Lagerbestand und Projektkosten im Blick. Der Ablauf reicht vom ersten Kontakt bis zur dokumentierten Rechnungsreferenz.
 
-[Kurzdemo zur Büroinstallation herunterladen (MP4)](docs/media/desk-kurzdemo.mp4) · [Installation mit Docker Compose ohne Zammad](docs/installation.md#eigenständiger-start-mit-docker-compose) · [English overview](README.en.md)
+[English README](README.en.md) · [Produktseite](https://vemoro.de/desk/) · [Demo ansehen](#desk-in-der-praxis) · [Stabile Releases](https://github.com/Vemoro/desk/releases/latest) · [Installation mit Docker Compose](docs/installation.md#eigenständiger-start-mit-docker-compose) · [Mitwirken](CONTRIBUTING.md)
 
 [![Lizenz AGPL-3.0-only](docs/marke/badge-lizenz.svg)](LICENSE)
 [![Betrieb mit Docker](docs/marke/badge-betrieb.svg)](docs/installation.md)
@@ -52,6 +52,19 @@ In der Demo durchläuft der fiktive **Muster Auftragsservice** denselben Ablauf 
 
 [Projektverlauf](docs/desk.md#projektverlauf-ansehen) · [Wochenplanung](docs/desk.md#wochenplanung-öffnen) · [Web-App installieren](docs/desk.md#desk-als-web-app-installieren)
 
+## Desk in der Praxis
+
+Die [41-Sekunden-Demo eines vollständigen Auftrags (MP4)](docs/media/desk-project-workflow-v0.4.0.0.mp4) zeigt Desk 0.4.0.0 vom neuen Kontakt über Aufgaben, Ressourcen, Lager und Ist-Kosten bis zur Rechnungsreferenz. Die Aufnahme ist stumm, mit deutscher Oberfläche und englischen Einblendungen.
+
+Der [34-Sekunden-Rundgang durch eine Büroinstallation (MP4)](docs/media/desk-kurzdemo.mp4) zeigt die Projektansichten in Desk 0.3.0.0 mit deutschen Einblendungen. Beide Videos verwenden fiktive Daten.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/controlling-dunkel.png">
+  <img src="docs/screenshots/controlling-hell.png" alt="Desk 0.4.0.0 vergleicht geplante Einkaufskosten mit einem erfassten Beleg im Musterprojekt Veranstaltungsbetreuung." width="960">
+</picture>
+
+[Projektlager am Smartphone](docs/screenshots/projektlager-hell-handy.png) · [Weitere Ansichten und mobile Navigation](docs/desk.md#ansichten)
+
 ## Haben und Zammad
 
 | Anbindung | Zusammenspiel |
@@ -61,6 +74,8 @@ In der Demo durchläuft der fiktive **Muster Auftragsservice** denselben Ablauf 
 | **Eigenständiger Betrieb** | Desk führt Projekte, Kalkulation, Lager und Controlling mit manuellen Referenzen weiter. Vorgangslinks und Kommunikationsnotizen bleiben am Projekt. |
 
 [Haben](https://haben.app/) · [Haben-Anbindung in Desk](docs/desk.md#haben) · [Zammad-Anbindung in Desk](docs/desk.md#zammad)
+
+Projektbezogene Ist-Kosten kannst du per CSV übernehmen oder Belegen manuell zuordnen. Der direkte Abruf aus Haben hängt noch von dessen lesender Schnittstelle ab. [Stand der Haben-Kostenanbindung](https://github.com/Vemoro/desk/issues/6)
 
 ## Schnellstart
 

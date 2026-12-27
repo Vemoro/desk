@@ -56,20 +56,20 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     return ()=>cancelAnimationFrame(frame);
   },[searchFocus]);
 
-  function navigate(to:Section,id='') {
+  function navigate(to:Section,id='',targetView:ProjectView='overview') {
     setNotice({message:'',error:false});
     setSection(to);
     setDetailId(id);
-    setView('overview');
+    setView(targetView);
     setCardLink(undefined);
     setReservationLink(undefined);
     setWarehouseLink(undefined);
     setWarehouseOnlyEnded(false);
-    location.hash=id && to==='projects' ? projectHash(id) : id && to==='contacts' ? '#contacts/'+id : to;
+    location.hash=id && to==='projects' ? projectHash(id,targetView) : id && to==='contacts' ? '#contacts/'+id : to;
   }
 
   function searchNavigate(target:SearchTarget) {
-    navigate(target.section,target.id);
+    navigate(target.section,target.id,target.view);
     setSearchFocus({...target});
   }
 
