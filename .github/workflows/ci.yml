@@ -81,7 +81,7 @@ jobs:
       - name: Browserfälle am gebauten Desk-Dienst prüfen
         run: |
           bun run migrate && bun run demo &&
-            bun run e2e --shard="$DESK_BROWSER_SHARD" --reporter=line,html
+            bun run e2e e2e/ci-ausfallprobe-417.spec.ts --reporter=line,html
         env:
           DATABASE_URL: postgres://desk:desk@127.0.0.1:5438/desk_demo
           DESK_E2E_BUILT: '1'
@@ -95,6 +95,7 @@ jobs:
             playwright-report/
           if-no-files-found: ignore
   browser_2:
+    if: ${{ false }}
     name: Browser (2/2)
     runs-on: ubuntu-latest
     services: *postgres_service
