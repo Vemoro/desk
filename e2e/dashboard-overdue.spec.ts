@@ -67,7 +67,9 @@ test('Die Kennzahl zählt vor den Tabellenfiltern und aktualisiert sich um lokal
   await expect(rows.first()).toContainText('Abnahme vorbereiten');
   await expect(metric).toHaveText('11');
 
-  await expect(page.locator('.metrics').locator('a, button, input, select, textarea, [tabindex]')).toHaveCount(0);
+  const metricActions=page.locator('.dashboard-metrics').locator('a, button, input, select, textarea, [tabindex]');
+  await expect(metricActions).toHaveCount(1);
+  await expect(metricActions).toHaveAccessibleName(/^Offene Ausgaben ab Einsatzende/);
   await assignee.focus();
   await page.keyboard.press('Tab');
   await expect(period).toBeFocused();

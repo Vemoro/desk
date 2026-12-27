@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { microsecondsWithinMillisecond } from '../time';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { useOpenCheckouts } from './warehouse-checkouts';
 import { inventoryLabel, inventoryName, name } from './client';
 import { Field } from './field';
 import type { Data } from './projects';
@@ -9,39 +9,22 @@ import { WorkStatus } from './work-status';
 
 type Bookings=Data['reservations'];
 
-function checkoutDeadline(row:Bookings[number]) {
-  const submillisecond=row.ends_at_submillisecond ?? microsecondsWithinMillisecond(row.ends_at);
-  return Date.parse(row.ends_at)+Number(submillisecond>0);
-}
-
-function useCheckoutClock(deadlines:number[]) {
-  const [now,setNow]=useState(Date.now);
-  const next=deadlines.reduce((earliest,end)=>end>now ? Math.min(earliest,end) : earliest,Infinity);
-  useEffect(()=>{
-    const refresh=()=>setNow(Date.now());
-    const refreshVisible=()=>{if(document.visibilityState==='visible') refresh();};
-    const timer=Number.isFinite(next) ? window.setTimeout(refresh,Math.min(next-Date.now(),2_147_483_647)) : undefined;
-    window.addEventListener('focus',refresh);
-    document.addEventListener('visibilitychange',refreshVisible);
-    return ()=>{
-      window.clearTimeout(timer);
-      window.removeEventListener('focus',refresh);
-      document.removeEventListener('visibilitychange',refreshVisible);
-    };
-  },[next,now]);
-  return now;
-}
-
-export function OpenCheckouts({data,bookings,onReturn}:{data:Data;bookings:Bookings;onReturn:(id:string)=>void}) {
+export function OpenCheckouts({data,bookings,onReturn,initiallyOnlyEnded=false}:{
+  data:Data;bookings:Bookings;onReturn:(id:string)=>void;initiallyOnlyEnded?:boolean;
+}) {
   const [projectFilter,setProjectFilter]=useState('');
   const [locationFilter,setLocationFilter]=useState('');
   const [checkoutItem,setCheckoutItem]=useState('');
-  const [onlyEnded,setOnlyEnded]=useState(false);
+  const [onlyEnded,setOnlyEnded]=useState(initiallyOnlyEnded);
+  const heading=useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(()=>{
+    if(initiallyOnlyEnded) heading.current?.focus();
+  },[initiallyOnlyEnded]);
   const projectsById=new Map(data.projects.map((project)=>[project.id,project]));
-  const openCheckouts=bookings.filter((row)=>row.checked_out>0);
-  const displayed=openCheckouts.map(row=>({
+  const {checkouts,now}=useOpenCheckouts(bookings);
+  const displayed=checkouts.map(({row,deadline})=>({
     row,article:inventoryName(data.items,row.item_id),location:name(data.locations,row.location_id),
-    project:projectsById.get(row.project_id),period:bookingPeriod(row),deadline:checkoutDeadline(row),
+    project:projectsById.get(row.project_id),period:bookingPeriod(row),deadline,
   }));
   function displayKey({row,article,location,project,period}:typeof displayed[number]) {
     return JSON.stringify([project?.name,article,location,period,row.checked_out]);
@@ -51,13 +34,12 @@ export function OpenCheckouts({data,bookings,onReturn}:{data:Data;bookings:Booki
     const key=displayKey(entry);
     occurrences.set(key,(occurrences.get(key)??0)+1);
   }
-  const now=useCheckoutClock(displayed.map(({deadline})=>deadline));
   const visibleCheckouts=displayed.filter(({row,deadline})=>
     (!projectFilter || row.project_id===projectFilter)
     && (!locationFilter || row.location_id===locationFilter)
     && (!checkoutItem || row.item_id===checkoutItem)
     && (!onlyEnded || deadline<=now));
-  return <Panel title="Offene Ausgaben">
+  return <Panel title="Offene Ausgaben" headingRef={initiallyOnlyEnded?heading:undefined}>
       <div className="panel-body">
         <div className="form-grid">
           <Field label="Projekt filtern">{props=><select {...props} value={projectFilter} onChange={(event)=>setProjectFilter(event.target.value)}>
@@ -97,6 +79,6 @@ export function OpenCheckouts({data,bookings,onReturn}:{data:Data;bookings:Booki
           <RowActions><button type="button" aria-label={'Rückgabe erfassen · '+description}
             onClick={()=>onReturn(row.id)}>Rückgabe erfassen</button></RowActions>,
         ]};
-      })}/> : <p className="empty" role="status">{openCheckouts.length?'Keine offenen Ausgaben für diese Filter.':'Es gibt keine offenen Ausgaben.'}</p>}
+      })}/> : <p className="empty" role="status">{checkouts.length?'Keine offenen Ausgaben für diese Filter.':'Es gibt keine offenen Ausgaben.'}</p>}
     </Panel>;
 }

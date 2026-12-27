@@ -21,14 +21,15 @@ import type { ReservationLookup } from './linked-reservation';
 import type { WarehousePreparationLink } from './warehouse-preparation-link';
 
 type WarehouseProps={data:Data;run:Run;accountId:string;preparationLookup?:ReservationLookup<WarehousePreparationLink>};
-type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
+type WarehouseMovementProps=WarehouseProps & {initiallyOnlyEnded?:boolean;filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
 
 export function Warehouse(props:WarehouseMovementProps) {
   const prepareReturn=useRef<PrepareReturn>(null);
   const bookings=props.data.reservations.filter(row=>row.item_id&&(row.status==='firm'||row.checked_out>0));
   return <>
     <WarehouseStock {...props} bookings={bookings} prepareReturn={prepareReturn}/>
-    <OpenCheckouts data={props.data} bookings={bookings} onReturn={id=>prepareReturn.current?.(id)}/>
+    <OpenCheckouts key={props.initiallyOnlyEnded?'ended':'all'} initiallyOnlyEnded={props.initiallyOnlyEnded}
+      data={props.data} bookings={bookings} onReturn={id=>prepareReturn.current?.(id)}/>
     <WarehouseMovements key={props.accountId} {...props}/>
   </>;
 }
