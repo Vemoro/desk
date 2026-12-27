@@ -51,6 +51,8 @@ Ist nach einem Speicherversuch unklar, ob Desk den Kontakt angelegt hat, öffne 
 
 Unter **Kontakte suchen** findest du Namen, E-Mail-Adressen und Rufnummern. Für die Rufnummernsuche kannst du einen Teil der Nummer eingeben. Desk vergleicht die Ziffern unabhängig von Leerzeichen, Pluszeichen, Klammern und Bindestrichen. Leerzeichen vor und nach dem Suchbegriff kannst du beim Einfügen stehen lassen. Bei einer Suche ohne Treffer zeigt **Suche leeren** wieder alle Kontakte. **Neuer Kontakt** öffnet das Formular aus dem Seitenkopf oder aus der leeren Liste.
 
+**Projektbezug** ergänzt die Kontaktsuche. **Ohne Projekt** zeigt Kontakte ohne Zuordnung. **Mit offenem Projekt** zeigt Kontakte, die mindestens ein offenes Projekt haben. Unter **Nur beendete Projekte** erscheinen Kontakte, deren Projekte alle abgerechnet oder abgesagt sind. **Alle Kontakte** hebt die Einschränkung nach Projektbezug auf. Bei einer Kombination ohne Treffer zeigt **Filter zurücksetzen** wieder alle Kontakte. Ein geöffnetes Kontaktdetail bleibt beim Filtern erhalten.
+
 Öffne einen Kontakt und wähle **Änderungen speichern**, um die bearbeiteten Felder zu speichern. Hat jemand inzwischen ein anderes Feld desselben Kontakts geändert, bleibt diese Änderung erhalten. Desk zeigt nach dem Speichern die bestätigten Werte im geöffneten Formular. Optionale Angaben kannst du durch Leeren des jeweiligen Feldes entfernen.
 
 Bei einem Änderungskonflikt zeigt Desk die aktuell gespeicherten Werte der betroffenen Kontaktfelder. Deine Eingaben bleiben im Formular. **Aktuelle Werte übernehmen** verwendet die angezeigten Werte als neuen Ausgangsstand. Prüfe deinen Entwurf und wähle **Änderungen speichern**, um die Änderungen erneut zu versuchen.
