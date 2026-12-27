@@ -14,6 +14,7 @@ import { CountMovementAction, CountMovementDialog } from './warehouse-count-hist
 import { WarehouseLocationRename } from './warehouse-location-rename';
 import { PhysicalStock, WarehouseMinimum } from './warehouse-minimum';
 import { WarehouseTransfer } from './warehouse-transfer';
+import { TransferMovementAction,TransferMovementDialog,type OpenTransferMovement } from './warehouse-transfer-details';
 import { downloadWarehouseStock } from './warehouse-stock-export';
 import { OpenCheckouts } from './warehouse-open-checkouts';
 
@@ -241,6 +242,7 @@ function filterMovements(data:Data,filters:MovementFilterValues) {
 
 function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovementProps) {
   const [openedCount,setOpenedCount]=useState<{id:string;trigger:HTMLButtonElement}>();
+  const [openedTransfer,setOpenedTransfer]=useState<OpenTransferMovement>();
   const [correctionId,setCorrectionId]=useState('');
   const [writingCorrection,setWritingCorrection]=useState('');
   const restoreFocus=useCorrectionFocus(data.movements,correctionId,writingCorrection);
@@ -284,6 +286,7 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
           linkedProject ? <a href={projectHash(linkedProject.id)}>{linkedProject.name}</a> : '–',row.quantity,
           row.delivery_reference ? <span className="delivery-reference">{row.delivery_reference}</span> : '–',name(data.users,row.actor_id),
           row.stock_count_id ? <CountMovementAction row={row} open={setOpenedCount}/> :
+          row.transfer_id ? <TransferMovementAction row={row} open={setOpenedTransfer}/> :
           correctable && (remaining > 0 || hasPendingWrite(correctionScope) ? <div>
             <RowActions><button type="button" data-correction-action aria-expanded={correctionId===row.id} disabled={Boolean(writingCorrection)}
               aria-describedby={correctionProgress??`artikel-bewegung-${row.id} bewegung-${row.id}`}
@@ -308,11 +311,12 @@ function WarehouseMovements({data,run,accountId,filters,onFilter}:WarehouseMovem
                 }
               }}/></div>}
           </div>
-            : row.transfer_id ? '–' : <span className="subtle">Vollständig korrigiert</span>),
+            : <span className="subtle">Vollständig korrigiert</span>),
         ]};
       })}/>}
       {openedCount && <CountMovementDialog countId={openedCount.id} trigger={openedCount.trigger}
         dismiss={()=>setOpenedCount(undefined)} data={data}/>}
+      {openedTransfer && <TransferMovementDialog movement={openedTransfer} data={data} dismiss={()=>setOpenedTransfer(undefined)}/>}
       {!invalidRange && visibleMovements.length===0 && <p className="empty" role="status">{data.movements.length?'Keine Lagerbewegungen für diese Filter.':'Es gibt keine Lagerbewegungen.'}</p>}
     </Panel>;
 }

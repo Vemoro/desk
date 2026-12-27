@@ -195,6 +195,8 @@ Desk prüft den physischen Bestand am Quellort. Bei Geräten berücksichtigt Des
 
 Nach **Umlagerung buchen** erscheinen Abgang und Zugang in den **Lagerbewegungen**. Jede Zeile zeigt den anderen Lagerort auch bei einem aktiven Lagerortfilter. Bei einer unterbrochenen Übertragung wählst du im selben Browser-Tab mit demselben Konto **Letzten Vorgang erneut senden**. Desk bucht dabei höchstens einmal.
 
+Mit **Umlagerung ansehen** prüfst du Artikel, Menge, Buchungszeit, ausführende Person und die beiden Buchungs-IDs gemeinsam. Die Ansicht zeigt die Gegenbuchung auch dann, wenn ihr Lagerort oder ihre Bewegungsart herausgefiltert ist. Fehlt im geladenen Journal ein eindeutiges Gegenstück, zeigt Desk die gewählte Buchung mit einem Hinweis an.
+
 ### Wareneingang mit Lieferscheinreferenz
 
 Öffne im **Projektlager** den **Wareneingang** und gib bei Bedarf die **Lieferscheinreferenz** ein. Nach dem Buchen steht sie unter **Lagerbewegungen** in der Spalte **Lieferschein**. Buchungen ohne Referenz zeigen einen Gedankenstrich.
