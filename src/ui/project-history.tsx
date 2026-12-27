@@ -1,20 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ProjectTimelineEntry } from '../server/contracts';
-import { api, moment, movementStages, projectStages, reservationStages } from './client';
+import type { ProjectActivityEntry } from '../server/contracts';
+import { api, euros, moment, movementStages, projectStages, reservationStages } from './client';
 import { Panel, Table } from './widgets';
 import { reservationPeriodMoment } from './reservation-period-time';
 
 const pageSize=50;
 const sourceLabel={desk:'',haben:'Haben-Abgleich',project:'Automatische Freigabe'};
+const calculationLabel={
+  created:'Kalkulationsposition angelegt',updated:'Kalkulationsposition geändert',
+  deleted:'Kalkulationsposition entfernt',copied:'Kalkulationsposition übernommen',
+};
+type CalculationChange=Extract<ProjectActivityEntry,{kind:'calculation'}>['calculation_change'];
 
-function eventLabel(event:ProjectTimelineEntry) {
+function calculationState({kind,name,quantity,unit_cents}:NonNullable<CalculationChange['before']>) {
+  return `${kind==='buy'?'Einkauf':'Verkauf'} · ${name} · ${quantity} × ${euros(unit_cents)} netto`;
+}
+
+function calculationDetails({before,after}:CalculationChange) {
+  if(!before) return after ? calculationState(after) : '–';
+  if(!after) return calculationState(before);
+  return <span className="calculation-history-values">
+    <span>Vorher {calculationState(before)}</span>
+    <span>Jetzt {calculationState(after)}</span>
+  </span>;
+}
+
+function eventLabel(event:ProjectActivityEntry) {
+  if (event.kind==='calculation') return calculationLabel[event.status];
   if (event.kind==='stage') return 'Status geändert';
   if (event.kind==='reservation') return reservationStages[event.status];
   if (event.kind==='reservation_period') return 'Zeitraum geändert';
   return movementStages[event.status];
 }
 
-function details(event:ProjectTimelineEntry) {
+function details(event:ProjectActivityEntry) {
+  if (event.kind==='calculation') return calculationDetails(event.calculation_change);
   if (event.kind==='stage') return `${projectStages[event.previous_status ?? '']} → ${projectStages[event.status]}`;
   const resource=event.inventory_number ? `${event.resource_name} (${event.inventory_number})` : event.resource_name;
   if (event.kind==='reservation_period') {
@@ -32,7 +52,7 @@ function details(event:ProjectTimelineEntry) {
 export function ProjectHistory({projectId}:{projectId:string}) {
   const [anchors,setAnchors]=useState(['start']);
   const [attempt,setAttempt]=useState(0);
-  const [entries,setEntries]=useState<ProjectTimelineEntry[]>();
+  const [entries,setEntries]=useState<ProjectActivityEntry[]>();
   const [problem,setProblem]=useState('');
   const heading=useRef<HTMLHeadingElement>(null);
   const anchor=anchors[anchors.length-1];
@@ -40,7 +60,7 @@ export function ProjectHistory({projectId}:{projectId:string}) {
   useEffect(()=>{
     let current=true;
     const query=new URLSearchParams({limit:String(pageSize+1),cursor:anchor});
-    void api<ProjectTimelineEntry[]>(`projects/${projectId}/timeline?${query}`).then(
+    void api<ProjectActivityEntry[]>(`projects/${projectId}/activity?${query}`).then(
       result=>{if (current) setEntries(result);},
       error=>{if (current) setProblem(error instanceof Error ? error.message : 'Der Projektverlauf konnte nicht geladen werden.');},
     );

@@ -39,14 +39,14 @@ export async function getCore(table: Collection, id: string) {
   return required(await first<{id:string} & Record<string,unknown>>(db, `SELECT ${selected[table]} FROM ${table} WHERE id=$1`, [id]));
 }
 
-async function saveCoreRow(query:Query,table:Collection,fields:Record<string,unknown>,id?:string) {
+export async function saveCoreRow<T extends {id:string}={id:string}&Record<string,unknown>>(query:Query,table:Collection,fields:Record<string,unknown>,id?:string) {
   const keys=Object.keys(fields);
   const values=keys.map(key=>fields[key]);
   const placeholders=keys.map((_,index)=>`$${index+1}`);
   const statement=id
     ? `UPDATE ${table} SET ${keys.map((key,index)=>`${key}=${placeholders[index]}`).join(',')} WHERE id=$${keys.length+1}`
     : `INSERT INTO ${table}(${keys.join(',')}) VALUES (${placeholders.join(',')})`;
-  return required(await first<{id:string} & Record<string,unknown>>(query,`${statement} RETURNING ${selected[table]}`,
+  return required(await first<T>(query,`${statement} RETURNING ${selected[table]}`,
     id ? [...values,id] : values));
 }
 

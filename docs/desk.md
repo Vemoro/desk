@@ -159,15 +159,17 @@ Für denselben Datensatz liefert `GET /api/v1/planning/reservations` die offenen
 
 ### Projektverlauf ansehen
 
-Öffne im Projekt **Verlauf**. Desk zeigt Statuswechsel, feste Reservierungen, Freigaben, Zeitänderungen und projektbezogene Lagerbewegungen. Die neuesten Ereignisse stehen oben. Die Ansicht nennt Zeitpunkt und ausführende Person, soweit sie gespeichert sind. Statuswechsel durch den Haben-Angebotsabgleich und automatische Freigaben beim Wechsel auf **Abgesagt** oder **Abgerechnet** sind gekennzeichnet.
+Öffne im Projekt **Verlauf**. Desk zeigt Statuswechsel, feste Reservierungen, Freigaben, Zeitänderungen, projektbezogene Lagerbewegungen und Änderungen an der Kalkulation. Die neuesten Ereignisse stehen oben. Die Ansicht nennt Zeitpunkt und ausführende Person, soweit sie gespeichert sind. Statuswechsel durch den Haben-Angebotsabgleich und automatische Freigaben beim Wechsel auf **Abgesagt** oder **Abgerechnet** sind gekennzeichnet.
+
+Bei Kalkulationspositionen zeigt der Verlauf Anlage, Änderung, Entfernung und Übernahme. Geänderte Positionen enthalten die vorherigen und aktuellen Werte. Bei einer entfernten Position bleiben Bezeichnung, Art, Menge und Netto-Einzelpreis des letzten gespeicherten Stands sichtbar. Desk erfasst diese Änderungen ab Migration `027_calculation_line_history.sql`.
 
 Mit **Ältere Ereignisse** liest du nach dem letzten sichtbaren Ereignis weiter, auch wenn zwischenzeitlich ein neuer Eintrag hinzukommt. **Neuere Ereignisse** führt zurück. Bei der Rückkehr zur jüngsten Seite lädt Desk die inzwischen hinzugekommenen Einträge.
 
 Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_project_history.sql` sowie Zeitänderungen ab `012_reservation_periods.sql` auf. Vorhandene projektbezogene Lagerbewegungen erscheinen mit ihren ursprünglichen Buchungszeiten. Führe die Migration mit dem Befehl für deinen Installationsweg aus, bevor du die neue Version startest.
 
-Über die API liefert `GET /api/v1/projects/{id}/timeline` denselben Verlauf. `GET /api/v1/projects/{id}/history` liefert die bisher unterstützten Ereignisarten. Mit `limit` und `offset` kannst du beide Listen seitenweise lesen. Im Feld `source` kennzeichnet `haben` den manuellen Haben-Abgleich und `project` die automatische Freigabe durch Statuswechsel. `desk` steht für die übrigen Ereignisse.
+Über die API liefert `GET /api/v1/projects/{id}/activity` den vollständigen Verlauf. Bei `kind: calculation` enthält `calculation_change` die ID der Position und die Werte vor und nach dem Vorgang. Geldbeträge stehen in Cent. `GET /api/v1/projects/{id}/timeline` behält seinen bisherigen Umfang einschließlich Terminänderungen. `GET /api/v1/projects/{id}/history` behält ebenfalls seine bisherigen Ereignisarten. Mit `limit` und `offset` kannst du die Listen seitenweise lesen. Im Feld `source` kennzeichnet `haben` den manuellen Haben-Abgleich und `project` die automatische Freigabe durch Statuswechsel. `desk` steht für die übrigen Ereignisse.
 
-Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/timeline?limit=50&cursor=start`. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
+Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/activity?limit=50&cursor=start`. Die bisherige `timeline` unterstützt die Fortsetzung ebenfalls. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
 
 ### Bestandsliste als CSV herunterladen
 
@@ -508,6 +510,7 @@ Bei `PATCH /api/v1/locations/{id}` kannst du zusammen mit `name` den zuvor geles
 | `/planning/reservations` | Startzeit, ID im Offset-Modus. ID im Cursor-Modus. |
 | `/projects/{id}/history` | Zeitpunkt absteigend, Ereignisart, ID |
 | `/projects/{id}/timeline` | Zeitpunkt absteigend, Ereignisart aufsteigend, ID aufsteigend in beiden Modi. |
+| `/projects/{id}/activity` | Zeitpunkt absteigend, Ereignisart aufsteigend, ID aufsteigend. Enthält auch Kalkulationsänderungen. |
 | `/movements` | Buchungszeitpunkt absteigend, bei gleicher Zeit ID aufsteigend in beiden Modi. |
 | `/costs` | Nicht zugeordnete Kosten zuerst, Name, ID im Offset-Modus. ID im Cursor-Modus. |
 

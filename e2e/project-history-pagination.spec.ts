@@ -46,7 +46,7 @@ async function seedHistory(eventCount:number) {
 
 function history(page:Page,projectId:string) {
   const path='/api/v1/projects/'+projectId;
-  const isTimeline=(url:URL)=>url.pathname===path+'/timeline';
+  const isTimeline=(url:URL)=>url.pathname===path+'/activity';
   const table=page.getByRole('table');
   return {
     path,isTimeline,table,heading:page.getByRole('heading',{name:'Projektverlauf',exact:true}),

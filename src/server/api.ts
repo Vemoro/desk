@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { expectedAccountHeader, requestKeyHeader } from '../write-headers';
-import { calculationLineListEntry, contactListEntry, habenContactResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
+import { calculationLineListEntry, contactListEntry, habenContactResponse, projectActivityResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -25,7 +25,8 @@ import { checkZammadConnection, conversations, downloadAttachment, linkTicket, r
 import { createTicket, ticketCreationStatus } from './zammad-ticket-creation';
 import { integrationStatus } from './remote';
 import { readJson } from './request-body';
-import { listProjectHistory } from './project-history';
+import { listProjectActivity,listProjectHistory } from './project-history';
+import { deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
 import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
 import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse } from './contracts';
@@ -61,12 +62,13 @@ const listCursor=z.union([z.literal('start'),id]).describe(
 const movementCursor=listCursor.describe(
   'Optionale Fortsetzung nach Buchungszeitpunkt absteigend und ID aufsteigend. Mit start beginnen, dann die letzte Bewegungs-ID als cursor senden. offset muss 0 bleiben. Unbekannte Bewegungs-IDs ergeben HTTP 400.',
 );
+const timelineCursorDescription='Optionale Fortsetzung im Projektverlauf. Mit start beginnen, dann Ereignisart und UUID der letzten Zeile als kind:UUID senden. offset muss 0 bleiben. Unbekannte oder projektfremde Anker ergeben HTTP 400.';
 const timelineCursor=z.union([
   z.literal('start'),
   z.templateLiteral([z.enum(['stage','reservation','reservation_period','movement']),':',id]),
-]).optional().describe(
-  'Optionale Fortsetzung im Projektverlauf. Mit start beginnen, dann Ereignisart und UUID der letzten Zeile als kind:UUID senden. offset muss 0 bleiben. Unbekannte oder projektfremde Anker ergeben HTTP 400.',
-);
+]).optional().describe(timelineCursorDescription);
+const activityCursor=z.union([timelineCursor.unwrap(),z.templateLiteral([z.literal('calculation'),':',id])])
+  .optional().describe(timelineCursorDescription);
 
 function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'|'notFound'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
@@ -101,8 +103,8 @@ for (const name of Object.keys(schemas) as Collection[]) {
     queryParameters:supportsCursor ? {cursor:listCursor} : undefined,
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
-  if(name!=='projects' && name!=='contacts' && name!=='tasks') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input));
-  if(name!=='locations' && name!=='contacts' && name!=='tasks') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]));
+  if(name!=='projects' && name!=='contacts' && name!=='tasks' && name!=='lines') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input));
+  if(name!=='locations' && name!=='contacts' && name!=='tasks' && name!=='lines') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]));
 }
 action('POST','/tasks','Kanban-Karte anlegen',schemas.tasks,({actor,requestKey},input)=>
   createTask(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true,response:taskResponse});
@@ -117,9 +119,10 @@ action('POST','/projects','Projekt anlegen',schemas.projects,({actor,requestKey}
   createProject(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true,response:projectResponse});
 action('POST','/contacts','Kontakt anlegen',schemas.contacts,({actor,requestKey},input)=>
   createContact(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true});
-operations.push({ method:'DELETE', path:'/lines/{id}', summary:'Kalkulationsposition entfernen', async run({ path }) {
-  return required(await first(db,'DELETE FROM lines WHERE id=$1 RETURNING id',[path[1]]));
-}});
+action('POST','/lines','Eintrag anlegen',schemas.lines,({actor},input)=>saveCalculationLine(actor.id,input));
+action('PATCH','/lines/{id}','Eintrag ändern',schemas.lines.partial(),({actor,path},input)=>saveCalculationLine(actor.id,input,path[1]));
+operations.push({method:'DELETE',path:'/lines/{id}',summary:'Kalkulationsposition entfernen',
+  run:({actor,path})=>deleteCalculationLine(path[1],actor.id)});
 get('/me','Aktuelles Konto',async ({actor})=>actor);
 action('PATCH','/me/password','Eigenes Passwort ändern',passwordChangeInput,
   ({actor,sessionId,query},input)=>{
@@ -169,11 +172,17 @@ get('/projects/{id}/timeline','Projektverlauf einschließlich Terminänderungen 
   await getProject(projectId);
   return listProjectHistory(projectId,context.limit,context.offset,true,cursor);
 },{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',queryParameters:{cursor:timelineCursor},response:projectTimelineResponse});
+get('/projects/{id}/activity','Projektverlauf einschließlich Kalkulationsänderungen abrufen',async context=>{
+  const projectId=id.parse(context.path[1]);
+  const cursor=readListCursor(context,activityCursor);
+  await getProject(projectId);
+  return listProjectActivity(projectId,context.limit,context.offset,cursor);
+},{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',queryParameters:{cursor:activityCursor},response:projectActivityResponse});
 get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
 action('POST','/projects/{id}/costs','Manuelle Ist-Kosten im Projekt speichern',projectCostInput,
   ({path},input)=>saveManualCost(id.parse(path[1]),input));
 action('POST','/projects/{id}/calculation/copy','Ausgewählte Kalkulationspositionen übernehmen',calculationCopyInput,
-  ({actor,path,requestKey},input)=>copyCalculationLines(id.parse(path[1]),input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),
+  ({actor,path,requestKey},input)=>copyCalculationLines(id.parse(path[1]),input,actor.id,requestKey),
   {keyed:true,expectAccount:true,response:calculationCopyResponse,conflictResponse:calculationCopyConflict});
 get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async ({path})=>{
   await getProject(path[1]);

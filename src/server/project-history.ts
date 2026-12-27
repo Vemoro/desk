@@ -62,9 +62,21 @@ const periodChanges = `
     LEFT JOIN locations warehouse ON warehouse.id=r.location_id
     WHERE h.project_id=$1`;
 
+const timelineEvents=`SELECT historical.*,NULL::jsonb AS period_change FROM (${historicalEvents}) historical UNION ALL ${periodChanges}`;
+const activityEvents=`
+    SELECT timeline.*,NULL::jsonb AS calculation_change FROM (${timelineEvents}) timeline
+    UNION ALL
+    SELECT h.id,h.created_at,h.actor_id,'calculation','desk',h.action,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,
+      jsonb_build_object('line_id',h.line_id,'before',h.previous_state,'after',h.current_state)
+    FROM calculation_line_history h
+    WHERE h.project_id=$1`;
+
+const eventTables:Record<string,string>={
+  movement:'movements',reservation_period:'reservation_period_history',calculation:'calculation_line_history',
+};
 async function timelineAnchor(projectId:string,cursor:string) {
   const [kind,eventId]=cursor.split(':');
-  const table=kind==='movement' ? 'movements' : kind==='reservation_period' ? 'reservation_period_history' : 'project_history';
+  const table=eventTables[kind] ?? 'project_history';
   const inHistory=table==='project_history';
   // PostgreSQL muss den Anker mit Mikrosekunden vergleichen. JavaScript-Date rundet auf Millisekunden.
   const anchor=await first<{created_at:string}>(db,`
@@ -75,10 +87,15 @@ async function timelineAnchor(projectId:string,cursor:string) {
   return [anchor.created_at,kind,eventId];
 }
 
-export async function listProjectHistory(projectId:string, limit:number, offset:number, includePeriods=false,cursor?:string) {
-  const events = includePeriods
-    ? `SELECT historical.*,NULL::jsonb AS period_change FROM (${historicalEvents}) historical UNION ALL ${periodChanges}`
-    : historicalEvents;
+export function listProjectHistory(projectId:string,limit:number,offset:number,includePeriods=false,cursor?:string) {
+  return listEvents(projectId,limit,offset,includePeriods?timelineEvents:historicalEvents,cursor);
+}
+
+export function listProjectActivity(projectId:string,limit:number,offset:number,cursor?:string) {
+  return listEvents(projectId,limit,offset,activityEvents,cursor);
+}
+
+async function listEvents(projectId:string,limit:number,offset:number,events:string,cursor?:string) {
   const anchor=cursor===undefined || cursor==='start' ? undefined : await timelineAnchor(projectId,cursor);
   return rows(db,`
     SELECT e.*, u.name AS actor_name
