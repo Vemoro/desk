@@ -1,5 +1,7 @@
 # Sicherheitsprobleme in Desk melden
 
+[English security policy](SECURITY.en.md)
+
 Melde einen Sicherheitsverdacht vertraulich an die Personen, die Desk betreuen. Nutze dafür den privaten Kontaktweg, den das Desk-Team mit dir vereinbart hat. Falls du noch keinen solchen Kontakt hast, bitte über den allgemeinen Vemoro-Kontakt um einen vertraulichen Rückkanal für Desk. Beschränke diese erste Anfrage auf den Produktnamen und eine Rückkontaktmöglichkeit. [Vemoro-Kontakt](https://vemoro.de/)
 
 Technische Details gehören in den bestätigten privaten Rückkanal. Über GitHub-Issues und Pull Requests können weitere Personen mit Repository-Zugriff mitlesen. Für gewöhnliche Fehler ohne vertrauliche Informationen verwende den regulären Meldeweg. [Fehler und Vorschläge](CONTRIBUTING.md#fehler-und-vorschläge)

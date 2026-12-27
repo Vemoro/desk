@@ -1,5 +1,7 @@
 # An Desk mitwirken
 
+[English contributing guide](CONTRIBUTING.en.md)
+
 Du kannst Abläufe mit Beispieldaten testen, Fehler melden, die Doku verbessern oder an einer Funktion mitarbeiten.
 
 ## Fehler und Vorschläge
@@ -7,6 +9,10 @@ Du kannst Abläufe mit Beispieldaten testen, Fehler melden, die Doku verbessern 
 Prüfe die [vorhandenen Issues](https://github.com/Vemoro/desk/issues) und bei vorhandenem Board-Zugriff die [Desk Roadmap](https://github.com/orgs/Vemoro/projects/2). Ergänze eine neue Beobachtung im bestehenden Issue, wenn sie dieselbe Aufgabe betrifft. Über die [Issue-Auswahl](https://github.com/Vemoro/desk/issues/new/choose) findest du Formulare für Fehler und Verbesserungsvorschläge.
 
 Bei einem Fehler helfen der geprüfte Stand, reproduzierbare Schritte sowie erwartetes und beobachtetes Verhalten. Bei einem Vorschlag beschreibe, wer die Änderung braucht, welchen Ablauf sie verbessert und woran sich das Ergebnis prüfen lässt. Beispiele und Screenshots verwenden synthetische oder anonymisierte Angaben. Für Sicherheitsprobleme und andere vertrauliche Informationen gilt der private Kontaktweg. [Sicherheitsmeldungen](SECURITY.md)
+
+Du kannst Issues und Pull Requests auf Deutsch oder Englisch schreiben.
+
+Allgemeine Fragen oder frühe Ideen passen in die [GitHub Discussions](https://github.com/Vemoro/desk/discussions).
 
 ### Beispiel für einen Fehlerbericht
 
