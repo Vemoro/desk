@@ -89,7 +89,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
         <WorkStatus label={reservationStages[row.status]} role={row.status==='tentative'?'waiting':row.status==='firm'?'active':'neutral'}/>,
         <ReservationActions row={row} resource={row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)}
           location={row.item_id?name(data.locations,row.location_id):undefined} preparation={warehouseAction(row,itemKinds.get(row.item_id))}
-          canBook={['confirmed','running'].includes(project.stage)} blocked={blockedPeople.has(row.user_id)}
+          canReturn={equipmentIds.has(row.item_id) && row.checked_out>0} canBook={['confirmed','running'].includes(project.stage)} blocked={blockedPeople.has(row.user_id)}
           canReschedule={isOpenProject(project.stage) && !usedReservations.has(row.id)}
           onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation} editPeriod={setPeriodEdit}/>],
     }))}/>}{confirmation && <ConfirmDialog confirmation={confirmation} run={run}
@@ -129,8 +129,8 @@ function useStatusActionFocus(reservations:Row[],resourceSelector:RefObject<HTML
   return {rememberStatusFocus,forgetStatusFocus};
 }
 
-function ReservationActions({row,resource,location,preparation,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
-  row:Row;resource:string;location?:string;preparation?:WarehousePreparationAction;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
+function ReservationActions({row,resource,location,preparation,canReturn,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
+  row:Row;resource:string;location?:string;preparation?:WarehousePreparationAction;canReturn:boolean;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
   confirm:(confirmation:Confirmation)=>void;editPeriod:(edit:PeriodEdit)=>void;
   onFocus:(event:FocusEvent<HTMLButtonElement>)=>void;onBlur:(event:FocusEvent<HTMLButtonElement>)=>void;
 }) {
@@ -156,19 +156,21 @@ function ReservationActions({row,resource,location,preparation,canBook,canResche
     }
   }
 
-  if(row.status==='released') return null;
+  const released=row.status==='released';
+  if(released && !canReturn) return null;
   const reservation=[resource,location,`${moment(row.starts_at)} bis ${moment(row.ends_at)}`].filter(Boolean).join(' · ');
   return <div><RowActions>
     <span id={context} className="sr-only">{reservation}</span>
-    {canReschedule && !blocked && Date.parse(row.starts_at)>Date.now() &&
+    {!released && canReschedule && !blocked && Date.parse(row.starts_at)>Date.now() &&
       <button type="button" aria-describedby={context} onFocus={onFocus} onBlur={onBlur}
         onClick={event=>editPeriod({id:row.id,resource,trigger:event.currentTarget})}>Zeitraum ändern</button>}
-    <button type="button" className="danger" aria-describedby={context} onFocus={onFocus} onBlur={onBlur} onClick={event=>confirm({
+    {!released && <button type="button" className="danger" aria-describedby={context} onFocus={onFocus} onBlur={onBlur} onClick={event=>confirm({
       actionKey:`reservation-release:${row.id}`,title:'Reservierung freigeben',actionLabel:'Reservierung freigeben',danger:true,
       description:`Die Reservierung „${reservation}“ wird freigegeben. Wenn du die Ressource wieder einplanen möchtest, lege eine neue Reservierung an.`,
       trigger:event.currentTarget,submit:()=>api(`reservations/${row.id}`,'PATCH',{status:'released'}),feedback:'Reservierung freigegeben.',
-    })}>Freigeben</button>
+    })}>Freigeben</button>}
     {preparation && <a className="reservation-action-link" href={warehousePreparationHash(preparation,row.project_id,row.id)} aria-describedby={context}>{warehousePreparationLabels[preparation]}</a>}
+    {canReturn && <a className="reservation-action-link" href={warehousePreparationHash('return',row.project_id,row.id)} aria-describedby={context}>{warehousePreparationLabels.return}</a>}
     {row.status==='tentative' && canBook && (blocked ? <span className="subtle">Konto gesperrt</span>
       : <button type="button" aria-describedby={bookingError?`${context} ${errorId}`:context}
         onFocus={onFocus} onBlur={onBlur} onClick={book}>Fest reservieren</button>)}

@@ -160,6 +160,7 @@ function WarehousePreparationNotice({state,action,messageRef,retry}:{
   const context=action==='issue' ? 'eine Geräteausgabe' : 'einen Verbrauch';
   const message=state==='loading' ? 'Reservierung wird geprüft …'
     : state==='error' ? 'Aktuelle Reservierung konnte nicht geladen werden.'
+    : action==='return' ? 'Für diese Reservierung ist keine Rückgabe mehr offen.'
     : 'Diese Reservierung ist derzeit nicht für '+context+' verfügbar.';
   return <div className="wide">
     <p ref={messageRef} tabIndex={-1} role="status">{message}</p>
