@@ -7,7 +7,9 @@ ARG DESK_BUILD_COMMIT
 ARG DESK_SOURCE_URL
 RUN bun run build
 
-FROM oven/bun:1.4.5
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
+# Apply available Alpine security updates while keeping the verified Bun version.
+RUN apk upgrade --no-cache
 WORKDIR /desk
 COPY --from=build --chown=bun:bun /desk/LICENSE ./LICENSE
 COPY --from=build --chown=bun:bun /desk/.output ./.output

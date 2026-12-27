@@ -83,7 +83,7 @@ fi
 if [[ "${DESK_RUNTIME_SCAN:-0}" == 1 ]]; then
   echo "Trivy prüft das geprüfte Image auf schwerwiegende Schwachstellen und Secrets."
   scan_status=0
-  trivy image --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
+  trivy image --no-progress --image-src docker --scanners vuln,secret --severity HIGH,CRITICAL \
     --exit-code 1 --format json --output "$scratch/trivy.json" "$image_id" || scan_status=$?
   if [[ -s "$scratch/trivy.json" ]]; then
     # Keep raw secret matches out of CI logs and artifacts.
