@@ -86,7 +86,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
         equipmentIds.has(row.item_id) ? row.checked_out ?? '–' : '–',
         <WorkStatus label={reservationStages[row.status]} role={row.status==='tentative'?'waiting':row.status==='firm'?'active':'neutral'}/>,
         <ReservationActions row={row} resource={row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)}
-          location={row.item_id?name(data.locations,row.location_id):undefined}
+          location={row.item_id?name(data.locations,row.location_id):undefined} issueLink={row.status==='firm' && equipmentIds.has(row.item_id) ? '#warehouse/issue/'+project.id+'/'+row.id : undefined}
           canBook={['confirmed','running'].includes(project.stage)} blocked={blockedPeople.has(row.user_id)}
           canReschedule={isOpenProject(project.stage) && !usedReservations.has(row.id)}
           onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation} editPeriod={setPeriodEdit}/>],
@@ -121,8 +121,8 @@ function useStatusActionFocus(reservations:Row[],resourceSelector:RefObject<HTML
   return {rememberStatusFocus,forgetStatusFocus};
 }
 
-function ReservationActions({row,resource,location,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
-  row:Row;resource:string;location?:string;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
+function ReservationActions({row,resource,location,issueLink,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
+  row:Row;resource:string;location?:string;issueLink?:string;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
   confirm:(confirmation:Confirmation)=>void;editPeriod:(edit:PeriodEdit)=>void;
   onFocus:(event:FocusEvent<HTMLButtonElement>)=>void;onBlur:(event:FocusEvent<HTMLButtonElement>)=>void;
 }) {
@@ -160,6 +160,7 @@ function ReservationActions({row,resource,location,canBook,canReschedule,blocked
       description:`Die Reservierung „${reservation}“ wird freigegeben. Wenn du die Ressource wieder einplanen möchtest, lege eine neue Reservierung an.`,
       trigger:event.currentTarget,submit:()=>api(`reservations/${row.id}`,'PATCH',{status:'released'}),feedback:'Reservierung freigegeben.',
     })}>Freigeben</button>
+    {issueLink && <a className="reservation-issue-link" href={issueLink} aria-describedby={context}>Ausgabe vorbereiten</a>}
     {row.status==='tentative' && canBook && (blocked ? <span className="subtle">Konto gesperrt</span>
       : <button type="button" aria-describedby={bookingError?`${context} ${errorId}`:context}
         onFocus={onFocus} onBlur={onBlur} onClick={book}>Fest reservieren</button>)}

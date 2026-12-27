@@ -9,6 +9,7 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
   const [view,setView]=useState<ProjectView>('overview');
   const [cardLink,setCardLink]=useState<KanbanCardLink>();
   const [reservationLink,setReservationLink]=useState<ReservationLink>();
+  const [issueLink,setIssueLink]=useState<ReservationLink>();
   const [planningReturn,setPlanningReturn]=useState<ReservationLink>();
   const [searchFocus,setSearchFocus]=useState<SearchTarget>();
 
@@ -28,6 +29,8 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
       if(task || reservation) closeSearch.current?.();
       setCardLink(task);
       setReservationLink(reservation);
+      setIssueLink(next==='warehouse' && id==='issue' && requestedView && recordId && !extra.length
+        ? {projectId:requestedView,id:recordId} : undefined);
       setPlanningReturn(next==='planning' && oldRoute==='projects' && oldView==='planning'
         && oldId && oldRecord && !oldExtra.length ? {projectId:oldId,id:oldRecord} : undefined);
     }
@@ -55,6 +58,7 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setView('overview');
     setCardLink(undefined);
     setReservationLink(undefined);
+    setIssueLink(undefined);
     location.hash=id && to==='projects' ? projectHash(id) : id && to==='contacts' ? '#contacts/'+id : to;
   }
 
@@ -63,5 +67,5 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
     setSearchFocus({...target});
   }
 
-  return {section,detailId,view,cardLink,reservationLink,planningReturn,navigate,searchNavigate};
+  return {section,detailId,view,cardLink,reservationLink,issueLink,planningReturn,navigate,searchNavigate};
 }

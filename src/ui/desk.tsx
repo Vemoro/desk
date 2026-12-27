@@ -33,13 +33,15 @@ export function Desk() {
     setPlanningWeek(undefined);
     setPlanningSearch('');
   });
-  const {section,detailId,view,cardLink,reservationLink,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
+  const {section,detailId,view,cardLink,reservationLink,issueLink,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
 
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
     appliedRead,failedRead,loadLinkedReservation);
+  const issueLookup=useReservationLookup(issueLink,person ? session : undefined,
+    data.reservations.some(row=>row.id===issueLink?.id && row.project_id===issueLink.projectId),appliedRead,failedRead,loadLinkedReservation,true);
 
   useEffect(finishBrowserOidc,[]);
 
@@ -101,7 +103,7 @@ export function Desk() {
       }}/>}
       {section==='contacts' && <Contacts accountId={person.id} data={data} dataVersion={dataVersion} run={run} haben={flags.haben} selected={detailId} draftNavigation={contactDraft}
         requestContactSwitch={requestContactSwitch} selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
-      {section==='warehouse' && <Warehouse data={data} run={run} accountId={person.id}
+      {section==='warehouse' && <Warehouse data={data} run={run} accountId={person.id} issueLookup={issueLookup}
         filters={movementFilters} onFilter={setMovementFilters}/>}
       {section==='costs' && <Costs data={data} run={run}/>}
       {section==='account' && <><AccountPassword/><PasskeySettings run={run}/><BuildInfo/></>}

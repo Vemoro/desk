@@ -17,8 +17,9 @@ import { WarehouseTransfer } from './warehouse-transfer';
 import { TransferMovementAction,TransferMovementDialog,type OpenTransferMovement } from './warehouse-transfer-details';
 import { downloadWarehouseStock } from './warehouse-stock-export';
 import { OpenCheckouts } from './warehouse-open-checkouts';
+import type { ReservationLookup } from './linked-reservation';
 
-type WarehouseProps={data:Data;run:Run;accountId:string};
+type WarehouseProps={data:Data;run:Run;accountId:string;issueLookup?:ReservationLookup};
 type WarehouseMovementProps=WarehouseProps & {filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void};
 
 export function Warehouse(props:WarehouseMovementProps) {
@@ -33,7 +34,7 @@ export function Warehouse(props:WarehouseMovementProps) {
 
 type Bookings=Data['reservations'];
 
-function WarehouseStock({data,run,accountId,bookings,prepareReturn}:WarehouseProps & {bookings:Bookings;prepareReturn:React.Ref<PrepareReturn>}) {
+function WarehouseStock({data,run,accountId,bookings,prepareReturn,issueLookup}:WarehouseProps & {bookings:Bookings;prepareReturn:React.Ref<PrepareReturn>}) {
   const addLocation=useRef<HTMLDetailsElement>(null);
   const addItem=useRef<HTMLDetailsElement>(null);
   const receive=useRef<HTMLDetailsElement>(null);
@@ -81,7 +82,8 @@ function WarehouseStock({data,run,accountId,bookings,prepareReturn}:WarehousePro
       ]} submit={(input,key)=>run(()=>api('movements','POST',{action:'receive',item_id:input.item_id,location_id:input.location_id,
         quantity:Number(input.quantity),project_id:input.project_id||undefined,
         delivery_reference:input.delivery_reference||undefined},key),'Wareneingang erfasst.',{reportWriteRejection:true})}/></Expand>
-      <WarehouseBooking key={accountId} data={data} bookings={bookings} run={run} accountId={accountId} prepareReturn={prepareReturn}/>
+      <WarehouseBooking key={JSON.stringify([accountId,issueLookup?.link])} data={data} bookings={bookings}
+        run={run} accountId={accountId} prepareReturn={prepareReturn} issueLookup={issueLookup}/>
       <WarehouseTransfer key={accountId} data={data} run={run} accountId={accountId}/>
     </div>
     <div className="panel-body form-grid">
