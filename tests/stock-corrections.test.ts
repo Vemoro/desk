@@ -85,7 +85,7 @@ async function warehouseExample(kind:'equipment'|'consumable'='consumable', trac
     await db.unsafe('DELETE FROM api_tokens WHERE id=$1',[token.id]);
     await db.unsafe('DELETE FROM users WHERE id=$1',[actor.id]);
   };
-  return { request,receive,correct,cleanup,reserve,balance,reservationQuantity,location,material };
+  return { request,receive,correct,cleanup,reserve,balance,reservationQuantity,project,location,material };
 }
 
 test('Eine Teilkorrektur erhält den Wareneingang und erscheint mit Begründung im Bewegungsprotokoll',async()=>{
@@ -179,6 +179,29 @@ test('Die ausbuchbare Gerätemenge berücksichtigt offene Alt-Ausgaben am eigene
   } finally {
     await db.unsafe('DELETE FROM movements WHERE location_id=$1',[otherLocation]);
     await db.unsafe('DELETE FROM locations WHERE id=$1',[otherLocation]);
+    await cleanup();
+  }
+});
+
+test('Eine offene Ausgabe zeigt bei überbuchtem Folgetermin null verfügbare Geräte',async()=>{
+  const {request,receive,reserve,project,material,location,reservationQuantity,cleanup}=await warehouseExample('equipment');
+  const now=Date.now();
+  const time=(hours:number)=>new Date(now+hours*3_600_000).toISOString();
+  try {
+    expect((await receive(4)).status).toBe(201);
+    const active=await reserve(2,time(-1),time(1));
+    await reserve(3,time(1),time(3));
+    expect((await request('/movements','POST',{action:'issue',reservation_id:active,quantity:2})).status).toBe(201);
+    const created=await request('/reservations','POST',{
+      project_id:project,item_id:material,location_id:location,quantity:1,starts_at:time(1),ends_at:time(3),
+    });
+    expect(created.status).toBe(201);
+    const {id}=await created.json();
+    const result=await request('/reservations/'+id,'PATCH',{status:'firm'});
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({error:expect.stringContaining('0 Stück verfügbar, 1 Stück benötigt')});
+    expect(await reservationQuantity(id)).toMatchObject({status:'tentative'});
+  } finally {
     await cleanup();
   }
 });

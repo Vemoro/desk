@@ -121,6 +121,8 @@ Bei unklarer Antwort kannst du unter **Buchungsversuch prüfen** denselben best�
 
 **Vormerkungen als CSV herunterladen** gibt die aktuell sichtbaren Reservierungen in Tabellenreihenfolge aus. Die Datei enthält Ressource, Beginn, Ende, Menge, Status und Lagerort. Beginn und Ende verwenden die Browser-Zeitzone mit dem zum jeweiligen Zeitpunkt gültigen UTC-Offset. Bei leerer Auswahl ist der Download deaktiviert.
 
+Reicht der Bestand beim Festreservieren oder Verschieben einer festen Materialbuchung nicht, nennt Desk die verfügbare und die benötigte Stückzahl. Bei einer Einzelbuchung steht die Meldung an der betroffenen Reservierung, bei den anderen Aktionen im jeweiligen Dialog. Die Meldung bezieht sich auf den geprüften Lagerort und bei Geräten auf den beantragten Zeitraum. Bei Verbrauchsmaterial zählen offene feste Mengen am Lagerort auch bei getrennten Terminen. Bei einer Sammelbuchung berücksichtigt Desk außerdem die im selben Versuch bereits vorläufig gebundenen Mengen.
+
 `GET /api/v1/reservations` liefert zu `starts_at` und `ends_at` die Felder `starts_at_submillisecond` und `ends_at_submillisecond`. Sie geben die zusätzlichen Mikrosekunden innerhalb der angegebenen Millisekunde als Ganzzahl von 0 bis 999 an. Desk nutzt sie für den genauen CSV-Export und beim Ende zusätzlich für den Tagesfilter.
 
 Unter **Zeitraum** steht die verstrichene Dauer in Stunden und Minuten. Desk rundet auf volle Minuten ab. Mehr als 24 Stunden bleiben als Stunden sichtbar. Die Dauer ist unabhängig von der Browser-Zeitzone und berücksichtigt Zeitumstellungen. `GET /api/v1/reservations` liefert sie als ganze Minuten im Zahlenfeld `duration_minutes`.

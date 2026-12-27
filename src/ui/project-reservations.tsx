@@ -127,9 +127,30 @@ function ReservationActions({row,resource,location,canBook,canReschedule,blocked
   onFocus:(event:FocusEvent<HTMLButtonElement>)=>void;onBlur:(event:FocusEvent<HTMLButtonElement>)=>void;
 }) {
   const context=useId();
+  const errorId=useId();
+  const [rejection,setRejection]=useState<{revision:string;message:string}>();
+  const bookingError=rejection?.revision===row.period_revision ? rejection?.message : undefined;
+  const bookingAttempt=useRef(0);
+  const errorNotice=useRef<HTMLParagraphElement>(null);
+  useEffect(()=>{
+    if(bookingError) errorNotice.current?.scrollIntoView({block:'nearest'});
+  },[bookingError]);
+
+  async function book() {
+    const attempt=++bookingAttempt.current;
+    setRejection(undefined);
+    try {
+      await run(()=>api(`reservations/${row.id}`,'PATCH',{status:'firm'}),'Fest reserviert.',{reportWriteRejection:Boolean(row.item_id)});
+    } catch(error) {
+      if(attempt===bookingAttempt.current) {
+        setRejection({revision:row.period_revision,message:error instanceof Error?error.message:'Die Reservierung konnte nicht festgelegt werden.'});
+      }
+    }
+  }
+
   if(row.status==='released') return null;
   const reservation=[resource,location,`${moment(row.starts_at)} bis ${moment(row.ends_at)}`].filter(Boolean).join(' · ');
-  return <RowActions>
+  return <div><RowActions>
     <span id={context} className="sr-only">{reservation}</span>
     {canReschedule && !blocked && Date.parse(row.starts_at)>Date.now() &&
       <button type="button" aria-describedby={context} onFocus={onFocus} onBlur={onBlur}
@@ -140,7 +161,10 @@ function ReservationActions({row,resource,location,canBook,canReschedule,blocked
       trigger:event.currentTarget,submit:()=>api(`reservations/${row.id}`,'PATCH',{status:'released'}),feedback:'Reservierung freigegeben.',
     })}>Freigeben</button>
     {row.status==='tentative' && canBook && (blocked ? <span className="subtle">Konto gesperrt</span>
-      : <button type="button" aria-describedby={context} onFocus={onFocus} onBlur={onBlur}
-        onClick={()=>run(()=>api(`reservations/${row.id}`,'PATCH',{status:'firm'}),'Fest reserviert.')}>Fest reservieren</button>)}
-  </RowActions>;
+      : <button type="button" aria-describedby={bookingError?`${context} ${errorId}`:context}
+        onFocus={onFocus} onBlur={onBlur} onClick={book}>Fest reservieren</button>)}
+  </RowActions>
+    {bookingError && row.status==='tentative' && canBook &&
+      <p className="inline-error" ref={errorNotice} id={errorId} role="alert">{bookingError}</p>}
+  </div>;
 }
