@@ -1,19 +1,21 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { calendarDate, type Row } from './client';
+import { phoneMatcher } from './contact-search';
 import { Field } from './field';
 import { Icon } from './icons';
 import { sections, type Section } from './navigation-targets';
 
 export type SearchTarget = {section:Section;id?:string};
-type SearchItem = SearchTarget & {label:string;detail:string};
+type SearchItem = SearchTarget & {label:string;detail:string;phone?:string|null};
 
 function searchItems(allowed:Section[],projects:Row[],contacts:Row[]) {
   const names=new Map(contacts.map(contact=>[contact.id,contact.name]));
   const items:SearchItem[]=allowed.map(section=>({section,label:sections[section][0],detail:'Arbeitsbereich'}));
   items.push(...projects.map(project=>({section:'projects' as const,id:project.id,label:project.name,
     detail:['Projekt',names.get(project.contact_id),project.cost_center,project.offer_ref,
+      project.invoice_ref && `Rechnung ${project.invoice_ref}`,
       project.due && calendarDate(project.due)].filter(Boolean).join(' · ')})));
-  items.push(...contacts.map(contact=>({section:'contacts' as const,id:contact.id,label:contact.name,
+  items.push(...contacts.map(contact=>({section:'contacts' as const,id:contact.id,label:contact.name,phone:contact.phone,
     detail:['Kontakt',contact.email,contact.phone].filter(Boolean).join(' · ')})));
   const counts=new Map<string,number>();
   for(const item of items) {
@@ -33,8 +35,9 @@ export function GlobalSearch({allowed,projects,contacts,stale,dismiss,select}:{
   const resultList=useRef<HTMLUListElement>(null);
   const [query,setQuery]=useState('');
   const term=query.trim().toLocaleLowerCase('de');
+  const matchesPhone=phoneMatcher(term);
   const matches=searchItems(allowed,term?projects:[],term?contacts:[]).filter(item=>
-    `${item.label} ${item.detail}`.toLocaleLowerCase('de').includes(term));
+    `${item.label} ${item.detail}`.toLocaleLowerCase('de').includes(term) || matchesPhone(item.phone));
   const visible=matches.slice(0,40);
 
   useEffect(()=>{
