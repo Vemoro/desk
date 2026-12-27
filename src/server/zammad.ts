@@ -1,3 +1,4 @@
+import { zammadTicketUrl } from '../zammad-ticket-url';
 import { z } from 'zod';
 import { db, first, rows, type Query } from './db';
 import { DeskError } from './errors';
@@ -124,7 +125,7 @@ export async function linkTicket(projectId:string,link:number,options:{creationR
     const revision=current.ticketId===ticket.id ? current.revision :
       (await writeTicketLink(transaction,projectId,{ticketId:ticket.id,origin:remote.origin})).revision;
     if(creation) await clearTicketCreation(projectId,creation.id,transaction);
-    return {...ticket,revision,url:`${remote.origin}/#ticket/zoom/${ticket.id}`};
+    return {...ticket,revision,url:zammadTicketUrl(remote.origin,ticket.id)};
   });
 }
 
@@ -164,7 +165,7 @@ export async function conversations(projectId: string) {
   assertTicketRevision(await projectTicketLink(projectId),link.revision);
   const parsed=ticketSchema.parse(ticket);
   if (parsed.id!==link.ticketId) throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
-  return {ticket:{...parsed,revision:link.revision,url:`${remote.origin}/#ticket/zoom/${link.ticketId}`},articles,outgoing};
+  return {ticket:{...parsed,revision:link.revision,url:zammadTicketUrl(remote.origin,link.ticketId)},articles,outgoing};
 }
 
 async function loadArticles(remote: ReturnType<typeof integration>, id: number) {
