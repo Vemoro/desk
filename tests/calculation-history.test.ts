@@ -143,11 +143,13 @@ test('Aktivitätskategorien filtern vor Seitengrenze und Cursor',async()=>{
   const {token,profile}=owner;
   const item=await saveCore('items',{name:'Mustergerät',code:crypto.randomUUID(),kind:'equipment'});
   const location=await saveCore('locations',{name:'Musterlager '+crypto.randomUUID()});
-  const addMovements=(projectId:string,when:string,count:number)=>db.unsafe(`
+  const addMovements=(projectId:string,when:string,count:number)=>rows<{id:string}>(db,`
     INSERT INTO movements(project_id,item_id,location_id,actor_id,action,quantity,created_at)
     SELECT $1,$2,$3,$4,'return',1,$5::timestamptz FROM generate_series(1,$6::int)
+    RETURNING id
   `,[projectId,item.id,location.id,profile.id,when,count]);
-  await addMovements(project.id,'2025-05-01T10:00:00.000001Z',51);
+  const expectedMovements=(await addMovements(project.id,'2025-05-01T10:00:00.000001Z',51))
+    .map(event=>event.id).sort();
   await addMovements(source.id,'2025-05-01T10:00:00.000001Z',1);
   const positionRow=await addLine(project.id,token);
   await db.unsafe(`
@@ -165,13 +167,12 @@ test('Aktivitätskategorien filtern vor Seitengrenze und Cursor',async()=>{
   expect(await activity(project.id,token,query)).toEqual(first);
   expect((await activity(project.id,token,'?category=warehouse&limit=1&offset=49'))[0]).toEqual(first[49]);
   expect(await activity(project.id,token,'?category=stage')).toEqual([]);
-  expect((await activity(project.id,token,'?category=calculation')).every(event=>event.kind==='calculation')).toBe(true);
+  expect((await activity(project.id,token,'?category=calculation')).map(event=>event.kind)).toEqual(Array(52).fill('calculation'));
 
   await addMovements(project.id,'2025-05-01T10:00:00.000002Z',1);
   const second=await activity(project.id,token,query+'&cursor='+next);
-  expect(second).toHaveLength(1);
-  expect(second[0].kind).toBe('movement');
-  expect(second[0].id > first[49].id).toBe(true);
+  expect([...first,...second].map(event=>event.id)).toEqual(expectedMovements);
+  expect(second.map(event=>event.kind)).toEqual(['movement']);
   expect((await request(endpoint(project.id)+query+'&cursor='+next+'&offset=1',token)).status).toBe(400);
   expect((await request(endpoint(project.id)+'?category=stage&cursor='+next,token)).status).toBe(400);
   expect((await request(endpoint(source.id)+query+'&cursor='+next,token)).status).toBe(400);
