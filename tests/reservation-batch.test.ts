@@ -66,7 +66,11 @@ test('Sammelbuchung prüft die gemeinsame Menge und rollt Status und Verlauf zur
   const second=await setup.book({quantity:3,start:end,end:later});
   const response=await setup.apply([first,second]);
   expect(response.status).toBe(409);
-  expect(await response.json()).toMatchObject({code:'reservation_batch_conflict',reservation_id:expect.any(String),reason:'capacity'});
+  const conflict=[first,second].sort((left,right)=>left.id.localeCompare(right.id,'en'))[1];
+  expect(await response.json()).toMatchObject({
+    error:expect.stringContaining('1 Stück verfügbar, 3 Stück benötigt'),
+    code:'reservation_batch_conflict',reservation_id:conflict.id,reason:'capacity',
+  });
   expect(await setup.statuses([first,second])).toEqual(['tentative','tentative']);
   expect(await setup.firmHistory()).toEqual([]);
 });

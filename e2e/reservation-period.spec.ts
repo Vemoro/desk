@@ -86,7 +86,7 @@ test('Gerätekonflikt im Zielzeitraum lässt Buchung, Revision und Verlauf stehe
   }});
   const rejected=await move('10','12');
   expect(rejected.status()).toBe(409);
-  expect(await rejected.json()).toMatchObject({error:'Für diese Reservierung reicht der freie Bestand nicht.'});
+  expect(await rejected.json()).toMatchObject({error:expect.stringContaining('0 Stück verfügbar, 1 Stück benötigt')});
   expect(await (await api.get(period)).json()).toEqual(before);
   expect(await (await api.get(timeline)).json()).toEqual(oldTimeline);
   const adjacent=await move('10','11');

@@ -75,8 +75,9 @@ async function reserveCapacity(query: Query, request: Reservation) {
   const material = await item(query, request.item_id!);
   const count = await physical(query, material.id, request.location_id!);
   const reserved = await reservedCapacity(query,material,request.location_id!,request.id);
-  if (count - reserved < request.quantity) {
-    throw new DeskError(409, 'Für diese Reservierung reicht der freie Bestand nicht.');
+  const available=count-reserved;
+  if (available < request.quantity) {
+    throw new DeskError(409,`Für diese Reservierung reicht der freie Bestand nicht. ${Math.max(0,available)} Stück verfügbar, ${request.quantity} Stück benötigt.`);
   }
 }
 
