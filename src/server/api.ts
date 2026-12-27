@@ -11,6 +11,8 @@ import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskR
 import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createProject, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
+import { copyCalculationLines } from './calculation-copy';
+import { calculationCopyInput,calculationCopyResponse,calculationCopyConflict } from './calculation-copy-contract';
 import { confirmReservationBatch, createReservation, listPlanningReservations, listReservations, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
 import { StockMinimumConflict } from './stock-minimums';
 import { StockCountConflict } from './stock-counts';
@@ -170,6 +172,9 @@ get('/projects/{id}/timeline','Projektverlauf einschließlich Terminänderungen 
 get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
 action('POST','/projects/{id}/costs','Manuelle Ist-Kosten im Projekt speichern',projectCostInput,
   ({path},input)=>saveManualCost(id.parse(path[1]),input));
+action('POST','/projects/{id}/calculation/copy','Ausgewählte Kalkulationspositionen übernehmen',calculationCopyInput,
+  ({actor,path,requestKey},input)=>copyCalculationLines(id.parse(path[1]),input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),
+  {keyed:true,expectAccount:true,response:calculationCopyResponse,conflictResponse:calculationCopyConflict});
 get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async ({path})=>{
   await getProject(path[1]);
   return rows(db,"SELECT name,quantity,unit_cents FROM lines WHERE project_id=$1 AND kind='sell' ORDER BY id",[path[1]]);
