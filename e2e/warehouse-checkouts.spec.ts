@@ -60,21 +60,32 @@ test('Offene Ausgaben nach Projekt und Lagerort zeigen auch Teilrückgaben und a
   await locationFilter.selectOption(main.id);
   const rows=open.getByRole('row').filter({has:page.getByText(first.name,{exact:true})});
   await expect(rows).toHaveCount(1);
-  await expect(rows.first().getByRole('cell').last()).toHaveText('2');
+  await expect(rows.first().locator('[data-label="Ausgegeben"]')).toHaveText('2');
   await expect(open.getByText('1 offene Ausgabe',{exact:true})).toBeVisible();
   await expect(checkoutTable.getByText(second.name,{exact:true})).toHaveCount(0);
   expect(await stock.getByRole('table').textContent()).toBe(stockBefore);
-  await page.getByText('Ausgabe, Rückgabe oder Verbrauch',{exact:true}).click();
-  async function returnOne(){
-    await page.getByRole('combobox',{name:'Bewegungsart',exact:true}).selectOption('return');
-    await page.getByRole('combobox',{name:'Projektreservierung',exact:true}).selectOption(mainCheckout);
-    await page.getByRole('spinbutton',{name:'Menge',exact:true}).fill('1');
+  let sends=0;
+  await page.route('**/api/v1/movements',route=>{
+    if(route.request().method()==='POST') sends++;
+    return route.continue();
+  });
+  async function returnOne(expectedSends:number){
+    const quantity=page.getByRole('spinbutton',{name:'Menge',exact:true});
+    await rows.first().getByRole('button',{name:/Rückgabe erfassen/}).press('Enter');
+    await expect(page.getByRole('combobox',{name:'Bewegungsart',exact:true})).toHaveValue('return');
+    await expect(page.getByRole('combobox',{name:'Projektreservierung',exact:true})).toHaveValue(mainCheckout);
+    await expect(quantity).toBeFocused();
+    await expect(quantity).toHaveValue('1');
+    await expect(page.getByText('Reservierung '+mainCheckout,{exact:false})).toBeVisible();
+    await expect(projectFilter).toHaveValue(first.id);
+    await expect(locationFilter).toHaveValue(main.id);
+    expect(sends).toBe(expectedSends);
     await page.getByRole('button',{name:'Bewegung buchen',exact:true}).click();
   }
-  await returnOne();
-  await expect(rows.first().getByRole('cell').last()).toHaveText('1');
+  await returnOne(0);
+  await expect(rows.first().locator('[data-label="Ausgegeben"]')).toHaveText('1');
   await expect(open.getByText('1 offene Ausgabe',{exact:true})).toBeVisible();
-  await returnOne();
+  await returnOne(1);
   await expect(open.getByText('0 offene Ausgaben',{exact:true})).toBeVisible();
   await locationFilter.selectOption(third.id);
   await expect(open.getByText('Keine offenen Ausgaben für diese Filter.')).toBeVisible();
@@ -353,7 +364,7 @@ test('Offene Ausgaben öffnen das Projekt der gewählten Lagerzeile',async({page
   const missing=rows.filter({hasText:'Projekt nicht verfügbar'});
   await expect(missing).toHaveCount(1);
   await expect(missing.getByRole('link')).toHaveCount(0);
-  await expect(missing.getByRole('button')).toHaveCount(0);
+  await expect(missing.getByRole('button',{name:/Rückgabe erfassen/})).toBeVisible();
 
   await projectFilter.selectOption('muster-b');
   await expect(rows).toHaveCount(1);

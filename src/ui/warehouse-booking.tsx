@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { api, inventoryName, moment, name } from './client';
 import type { Data } from './projects';
-import { Expand, Form, type Run } from './widgets';
+import { Expand, Form, hasPendingWrite, type Run } from './widgets';
 
 type Booking = Data['reservations'][number];
+export type PrepareReturn = (bookingId:string)=>void;
+
+export function bookingPeriod(row:Booking) {
+  return moment(row.starts_at)+' bis '+moment(row.ends_at);
+}
+
+function bookingContext(data:Data,row:Booking) {
+  return [name(data.projects,row.project_id),inventoryName(data.items,row.item_id),
+    name(data.locations,row.location_id),bookingPeriod(row)].join(' · ');
+}
 const actions=[
   {value:'issue',label:'Ausgabe'},
   {value:'return',label:'Rückgabe'},
@@ -42,19 +52,41 @@ function useIssueClock(action:string,bookings:Booking[]) {
   return {now,refresh:()=>setNow(Date.now())};
 }
 
-export function WarehouseBooking({data,bookings,run,accountId}:{
-  data:Data; bookings:Booking[]; run:Run; accountId:string;
+export function WarehouseBooking({data,bookings,run,accountId,prepareReturn}:{
+  data:Data; bookings:Booking[]; run:Run; accountId:string; prepareReturn:Ref<PrepareReturn>;
 }) {
+  const panel=useRef<HTMLDetailsElement>(null);
+  const pendingContext=useRef<HTMLParagraphElement>(null);
+  const [directReturn,setDirectReturn]=useState<string>();
+  const [formVersion,setFormVersion]=useState(0);
+  const retryScope='movements:'+accountId+':booking';
   const [action,setAction]=useState('');
   const [bookingId,setBookingId]=useState('');
   const {now,refresh}=useIssueClock(action,bookings);
+  useImperativeHandle(prepareReturn,()=>id=>{
+    const details=panel.current;
+    if(!details) return;
+    details.open=true;
+    const quantity=details.querySelector<HTMLInputElement>('input[name="quantity"]');
+    if(hasPendingWrite(retryScope) || quantity?.disabled) {
+      (pendingContext.current ?? details.querySelector('summary'))?.focus();
+      return;
+    }
+    setDirectReturn(id);
+    setAction('return');
+    setBookingId(id);
+    setFormVersion(version=>version+1);
+  },[retryScope]);
+  useLayoutEffect(()=>{
+    if(formVersion) panel.current?.querySelector<HTMLElement>('input[name="quantity"]')?.focus();
+  },[formVersion]);
   const itemsById=new Map(data.items.map(item=>[item.id,item]));
   const eligible=bookings.filter(booking=>canChoose(booking,action,itemsById.get(booking.item_id)?.kind,now));
   const choices=eligible.flatMap(row=>{
     const limit=action==='return' ? row.checked_out : row.bookable_quantity;
     if(action && !(limit>0)) return [];
     return [{value:row.id,limit,
-      label:`${name(data.projects,row.project_id)} · ${inventoryName(data.items,row.item_id)} · ${name(data.locations,row.location_id)} · ${moment(row.starts_at)} bis ${moment(row.ends_at)}`}];
+      label:bookingContext(data,row)}];
   });
   const selected=choices.find(choice=>choice.value===bookingId);
   const selectedId=selected?.value;
@@ -64,18 +96,31 @@ export function WarehouseBooking({data,bookings,run,accountId}:{
     if (bookingId && !selectedId) setBookingId('');
   },[bookingId,selectedId]);
 
-  return <Expand title="Ausgabe, Rückgabe oder Verbrauch">
-    <Form caption="Bewegung buchen" retryScope={`movements:${accountId}:booking`} fields={[
-      {name:'action',label:'Bewegungsart',choices:actions,required:true,value:action,onChange:value=>{setAction(value);refresh();}},
-      {name:'reservation_id',label:'Projektreservierung',choices,required:true,value:selectedId,onChange:setBookingId,
+  return <Expand title="Ausgabe, Rückgabe oder Verbrauch" detailsRef={panel}>
+    <Form key={formVersion} caption="Bewegung buchen" retryScope={retryScope} rejectionStatuses={[400,403,409]} fields={[
+      {name:'action',label:'Bewegungsart',choices:actions,required:true,value:action,onChange:value=>{setDirectReturn(undefined);setAction(value);refresh();}},
+      {name:'reservation_id',label:'Projektreservierung',choices,required:true,value:selectedId,onChange:value=>{setDirectReturn(undefined);setBookingId(value);},
         hint:choices.length===0 ? noChoice : undefined,describedBy:selected?'warehouse-booking-details':undefined},
       {name:'quantity',label:'Menge',type:'number',min:1,max:maximum,value:1,required:true,
         describedBy:maximum?'warehouse-booking-quantity':undefined},
     ]} submit={(input,key)=>run(()=>api('movements','POST',{...input,quantity:Number(input.quantity)},key,accountId),
       'Lagerbewegung gebucht.',{reportWriteRejection:true})}>
-      {selected&&<p id="warehouse-booking-details" className="wide booking-details">{selected.label}
-        {maximum ? <> · <strong id="warehouse-booking-quantity">Noch {maximum} buchbar</strong></> : null}
-      </p>}
+      {({pendingValues})=>{
+        if(pendingValues) {
+          const pending=data.reservations.find(row=>row.id===pendingValues.reservation_id);
+          return <p ref={pendingContext} tabIndex={-1} className="wide booking-details">
+            Ausstehende Buchung: {actions.find(entry=>entry.value===pendingValues.action)?.label} · Menge {pendingValues.quantity}
+            {pending && <> · {bookingContext(data,pending)}</>} · Reservierung {pendingValues.reservation_id}
+          </p>;
+        }
+        if(!selected) return directReturn && <p role="status" className="wide">
+          Für diese Ausgabe ist keine Rückgabe mehr offen. Prüfe die aktuelle Liste.
+        </p>;
+        return <p id="warehouse-booking-details" className="wide booking-details">{selected.label}
+          {directReturn && <> · Reservierung {directReturn}</>}
+          {maximum ? <> · <strong id="warehouse-booking-quantity">Noch {maximum} buchbar</strong></> : null}
+        </p>;
+      }}
     </Form>
   </Expand>;
 }

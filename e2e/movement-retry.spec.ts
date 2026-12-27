@@ -201,6 +201,47 @@ test('Die letzte Rückgabe bleibt prüfbar, wenn ihre Reservierung keine offene 
   expect(await stock(page,item.id)).toMatchObject({physical:10,reserved:0});
 });
 
+test('Zeilenaktion schützt die letzte Rückgabe nach verlorener Antwort vor einer anderen Auswahl',async({page})=>{
+  const {item,booking,request}=await warehouseBooking(page,'equipment');
+  const other=await request('reservations',{project_id:booking.project_id,item_id:item.id,
+    location_id:booking.location_id,quantity:1,starts_at:booking.starts_at,ends_at:booking.ends_at});
+  await request('reservations/'+other.id,{status:'firm'},'PATCH');
+  for(const entry of [booking,other]) {
+    await request('movements',{action:'issue',reservation_id:entry.id,quantity:1});
+    await request('reservations/'+entry.id,{status:'released'},'PATCH');
+  }
+  await page.goto('/#warehouse');
+  await page.reload();
+  const open=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Offene Ausgaben',exact:true})});
+  const first=open.getByRole('button',{name:new RegExp(booking.id)});
+  await expect(open.getByText('Reservierung '+booking.id,{exact:true})).toBeVisible();
+  await expect(open.getByText('Reservierung '+other.id,{exact:true})).toBeVisible();
+
+  await first.press('Enter');
+  await expect(page.getByRole('spinbutton',{name:'Menge',exact:true})).toBeFocused();
+  await expect(page.locator('#warehouse-booking-details')).toContainText('Reservierung '+booking.id);
+  const calls=await loseFirstResponse(page);
+  await page.getByRole('button',{name:'Bewegung buchen'}).click();
+  await expect(page.getByText('Der letzte Vorgang kann bereits gespeichert sein.',{exact:false})).toBeVisible();
+  expect(await stock(page,item.id)).toMatchObject({physical:9,reserved:0});
+
+  await page.reload();
+  await expect(first).toHaveCount(0);
+  await open.getByRole('row').filter({hasText:item.name}).getByRole('button',{name:/Rückgabe erfassen/}).press('Enter');
+  const pending=page.getByText('Ausstehende Buchung:',{exact:false});
+  await expect(pending).toBeFocused();
+  await expect(pending).toContainText('Reservierung '+booking.id);
+  await expect(pending).not.toContainText(other.id);
+  await expect(page.getByLabel('Projektreservierung')).toHaveValue('');
+  await page.getByRole('button',{name:'Letzten Vorgang erneut senden'}).click();
+  await expect(page.getByRole('status').getByText('Lagerbewegung gebucht.')).toBeVisible();
+  expect(calls[0].key).toBeTruthy();
+  expect(calls[0].body).toMatchObject({action:'return',reservation_id:booking.id,quantity:1});
+  expect(calls[1]).toEqual(calls[0]);
+  expect(await stock(page,item.id)).toMatchObject({physical:9,reserved:0});
+  await expect(open.getByRole('row').filter({hasText:item.name})).toHaveCount(1);
+});
+
 test('Die bestätigte Buchung gibt das erneut geöffnete Formular nach einem Lesefehler frei',async({page})=>{
   let writes=0;
   let release!:(route:Route)=>void;

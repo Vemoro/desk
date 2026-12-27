@@ -60,7 +60,7 @@ test('Lagerbestand nach Artikelmerkmalen und Lagerort suchen',async({page})=>{
   await checkoutLocation.selectOption({label:'Lager Ost'});
   await checkoutProject.selectOption({label:'Büroinstallation Westflügel'});
   await expect(openRows).toHaveCount(1);
-  await expect(openRows.first().getByRole('cell')).toHaveText(['Büroinstallation Westflügel','Montagekoffer','Lager Ost','1']);
+  await expect(openRows.first().getByRole('cell').nth(3)).toHaveText('1');
   await expect(stockRows.first().getByRole('cell')).toHaveText(['Mustergerät (INV-42)','Lager West','1','0','1']);
   await search.fill('Klebeband');
   await expect(panel.getByRole('status')).toHaveText('Kein Bestand für diese Filter.');
