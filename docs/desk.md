@@ -165,11 +165,15 @@ Bei Kalkulationspositionen zeigt der Verlauf Anlage, Änderung, Entfernung und �
 
 Mit **Ältere Ereignisse** liest du nach dem letzten sichtbaren Ereignis weiter, auch wenn zwischenzeitlich ein neuer Eintrag hinzukommt. **Neuere Ereignisse** führt zurück. Bei der Rückkehr zur jüngsten Seite lädt Desk die inzwischen hinzugekommenen Einträge.
 
+Mit **Ereignisart filtern** grenzt du den Verlauf auf **Projektstatus**, **Ressourcenplanung**, **Lager** oder **Kalkulation** ein. Die Ressourcenplanung umfasst Festlegungen, Freigaben und Zeitraumänderungen. Die Auswahl durchsucht den gesamten Projektverlauf und beginnt bei den neuesten passenden Einträgen. **Alle Ereignisse** setzt den Filter zurück.
+
 Desk zeichnet Statuswechsel, Festlegungen und Freigaben ab Migration `007_project_history.sql` sowie Zeitänderungen ab `012_reservation_periods.sql` auf. Vorhandene projektbezogene Lagerbewegungen erscheinen mit ihren ursprünglichen Buchungszeiten. Führe die Migration mit dem Befehl für deinen Installationsweg aus, bevor du die neue Version startest.
 
 Über die API liefert `GET /api/v1/projects/{id}/activity` den vollständigen Verlauf. Bei `kind: calculation` enthält `calculation_change` die ID der Position und die Werte vor und nach dem Vorgang. Geldbeträge stehen in Cent. `GET /api/v1/projects/{id}/timeline` behält seinen bisherigen Umfang einschließlich Terminänderungen. `GET /api/v1/projects/{id}/history` behält ebenfalls seine bisherigen Ereignisarten. Mit `limit` und `offset` kannst du die Listen seitenweise lesen. Im Feld `source` kennzeichnet `haben` den manuellen Haben-Abgleich und `project` die automatische Freigabe durch Statuswechsel. `desk` steht für die übrigen Ereignisse.
 
 Starte für die stabile Fortsetzung mit `GET /api/v1/projects/{id}/activity?limit=50&cursor=start`. Die bisherige `timeline` unterstützt die Fortsetzung ebenfalls. Übergib für die nächste Seite Ereignisart und ID aus der letzten gewünschten Zeile im Format `kind:UUID`, etwa `cursor=stage%3A00000000-0000-4000-8000-000000000001`. Verwende die tatsächlichen Werte der Zeile. Lasse `offset` weg oder setze ihn auf 0. Unbekannte oder projektfremde Anker ergeben HTTP 400. Beide Abrufarten liefern dieselben Felder. Sortiert wird nach Zeitpunkt absteigend, Ereignisart aufsteigend und ID aufsteigend.
+
+Auf `/activity` wählt der optionale Parameter `category` zwischen `stage` für Statuswechsel, `planning` für Buchungen und Zeitraumänderungen, `warehouse` für Lagerbewegungen und `calculation` für Kalkulationsänderungen. Die Kategorie gilt vor der Seiteneinteilung. Behalte sie bei jeder Cursor-Fortsetzung bei und starte beim Wechsel der Kategorie mit `cursor=start`. Unbekannte Kategorien und Anker außerhalb der ausgewählten Kategorie ergeben HTTP 400.
 
 ### Bestandsliste als CSV herunterladen
 

@@ -138,6 +138,61 @@ test('Verlauf setzt gemischte Einträge mit gleichem Zeitpunkt ohne Auslassungen
   expect((await request(`projects/${project.id}/timeline?cursor=`+encodeURIComponent('calculation:'+full[0].id),owner.token)).status).toBe(400);
 });
 
+test('Aktivitätskategorien filtern vor Seitengrenze und Cursor',async()=>{
+  const {source,project,owner}=await fixture();
+  const {token,profile}=owner;
+  const item=await saveCore('items',{name:'Mustergerät',code:crypto.randomUUID(),kind:'equipment'});
+  const location=await saveCore('locations',{name:'Musterlager '+crypto.randomUUID()});
+  const addMovements=(projectId:string,when:string,count:number)=>db.unsafe(`
+    INSERT INTO movements(project_id,item_id,location_id,actor_id,action,quantity,created_at)
+    SELECT $1,$2,$3,$4,'return',1,$5::timestamptz FROM generate_series(1,$6::int)
+  `,[projectId,item.id,location.id,profile.id,when,count]);
+  await addMovements(project.id,'2025-05-01T10:00:00.000001Z',51);
+  await addMovements(source.id,'2025-05-01T10:00:00.000001Z',1);
+  const positionRow=await addLine(project.id,token);
+  await db.unsafe(`
+    INSERT INTO calculation_line_history(project_id,line_id,actor_id,action,current_state)
+    SELECT project_id,line_id,actor_id,action,current_state
+    FROM calculation_line_history CROSS JOIN generate_series(1,51) WHERE line_id=$1
+  `,[positionRow.id]);
+  const all=await activity(project.id,token,'?limit=50');
+  expect(all.map(event=>event.kind)).toEqual(Array(50).fill('calculation'));
+  const query='?category=warehouse&limit=50';
+  const first=await activity(project.id,token,query+'&cursor=start');
+  expect(first.map(event=>event.kind)).toEqual(Array(50).fill('movement'));
+  const next=encodeURIComponent('movement:'+first[49].id);
+  const legacyQuery='?limit=50';
+  expect(await activity(project.id,token,query)).toEqual(first);
+  expect((await activity(project.id,token,'?category=warehouse&limit=1&offset=49'))[0]).toEqual(first[49]);
+  expect(await activity(project.id,token,'?category=stage')).toEqual([]);
+  expect((await activity(project.id,token,'?category=calculation')).every(event=>event.kind==='calculation')).toBe(true);
+
+  await addMovements(project.id,'2025-05-01T10:00:00.000002Z',1);
+  const second=await activity(project.id,token,query+'&cursor='+next);
+  expect(second).toHaveLength(1);
+  expect(second[0].kind).toBe('movement');
+  expect(second[0].id > first[49].id).toBe(true);
+  expect((await request(endpoint(project.id)+query+'&cursor='+next+'&offset=1',token)).status).toBe(400);
+  expect((await request(endpoint(project.id)+'?category=stage&cursor='+next,token)).status).toBe(400);
+  expect((await request(endpoint(source.id)+query+'&cursor='+next,token)).status).toBe(400);
+  expect((await request(endpoint(project.id)+'?category=unbekannt',token)).status).toBe(400);
+  expect((await request(endpoint(project.id)+'?category=',token)).status).toBe(400);
+  expect(await activity(project.id,token,legacyQuery)).toEqual(all);
+
+  const stagePath=`projects/${project.id}/stage`;
+  expect((await request(stagePath,token,'PATCH',{stage:'planning'})).status).toBe(200);
+  await db.unsafe(`
+    INSERT INTO project_history(project_id,actor_id,kind,source,status)
+    VALUES ($1,$2,'reservation','desk','firm')
+  `,[project.id,profile.id]);
+  await db.unsafe(`
+    INSERT INTO reservation_period_history(project_id,actor_id,previous_starts_at,previous_ends_at,starts_at,ends_at)
+    VALUES ($1,$2,'2025-05-01T10:00:00Z','2025-05-01T11:00:00Z','2025-05-01T10:00:00Z','2025-05-01T12:00:00Z')
+  `,[project.id,profile.id]);
+  expect((await activity(project.id,token,'?category=planning')).map(event=>event.kind)).toEqual(['reservation_period','reservation']);
+  expect((await activity(project.id,token,'?category=stage')).map(event=>event.kind)).toEqual(['stage']);
+});
+
 test('Fehler beim Verlaufseintrag rollen Anlage, Änderung und Löschung zurück',async()=>{
   const {project,owner}=await fixture();
   const {saveCalculationLine,deleteCalculationLine}=await import('../src/server/calculation-line-history');

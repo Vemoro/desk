@@ -25,7 +25,7 @@ import { checkZammadConnection, conversations, downloadAttachment, linkTicket, r
 import { createTicket, ticketCreationStatus } from './zammad-ticket-creation';
 import { integrationStatus } from './remote';
 import { readJson } from './request-body';
-import { listProjectActivity,listProjectHistory } from './project-history';
+import { activityCategory,activityCursor,listProjectActivity,listProjectHistory,timelineCursor } from './project-history';
 import { deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
 import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
@@ -62,13 +62,6 @@ const listCursor=z.union([z.literal('start'),id]).describe(
 const movementCursor=listCursor.describe(
   'Optionale Fortsetzung nach Buchungszeitpunkt absteigend und ID aufsteigend. Mit start beginnen, dann die letzte Bewegungs-ID als cursor senden. offset muss 0 bleiben. Unbekannte Bewegungs-IDs ergeben HTTP 400.',
 );
-const timelineCursorDescription='Optionale Fortsetzung im Projektverlauf. Mit start beginnen, dann Ereignisart und UUID der letzten Zeile als kind:UUID senden. offset muss 0 bleiben. Unbekannte oder projektfremde Anker ergeben HTTP 400.';
-const timelineCursor=z.union([
-  z.literal('start'),
-  z.templateLiteral([z.enum(['stage','reservation','reservation_period','movement']),':',id]),
-]).optional().describe(timelineCursorDescription);
-const activityCursor=z.union([timelineCursor.unwrap(),z.templateLiteral([z.literal('calculation'),':',id])])
-  .optional().describe(timelineCursorDescription);
 
 function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'|'notFound'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
@@ -175,9 +168,10 @@ get('/projects/{id}/timeline','Projektverlauf einschließlich Terminänderungen 
 get('/projects/{id}/activity','Projektverlauf einschließlich Kalkulationsänderungen abrufen',async context=>{
   const projectId=id.parse(context.path[1]);
   const cursor=readListCursor(context,activityCursor);
+  const category=activityCategory.parse(context.searchParams.get('category') ?? undefined);
   await getProject(projectId);
-  return listProjectActivity(projectId,context.limit,context.offset,cursor);
-},{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',queryParameters:{cursor:activityCursor},response:projectActivityResponse});
+  return listProjectActivity(projectId,context.limit,context.offset,cursor,category);
+},{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',queryParameters:{cursor:activityCursor,category:activityCategory},response:projectActivityResponse});
 get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
 action('POST','/projects/{id}/costs','Manuelle Ist-Kosten im Projekt speichern',projectCostInput,
   ({path},input)=>saveManualCost(id.parse(path[1]),input));
