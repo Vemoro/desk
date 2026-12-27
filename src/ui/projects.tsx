@@ -9,6 +9,7 @@ import { ProjectHistory } from './project-history';
 import { ProjectReferenceForm } from './project-reference-form';
 import { ProjectStageActions } from './project-stage-actions';
 import { OfferExport } from './offer-export';
+import { CalculationCopy } from './calculation-copy';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type KanbanCardLink, type ProjectView } from './project-views';
@@ -225,7 +226,7 @@ function CalculationTotals({lines}:{lines:Row[]}) {
   </div>;
 }
 
-function ProjectCalculation({project,data,dataVersion,run,lookup}:Omit<ProjectPlanningProps,'accountId'>) {
+function ProjectCalculation({project,data,dataVersion,run,accountId,lookup}:ProjectPlanningProps) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const link=lookup?.link;
   const [previousLink,setPreviousLink]=useState(link);
@@ -238,7 +239,11 @@ function ProjectCalculation({project,data,dataVersion,run,lookup}:Omit<ProjectPl
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const customer=contact && {name:contact.name,haben_id:contact.haben_id};
   return <>
-    <Panel title="Kalkulation" focusRef={calculationPanel} action={<OfferExport key={link?.id} project={project} customer={customer} run={run}/>}>
+    <Panel title="Kalkulation" focusRef={calculationPanel} action={<div className="actions">
+      <CalculationCopy key={`${accountId}:${project.id}`} projectId={project.id} accountId={accountId}
+        projects={data.projects} contacts={data.contacts} lines={data.lines} run={run}/>
+      <OfferExport key={link?.id} project={project} customer={customer} run={run}/>
+    </div>}>
       <div className="panel-body">
         <CalculationTotals lines={lines}/>
         <Expand title="Position anlegen"><Form caption="Position speichern" fields={[

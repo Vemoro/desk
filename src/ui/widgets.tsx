@@ -11,9 +11,9 @@ export function options(records:Row[], label:(record:Row)=>string = record=>reco
 
 export { Form, hasPendingWrite } from './form';
 
-export function FormDialog({title,trigger,dismiss,fallbackFocus,focusFallbackAfterSave,children}:{
+export function FormDialog({title,trigger,dismiss,fallbackFocus,focusFallbackAfterSave,closeLabel='Schließen',children}:{
   title:string; trigger:HTMLButtonElement; dismiss:()=>void; fallbackFocus?:RefObject<HTMLElement|null>;
-  focusFallbackAfterSave?:boolean;children:(save:(action:()=>Promise<boolean>)=>Promise<boolean>)=>ReactNode;
+  focusFallbackAfterSave?:boolean;closeLabel?:string;children:(save:(action:()=>Promise<boolean>)=>Promise<boolean>)=>ReactNode;
 }) {
   const titleId=useId();
   const dialog=useRef<HTMLDialogElement>(null);
@@ -75,7 +75,7 @@ export function FormDialog({title,trigger,dismiss,fallbackFocus,focusFallbackAft
     }}>
     <header className="form-dialog-head">
       <h2 id={titleId}>{title}</h2>
-      <button type="button" disabled={saving} onClick={()=>close()}>Schließen</button>
+      <button type="button" disabled={saving} onClick={()=>close()}>{closeLabel}</button>
     </header>
     <div className="dialog-content">{children(save)}</div>
   </dialog>;
