@@ -38,10 +38,10 @@ async function prepareJournal(page:Page) {
   const returned=await write(page,'movements',{action:'return',reservation_id:target.id,quantity:1});
   const consume=await write(page,'movements',{action:'consume',reservation_id:material.id,quantity:2});
   const correctedConsume=await write(page,'movements/'+consume.id+'/corrections',{quantity:1,reason:'Verbrauch berichtigt'});
-  return {project,warehouse,equipment,similar,target,material,receipt,correctedReceipt,issue,returned,consume,correctedConsume};
+  return {project,warehouse,equipment,supply,similar,target,material,receipt,correctedReceipt,issue,returned,consume,correctedConsume};
 }
 
-test('Journal verweist über die Bewegungs-ID auf die gebuchte Reservierung und behält die Filter',async({page})=>{
+test('Journalbewegung führt zur gebuchten Reservierung und erhält die Filter',async({page})=>{
   const data=await prepareJournal(page);
   const writes:string[]=[];
   page.on('request',request=>{
@@ -86,32 +86,34 @@ test('Journal verweist über die Bewegungs-ID auf die gebuchte Reservierung und 
   await expect(reservationLink(page,data.correctedConsume.id)).toHaveAttribute('href',consumptionTarget);
   await reservationLink(page,data.correctedConsume.id).click();
   await expect(focusedReservation(page)).toBeFocused();
-  await expect(focusedReservation(page).locator('xpath=ancestor::tr').getByText(/Musterband/)).toBeVisible();
+  await expect(focusedReservation(page).locator('xpath=ancestor::tr').getByText(data.supply.name,{exact:true})).toBeVisible();
   expect(writes).toEqual([]);
 });
 
-test('Nicht ladbare Journalreservierung meldet den Fehler auf dem Smartphone',async({page})=>{
-  await page.setViewportSize({width:390,height:844});
-  const project={id:'projekt',name:office,stage:'running'};
-  const movement={id:'ausgabe',action:'issue',project_id:project.id,reservation_id:'fehlend',item_id:'geraet',
-    location_id:'lager',quantity:1,created_at:'2028-05-17T10:00:00Z'};
-  const resources={projects:[project],movements:[movement],items:[{id:'geraet',name:'Montagekoffer',kind:'equipment'}],
-    locations:[{id:'lager',name:'Werkstatt'}]};
-  for(const [name,json] of Object.entries(resources)) await page.route('**/api/v1/'+name+'?*',route=>route.fulfill({json}));
-  let failRead=false;
-  await page.route('**/api/v1/reservations?*',route=>failRead ? route.fulfill({status:503}) : route.fulfill({json:[]}));
-  await signIn(page);
-  await page.goto('/?journal=1#warehouse');
-  const open=reservationLink(page,movement.id);
-  await expect(open).toBeVisible();
-  const bounds=await open.boundingBox();
-  expect(bounds?.width).toBeGreaterThanOrEqual(44);
-  expect(bounds?.height).toBeGreaterThanOrEqual(44);
-  failRead=true;
-  await open.click();
-  await expect(page.getByRole('alert')).toHaveText('Reservierung konnte nicht geladen werden.');
-  await expect(page.getByRole('alert')).toBeFocused();
-  failRead=false;
-  await page.getByRole('button',{name:'Reservierung erneut laden',exact:true}).click();
-  await expect(page.getByText('Diese Reservierung ist in diesem Projekt nicht verfügbar.',{exact:true})).toBeFocused();
+test.describe('Smartphone',()=>{
+  test.use({hasTouch:true,viewport:{width:390,height:844}});
+  test('Nicht ladbare Journalreservierung meldet den Fehler auf dem Smartphone',async({page})=>{
+    const project={id:'projekt',name:office,stage:'running'};
+    const movement={id:'ausgabe',action:'issue',project_id:project.id,reservation_id:'fehlend',item_id:'geraet',
+      location_id:'lager',quantity:1,created_at:'2028-05-17T10:00:00Z'};
+    const resources={projects:[project],movements:[movement],items:[{id:'geraet',name:'Montagekoffer',kind:'equipment'}],
+      locations:[{id:'lager',name:'Werkstatt'}]};
+    for(const [name,json] of Object.entries(resources)) await page.route('**/api/v1/'+name+'?*',route=>route.fulfill({json}));
+    let failRead=false;
+    await page.route('**/api/v1/reservations?*',route=>failRead ? route.fulfill({status:503}) : route.fulfill({json:[]}));
+    await signIn(page);
+    await page.goto('/?journal=1#warehouse');
+    const open=reservationLink(page,movement.id);
+    await expect(open).toBeVisible();
+    const bounds=await open.boundingBox();
+    expect(bounds?.width).toBeGreaterThanOrEqual(44);
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    failRead=true;
+    await open.tap();
+    await expect(page.getByRole('alert')).toHaveText('Reservierung konnte nicht geladen werden.');
+    await expect(page.getByRole('alert')).toBeFocused();
+    failRead=false;
+    await page.getByRole('button',{name:'Reservierung erneut laden',exact:true}).click();
+    await expect(page.getByText('Diese Reservierung ist in diesem Projekt nicht verfügbar.',{exact:true})).toBeFocused();
+  });
 });
