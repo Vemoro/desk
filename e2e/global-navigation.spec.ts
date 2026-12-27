@@ -194,7 +194,6 @@ test('Ein Zammad-Ticketlink findet Projekte nur mit exakt bestätigter Adresse u
 
   for(const query of [
     'https://fremd.example.test/#ticket/zoom/42',
-    'https://support.example.test/#ticket/zoom/4',
     'https://support.example.test/#ticket/zoom/42/7',
     'https://support.example.test/weitere-app/#ticket/zoom/42',
     'https://benutzer@support.example.test/#ticket/zoom/42',
@@ -203,6 +202,11 @@ test('Ein Zammad-Ticketlink findet Projekte nur mit exakt bestätigter Adresse u
     await input.fill(query);
     await expect(dialog.getByText('Keine passenden Treffer.')).toBeVisible();
   }
+  await input.fill('https://support.example.test/#ticket/zoom/4');
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toHaveAccessibleName(/Projekt mit Ticketlink im Freitext/);
+  await expect(dialog.getByRole('button',{name:/Kommunikation/})).toHaveCount(0);
+
   await input.fill('https://andere.example.test/#ticket/zoom/42');
   await expect(results).toHaveCount(1);
   await expect(results.first()).toHaveAccessibleName(/Büroinstallation Westflügel.*Kommunikation/);
