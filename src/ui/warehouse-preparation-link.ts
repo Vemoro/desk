@@ -1,10 +1,11 @@
 import type { ReservationLink } from './project-views';
 
-export type WarehousePreparationAction='issue'|'consume';
+export type WarehousePreparationAction='issue'|'return'|'consume';
 export type WarehousePreparationLink=ReservationLink & {action:WarehousePreparationAction};
 
 export const warehousePreparationLabels:Record<WarehousePreparationAction,string>={
   issue:'Ausgabe vorbereiten',
+  return:'Rückgabe vorbereiten',
   consume:'Verbrauch vorbereiten',
 };
 

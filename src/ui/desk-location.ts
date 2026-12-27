@@ -31,7 +31,7 @@ export function useDeskLocation(setNotice:(notice:{message:string;error:boolean}
       if(task || reservation) closeSearch.current?.();
       setCardLink(task);
       setReservationLink(reservation);
-      setWarehouseLink(next==='warehouse' && (id==='issue' || id==='consume') && requestedView && recordId && !extra.length
+      setWarehouseLink(next==='warehouse' && (id==='issue' || id==='return' || id==='consume') && requestedView && recordId && !extra.length
         ? {projectId:requestedView,id:recordId,action:id} : undefined);
       setPlanningReturn(next==='planning' && oldRoute==='projects' && oldView==='planning'
         && oldId && oldRecord && !oldExtra.length ? {projectId:oldId,id:oldRecord} : undefined);

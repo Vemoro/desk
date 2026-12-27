@@ -157,7 +157,9 @@ Die API liest und ändert den Zeitraum mit `GET` und `PATCH /api/v1/reservations
 
 ### Offene Geräteausgaben in der Ressourcenplanung
 
-**Noch ausgegeben** zeigt bei einer Gerätereservierung, wie viele Geräte zurückgegeben werden müssen. Die Zahl bleibt auch unter **Freigegeben** sichtbar. Nach einer Teilrückgabe sinkt sie um die zurückgegebene Menge. Sind alle Geräte zurück, zeigt die Spalte **0**. Bei Personal und Verbrauchsmaterial steht ein Gedankenstrich. Rückgaben buchst du im **Projektlager**. **Nur offene Geräteausgaben** grenzt die Ressourcenplanung auf Geräte mit mindestens einer ausstehenden Rückgabe ein. Die Auswahl lässt sich mit Ressourcentyp, Status und Datum kombinieren. Bei aktiver Auswahl entfallen vollständig zurückgegebene Reservierungen beim nächsten Laden der Daten. **Filter zurücksetzen** deaktiviert die Auswahl.
+**Noch ausgegeben** zeigt bei einer Gerätereservierung, wie viele Geräte zurückgegeben werden müssen. Die Zahl bleibt auch unter **Freigegeben** sichtbar. Nach einer Teilrückgabe sinkt sie um die zurückgegebene Menge. Sind alle Geräte zurück, zeigt die Spalte **0**. Bei Personal und Verbrauchsmaterial steht ein Gedankenstrich. **Nur offene Geräteausgaben** grenzt die Ressourcenplanung auf Geräte mit mindestens einer ausstehenden Rückgabe ein. Die Auswahl lässt sich mit Ressourcentyp, Status und Datum kombinieren. Bei aktiver Auswahl entfallen vollständig zurückgegebene Reservierungen beim nächsten Laden der Daten. **Filter zurücksetzen** deaktiviert die Auswahl.
+
+Wähle **Rückgabe vorbereiten**, um die passende Reservierung im **Projektlager** zu laden. **Noch … buchbar** zeigt, wie viele Geräte noch ausstehen. Gib die zurückzugebende Menge ein und bestätige mit **Bewegung buchen**. Ist nichts mehr zurückzugeben, bleibt die Auswahl leer. Bei einem Abruffehler kannst du mit **Reservierung erneut laden** erneut prüfen. Ein offener Sendeversuch hat Vorrang. Mit **Letzten Vorgang erneut senden** wiederholst du die ursprüngliche Buchung.
 
 ### Wochenplanung öffnen
 
