@@ -8,7 +8,7 @@ Starte Desk danach über das blaue Desk-Symbol im Startmenü oder auf dem Home-B
 
 ## In Desk navigieren und suchen
 
-Öffne **Suchen** in der Seitenleiste oder verwende **Strg+K** beziehungsweise **⌘ K** auf einem Mac. Die Suche findet Arbeitsbereiche, Projekte und Kontakte. Bei gleichen Namen helfen Angaben wie Kontakt, Kostenstelle, E-Mail oder Telefonnummer bei der Auswahl. Mit den Pfeiltasten wechselst du zwischen Treffern. Mit **Enter** wählst du den Treffer aus. **Escape** schließt die Suche.
+Öffne **Suchen** in der Seitenleiste oder verwende **Strg+K** beziehungsweise **⌘ K** auf einem Mac. Die Suche findet Arbeitsbereiche, Projekte und Kontakte. Suche ein Projekt auch über Teile seiner Angebots- oder Rechnungsreferenz. Bei Telefonnummern kannst du Leerzeichen, Klammern und Bindestriche weglassen. Bei gleichen Namen helfen Angaben wie Kontakt, Kostenstelle, E-Mail oder Telefonnummer bei der Auswahl. Mit den Pfeiltasten wechselst du zwischen Treffern. Mit **Enter** wählst du den Treffer aus. **Escape** schließt die Suche.
 
 Am Desktop schaltest du die Seitenleiste mit **Seitenleiste einklappen** auf Symbole um. Die Beschriftung erscheint beim Zeigen auf ein Symbol. Desk merkt sich die Darstellung im Browser. Am Smartphone öffnest du die Navigation über **Menü**.
 

@@ -1,3 +1,4 @@
+import { phoneMatcher } from './contact-search';
 import { Field } from './field';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
@@ -118,9 +119,9 @@ function ContactListActions({visible,importHaben}:{visible:Row[];importHaben?:()
 
 function filterContacts(contacts:Row[],projects:Row[],search:string,relation:ProjectRelation) {
   const query=search.trim().toLowerCase();
-  const phoneDigits=/^[\d\s+()-]+$/.test(query) ? query.replace(/\D/g,'') : '';
+  const matchesPhone=phoneMatcher(query);
   const matches=contacts.filter(row=>`${row.name} ${row.email}`.toLowerCase().includes(query)
-    || (phoneDigits!=='' && (row.phone ?? '').replace(/\D/g,'').includes(phoneDigits)));
+    || matchesPhone(row.phone));
   if(relation==='all') return matches;
 
   const linked=new Set(projects.map(project=>project.contact_id));

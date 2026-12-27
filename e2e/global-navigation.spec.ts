@@ -110,3 +110,62 @@ test('Ein erkannter Sitzungsablauf entfernt Suche und Treffer',async({page})=>{
   await expect(page.getByText('Bitte erneut anmelden, um die Wochenplanung zu öffnen.')).toBeVisible();
   await expect(dialog).toBeHidden();
 });
+
+
+test('Globale Suche findet abgerechnete Projekte anhand ihrer Rechnungsreferenz',async({page})=>{
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[
+    {id:'muster-rechnung',name:'Büroinstallation',stage:'complete',invoice_ref:'RE-2028-041',offer_ref:'ANG-041'},
+    {id:'muster-angebot',name:'Büroinstallation',stage:'offered',offer_ref:'ANG-042'},
+  ]}));
+  await signIn(page);
+  await page.getByRole('button',{name:'Suchen in Desk',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Desk durchsuchen'});
+  const input=dialog.getByRole('searchbox');
+  const results=dialog.getByRole('list',{name:'Suchtreffer'}).getByRole('button');
+  const requests:string[]=[];
+  page.on('request',request=>{
+    if(new URL(request.url()).pathname.startsWith('/api/v1/')) requests.push(request.url());
+  });
+  await input.fill('ang-042');
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toHaveAccessibleName(/Büroinstallation.*ANG-042/);
+  await input.fill('  re-2028-04  ');
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toHaveAccessibleName(/Büroinstallation.*RE-2028-041/);
+  expect(requests).toEqual([]);
+  await input.press('Enter');
+  await expect(page).toHaveURL(/#projects\/muster-rechnung$/);
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
+test.describe('Globale Kontaktsuche am Smartphone',()=>{
+  test.use({viewport:{width:390,height:844},hasTouch:true});
+
+  test('Formatierte Telefonnummern führen zum richtigen gleichnamigen Kontakt',async({page})=>{
+    await page.route('**/api/v1/contacts?*',route=>route.fulfill({json:[
+      {id:'muster-stadt',name:'Muster Auftragsservice',email:'stadt@example.test',phone:'+49 (421) 555-0182'},
+      {id:'muster-land',name:'Muster Auftragsservice',email:'land@example.test',phone:'+49 (421) 555-0193'},
+    ]}));
+    await signIn(page);
+    await page.getByRole('button',{name:'Menü',exact:true}).tap();
+    await page.getByRole('button',{name:'Suchen in Desk',exact:true}).tap();
+    const dialog=page.getByRole('dialog',{name:'Desk durchsuchen'});
+    const input=dialog.getByRole('searchbox');
+    const contacts=dialog.getByRole('button',{name:/Muster Auftragsservice/});
+    await input.fill('Muster Auftragsservice');
+    await expect(contacts).toHaveCount(2);
+    await input.fill('land@example.test');
+    await expect(contacts).toHaveCount(1);
+    await expect(contacts.first()).toHaveAccessibleName(/land@example\.test/);
+    await input.fill('()');
+    await expect(contacts).toHaveCount(0);
+    for(const query of ['494215550182','+49 (421) 555 0182']) {
+      await input.fill(query);
+      await expect(contacts).toHaveCount(1);
+      await expect(contacts.first()).toHaveAccessibleName(/stadt@example\.test/);
+    }
+    await contacts.first().tap();
+    await expect(page).toHaveURL(/#contacts\/muster-stadt$/);
+    await expect(page.getByRole('main')).toBeFocused();
+  });
+});
