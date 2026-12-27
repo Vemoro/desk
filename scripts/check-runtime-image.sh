@@ -57,7 +57,11 @@ trap 'exit 143' TERM
 
 if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]]; then
   export DESK_RUNTIME_TEST_SOURCE_URL="${DESK_RUNTIME_TEST_SOURCE_URL:-https://code.example.test/desk/$commit.tar.gz}"
-  git archive --format=tar "$commit" | docker build --build-arg "DESK_BUILD_COMMIT=$commit" \
+  build_options=()
+  if [[ "${DESK_RUNTIME_SCAN:-0}" == 1 ]]; then
+    build_options+=(--no-cache-filter runtime)
+  fi
+  git archive --format=tar "$commit" | docker build "${build_options[@]}" --build-arg "DESK_BUILD_COMMIT=$commit" \
     --build-arg "DESK_SOURCE_URL=$DESK_RUNTIME_TEST_SOURCE_URL" --tag "$image" -
 fi
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
