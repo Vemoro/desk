@@ -7,6 +7,7 @@ import { useLocalDayWithFocus } from './local-day';
 import type { TaskStatus } from '../server/contracts';
 import { EditCardForm, taskFields, type TaskFields } from './kanban-card-edit';
 import { KanbanChecklist } from './kanban-checklist';
+import { assigneeFilters, matchesAssignee, projectAssigneeChoices } from './kanban-assignee-filter';
 import { downloadKanbanTasks } from './kanban-csv';
 import { KanbanViewFeedback } from './kanban-filter-feedback';
 import { useLinkedKanbanCard } from './kanban-linked-card';
@@ -17,17 +18,11 @@ const columnEnd='end';
 type DropPosition={status:string;beforeTaskId:string|null};
 type MoveSource={id:string;status:TaskStatus};
 type MoveConflict={taskId:string;message:string};
-const assigneeFilters={all:'Alle',me:'Mir zugeordnet',unassigned:'Ohne Zuständigkeit'};
-type AssigneeFilter=keyof typeof assigneeFilters;
 const dueFilters={all:'Alle Termine',overdue:'Überfällig',today:'Heute',undated:'Ohne Termin'};
 type DueFilter=keyof typeof dueFilters;
-type Filters={assignee:AssigneeFilter;term:string;due:DueFilter;today:string};
+type Filters={assignee:string;term:string;due:DueFilter;today:string};
 const sortChoices={standard:'Standard',due:'Frühester Termin zuerst'};
 type KanbanSort=keyof typeof sortChoices;
-
-function matchesAssignee(assignee:string|null|undefined,accountId:string,filter:AssigneeFilter) {
-  return filter==='all' || (filter==='me' ? assignee===accountId : assignee==null);
-}
 
 function matchesTitle(title:string,term:string) {
   return title.toLowerCase().includes(term);
@@ -73,11 +68,11 @@ function positionAtPointer(event:DragEvent<HTMLElement>,status:string,draggedTas
   return {status,beforeTaskId:null};
 }
 
-function KanbanHeading({count,filters,search,sort,filterControl,searchControl,dueControl,onFilter,onSearch,onDue,onSort,onReset,checklistAction,onDownload}:{
+function KanbanHeading({count,filters,search,sort,filterControl,searchControl,dueControl,onFilter,onSearch,onDue,onSort,onReset,checklistAction,onDownload,assigneeChoices}:{
   count:number;filters:Filters;search:string;sort:KanbanSort;filterControl:RefObject<HTMLSelectElement|null>;
   searchControl:RefObject<HTMLInputElement|null>;dueControl:RefObject<HTMLSelectElement|null>;
-  onFilter:(value:AssigneeFilter)=>void;onSearch:(value:string)=>void;onDue:(value:DueFilter)=>void;
-  onSort:(value:KanbanSort)=>void;onReset:()=>void;checklistAction:ReactNode;onDownload:()=>void;
+  onFilter:(value:string)=>void;onSearch:(value:string)=>void;onDue:(value:DueFilter)=>void;
+  onSort:(value:KanbanSort)=>void;onReset:()=>void;checklistAction:ReactNode;onDownload:()=>void;assigneeChoices:ReturnType<typeof projectAssigneeChoices>;
 }) {
   const canReset=Boolean(search) || filters.assignee!=='all' || filters.due!=='all';
   return <>
@@ -88,9 +83,12 @@ function KanbanHeading({count,filters,search,sort,filterControl,searchControl,du
         <Field label="Aufgaben suchen">{props=><input {...props} ref={searchControl} type="search" value={search}
           onChange={event=>onSearch(event.currentTarget.value)}/>}</Field>
         <button type="button" disabled={!canReset} onClick={()=>{onReset();searchControl.current?.focus();}}>Filter zurücksetzen</button>
-        <Field label="Aufgaben anzeigen">{props=><select {...props} ref={filterControl} value={filters.assignee}
-          onChange={event=>onFilter(event.currentTarget.value as AssigneeFilter)}>
+        <Field label="Aufgaben anzeigen" className="kanban-assignee-filter">{props=><select {...props} ref={filterControl} value={filters.assignee}
+          onChange={event=>onFilter(event.currentTarget.value)}>
           {Object.entries(assigneeFilters).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+          {!!assigneeChoices.length && <optgroup label="Teammitglieder">
+            {assigneeChoices.map(({value,label})=><option key={value} value={value}>{label}</option>)}
+          </optgroup>}
         </select>}</Field>
         <Field label="Aufgabentermine filtern">{props=><select {...props} ref={dueControl} value={filters.due}
           onChange={event=>onDue(event.currentTarget.value as DueFilter)}>
@@ -129,17 +127,18 @@ function MoveCardForm({task,columns,submit}:{task:Row;columns:Record<string,Row[
 
 function quickAddHint(title:string,filters:Filters) {
   const hiddenByTitle=!matchesTitle(title,filters.term);
+  const hiddenByAssignee=filters.assignee!=='all' && filters.assignee!=='unassigned';
   if(filters.due==='today' || filters.due==='overdue') {
     const steps=[
       hiddenByTitle ? 'leere die Suche' : '',
-      filters.assignee==='me' ? 'wähle bei „Aufgaben anzeigen“ „Alle“ oder „Ohne Zuständigkeit“' : '',
+      hiddenByAssignee ? 'wähle bei „Aufgaben anzeigen“ „Alle“ oder „Ohne Zuständigkeit“' : '',
       'wähle bei „Aufgabentermine filtern“ „Alle Termine“ oder „Ohne Termin“',
     ].filter(Boolean);
     return `Die Karte hat keinen Termin. Damit sie erscheint, ${new Intl.ListFormat('de').format(steps)}.`;
   }
-  if(hiddenByTitle && filters.assignee==='me') return 'Leere die Suche und wähle „Alle“ oder „Ohne Zuständigkeit“, damit die Karte erscheint.';
+  if(hiddenByTitle && hiddenByAssignee) return 'Leere die Suche und wähle „Alle“ oder „Ohne Zuständigkeit“, damit die Karte erscheint.';
   if(hiddenByTitle) return 'Leere die Suche, damit die Karte erscheint.';
-  if(filters.assignee==='me') return 'Die Karte erscheint unter „Alle“ oder „Ohne Zuständigkeit“.';
+  if(hiddenByAssignee) return 'Die Karte erscheint unter „Alle“ oder „Ohne Zuständigkeit“.';
 }
 
 function AddCard({projectId,status,accountId,run,filters}:{
@@ -257,7 +256,7 @@ function KanbanMoveNotice({message}:{message:string}) {
 export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,contacts,dataVersion,users,run,cardLink}:{
   projectId:string;accountId:string;tasks:Row[];projects:Row[];contacts:Row[];dataVersion:number;users:Row[];run:Run;cardLink?:KanbanCardLink;
 }) {
-  const [assignee,setAssignee]=useState<AssigneeFilter>('all');
+  const [assignee,setAssignee]=useState<string>('all');
   const [search,setSearch]=useState('');
   const [sort,setSort]=useState<KanbanSort>('standard');
   const [due,setDue]=useState<DueFilter>('all');
@@ -320,7 +319,7 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
 
   return <section className="project-kanban">
     <KanbanHeading count={tasks.length} filters={filters} search={search} sort={sort}
-      onDownload={()=>downloadKanbanTasks(columns,users)}
+      onDownload={()=>downloadKanbanTasks(columns,users)} assigneeChoices={projectAssigneeChoices(allTasks,projectId,users,assignee)}
       checklistAction={<KanbanChecklist key={`${accountId}:${projectId}:${cardLink?.id ?? ''}`} projectId={projectId} accountId={accountId}
         projects={projects} contacts={contacts} tasks={allTasks} run={run}/>}
       filterControl={filterControl} searchControl={searchControl} dueControl={dueControl}
