@@ -7,6 +7,7 @@ import { useLocalDayWithFocus } from './local-day';
 import type { TaskStatus } from '../server/contracts';
 import { EditCardForm, taskFields, type TaskFields } from './kanban-card-edit';
 import { KanbanChecklist } from './kanban-checklist';
+import { downloadKanbanTasks } from './kanban-csv';
 import { KanbanViewFeedback } from './kanban-filter-feedback';
 import { useLinkedKanbanCard } from './kanban-linked-card';
 import type { KanbanCardLink } from './project-views';
@@ -72,15 +73,17 @@ function positionAtPointer(event:DragEvent<HTMLElement>,status:string,draggedTas
   return {status,beforeTaskId:null};
 }
 
-function KanbanHeading({count,filters,search,sort,filterControl,searchControl,dueControl,onFilter,onSearch,onDue,onSort,onReset,checklistAction}:{
+function KanbanHeading({count,filters,search,sort,filterControl,searchControl,dueControl,onFilter,onSearch,onDue,onSort,onReset,checklistAction,onDownload}:{
   count:number;filters:Filters;search:string;sort:KanbanSort;filterControl:RefObject<HTMLSelectElement|null>;
   searchControl:RefObject<HTMLInputElement|null>;dueControl:RefObject<HTMLSelectElement|null>;
   onFilter:(value:AssigneeFilter)=>void;onSearch:(value:string)=>void;onDue:(value:DueFilter)=>void;
-  onSort:(value:KanbanSort)=>void;onReset:()=>void;checklistAction:ReactNode;
+  onSort:(value:KanbanSort)=>void;onReset:()=>void;checklistAction:ReactNode;onDownload:()=>void;
 }) {
   const canReset=Boolean(search) || filters.assignee!=='all' || filters.due!=='all';
   return <>
-    <header className="kanban-heading"><div className="actions kanban-title"><h2>Aufgaben</h2>{checklistAction}</div>
+    <header className="kanban-heading"><div className="actions kanban-title"><h2>Aufgaben</h2>{checklistAction}
+      <button type="button" disabled={!count} onClick={onDownload}>Sichtbare Aufgaben als CSV herunterladen</button>
+    </div>
       <div className="actions">
         <Field label="Aufgaben suchen">{props=><input {...props} ref={searchControl} type="search" value={search}
           onChange={event=>onSearch(event.currentTarget.value)}/>}</Field>
@@ -317,6 +320,7 @@ export function ProjectKanban({projectId,accountId,tasks:allTasks,projects,conta
 
   return <section className="project-kanban">
     <KanbanHeading count={tasks.length} filters={filters} search={search} sort={sort}
+      onDownload={()=>downloadKanbanTasks(columns,users)}
       checklistAction={<KanbanChecklist key={`${accountId}:${projectId}:${cardLink?.id ?? ''}`} projectId={projectId} accountId={accountId}
         projects={projects} contacts={contacts} tasks={allTasks} run={run}/>}
       filterControl={filterControl} searchControl={searchControl} dueControl={dueControl}
