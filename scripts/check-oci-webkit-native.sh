@@ -31,6 +31,15 @@ git -C "$source_dir" diff --check
 test "$(git -C "$source_dir" diff --name-only)" = "$reflect"
 printf 'Marked JavaScriptCore blob: %s\n' "$(git -C "$source_dir" hash-object "$reflect")"
 
+# LLVM 23 links libxml2.so.16. Alpine 3.23 provides libxml2.so.2, so the
+# matching runtime, development files, and tools must come from edge together.
+toolchain=Dockerfile.musl
+test "$(git -C "$source_dir" hash-object "$toolchain")" = c97f9f89c2022bbda24d7c9dafd46b4bfc3284c3
+sed -i 's/ zlib-dev libxml2 libxml2-dev$/ zlib-dev libxml2@edge libxml2-dev@edge libxml2-utils@edge/' "$source_dir/$toolchain"
+test "$(git -C "$source_dir" diff --numstat -- "$toolchain")" = $'1\t1\tDockerfile.musl'
+git -C "$source_dir" diff --check
+git -C "$source_dir" diff -- "$toolchain"
+
 original=$work/original.tar.gz
 curl --proto '=https' --fail --silent --show-error --location --retry 2 \
   "https://github.com/oven-sh/WebKit/releases/download/autobuild-$revision/$variant.tar.gz" --output "$original"
