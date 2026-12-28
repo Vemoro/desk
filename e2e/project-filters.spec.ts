@@ -111,9 +111,8 @@ test('Die nächsten sieben Tage beginnen morgen und wechseln um lokale Mitternac
   await expect(due).toHaveValue('next7');
   await expect(stage).toHaveValue('open');
   await page.clock.fastForward(70_000);
-  await expect(projects).toHaveCount(2);
-  await expect(page.getByRole('button',{name:'Projekt am siebten Tag',exact:true})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Projekt am achten Tag',exact:true})).toBeVisible();
+  await expect.poll(async()=> (await projects.allTextContents()).sort())
+    .toEqual(['Projekt am achten Tag','Projekt am siebten Tag']);
   await page.getByRole('button',{name:'Filter zurücksetzen'}).click();
   await expect(due).toHaveValue('all');
   await expect(projects).toHaveCount(6);
