@@ -99,3 +99,25 @@ for(const theme of ['hell','dunkel'] as const) {
     });
   }
 }
+
+for(const theme of ['hell','dunkel'] as const) {
+  for(const mobile of [false,true]) {
+    test(`Projektdatenentwurf nach Ansichtswechsel ${theme} ${mobile?'Smartphone':'Desktop'}`,async({page})=>{
+      await page.clock.setFixedTime(new Date('2028-05-01T10:00:00Z'));
+      await page.setViewportSize(mobile?{width:390,height:844}:{width:1440,height:950});
+      await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme==='hell'?'light':'dark');
+      await signIn(page);
+      if(mobile) await page.getByRole('button',{name:'Menü',exact:true}).click();
+      await project(page,'Büroinstallation Westflügel');
+      const notes=page.getByRole('textbox',{name:'Projektnotiz',exact:true});
+      await notes.fill('Entwurf: Zugang mit dem Musterteam besprechen.');
+      const tabs=page.getByRole('navigation',{name:'Projektansichten',exact:true});
+      await tabs.getByRole('link',{name:'Kanban',exact:true}).click();
+      await expect(page.getByRole('heading',{name:'Aufgaben',exact:true})).toBeVisible();
+      await tabs.getByRole('link',{name:'Überblick',exact:true}).click();
+      await expect(notes).toBeVisible();
+      await notes.scrollIntoViewIfNeeded();
+      await page.screenshot({path:`${output}/projektdaten-entwurf-${theme}${mobile?'-handy':''}.png`,animations:'disabled'});
+    });
+  }
+}

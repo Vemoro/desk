@@ -21,13 +21,16 @@ export function ProjectEditForm({fields,group,caption,write,saveInDialog}:{
   const [saving,setSaving]=useState(false);
   const [saved,setSaved]=useState(false);
   const button=useRef<HTMLButtonElement>(null);
-  const initial=useRef<Values>({});
+  const initial=useRef<{revision:number;values:Values}>({revision:-1,values:{}});
   const restoreFocus=useRef<string|undefined>(undefined);
 
   useLayoutEffect(()=>{
     const form=button.current?.form;
     // Read the browser's values so legacy line breaks and date formatting don't create changes.
-    if(form) initial.current=formValues(form);
+    // Showing an Activity reruns its effects without replacing the form.
+    if(form && initial.current.revision!==basis.revision) {
+      initial.current={revision:basis.revision,values:formValues(form)};
+    }
   },[basis]);
 
   useLayoutEffect(()=>{
@@ -38,7 +41,7 @@ export function ProjectEditForm({fields,group,caption,write,saveInDialog}:{
     const choosing=form.querySelector('[aria-expanded="true"][role="combobox"]');
     const incompleteDate=form.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput;
     // Keep the displayed baseline for as long as it has local edits.
-    if(saved || (updated && !choosing && !incompleteDate && !Object.keys(changedFields(initial.current,formValues(form))).length)) {
+    if(saved || (updated && !choosing && !incompleteDate && !Object.keys(changedFields(initial.current.values,formValues(form))).length)) {
       if(!saved) rememberFocus();
       setBasis({defaults,revision:basis.revision+1});
       setSaved(false);
@@ -60,7 +63,7 @@ export function ProjectEditForm({fields,group,caption,write,saveInDialog}:{
   }
 
   async function submit(values:Values) {
-    const changes:Record<string,string|null>=changedFields(initial.current,values);
+    const changes:Record<string,string|null>=changedFields(initial.current.values,values);
     if(changes.due==='') changes.due=null;
     const changed=Object.keys(changes).length>0;
     if(saveInDialog) return saveInDialog(async()=>{

@@ -1,5 +1,5 @@
 import { Field } from './field';
-import { useEffect, useId, useRef, useState } from 'react';
+import { Activity, useEffect, useId, useRef, useState } from 'react';
 import { api, calendarDate, downloadBlob, euros, isOpenProject, money, name, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import { calculationLineCents, formatCalculationTotal } from './calculation-money';
@@ -168,7 +168,8 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
     <nav className="tabs" aria-label="Projektansichten">{(Object.keys(projectViews) as ProjectView[]).map((key)=>
       <a key={key} href={projectHash(project.id,key)} aria-current={tab===key?'page':undefined}>{projectViews[key]}</a>
     )}</nav>
-    {tab==='overview' && <Overview project={project} data={data} run={run} writeFields={writeFields} haben={flags.haben}/>}
+    <Overview key={accountId} visible={tab==='overview'} project={project} data={data} run={run}
+      writeFields={writeFields} haben={flags.haben}/>
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} projects={data.projects} contacts={data.contacts} dataVersion={dataVersion}
       users={data.users} run={run} cardLink={cardLink}/>}
     {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId} lookup={reservationLookup}/>}
@@ -178,10 +179,12 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
   </>;
 }
 
-function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;run:Run;writeFields:ProjectFieldWriter;haben:boolean}) {
+function Overview({project,data,run,writeFields,haben,visible}:{
+  project:Row;data:Data;run:Run;writeFields:ProjectFieldWriter;haben:boolean;visible:boolean;
+}) {
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const stageHeading=useRef<HTMLHeadingElement>(null);
-  return <div className="two-col">
+  return <Activity mode={visible?'visible':'hidden'}><div className="two-col">
     <Panel title="Projektdaten"><div className="panel-body">
       <p className="subtle">{contact
         ? <>Zugeordneter Kontakt <a href={'#contacts/'+contact.id}>{contact.name}</a></>
@@ -194,7 +197,7 @@ function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;ru
         { name:'notes',label:'Projektnotiz',type:'textarea',value:project.notes },
       ]}/>
     </div></Panel>
-    <Panel title="Auftrag und Abrechnung" headingRef={stageHeading}><div className="panel-body">
+    {visible&&<Panel title="Auftrag und Abrechnung" headingRef={stageHeading}><div className="panel-body">
       <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
       <ProjectReferenceForm project={project} run={run}/>
       <ProjectStageActions project={project} run={run} fallbackFocus={stageHeading}
@@ -206,8 +209,8 @@ function Overview({project,data,run,writeFields,haben}:{project:Row;data:Data;ru
           submit={({id})=>run(()=>api(`projects/${project.id}/haben-offer`,'POST',id?{id}:{}),
             'Angebot abgeglichen.',{reportInlineError:true})}/>
       </Expand>}
-    </div></Panel>
-  </div>;
+    </div></Panel>}
+  </div></Activity>;
 }
 
 type ProjectPlanningProps={project:Row;data:Data;dataVersion:number;run:Run;accountId:string;lookup?:ReservationLookup};

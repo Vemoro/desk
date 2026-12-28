@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { projectStageDialog } from './project-stage-dialog';
-import { holdRoute, project, signIn } from './session';
+import { holdRoute, project, settleResponse, signIn } from './session';
 
 const initialDue='2033-04-15';
 const newDue='2033-04-23';
@@ -147,7 +147,7 @@ test('Projektdaten übernehmen den normalisierten Stand auch nach einem fehlgesc
   await expect(form.notes).toHaveValue('');
 });
 
-test('Weitere Projektdaten warten nach dem Ansichtswechsel nur auf den ersten PATCH',async({page})=>{
+test('Weitere Projektdaten warten nach dem Wiederöffnen des Projekts nur auf den ersten PATCH',async({page})=>{
   const {id,name}=await createProject(page);
   await project(page,name);
   const form=projectForm(page);
@@ -175,8 +175,7 @@ test('Weitere Projektdaten warten nach dem Ansichtswechsel nur auf den ersten PA
       request.postDataJSON().notes===savedNotes;
   });
   try {
-    await communication(page).click();
-    await page.getByRole('link',{name:'Überblick',exact:true}).click();
+    await project(page,name);
     await form.notes.fill(savedNotes);
     await form.save.click();
     await expect(page.getByRole('button',{name:'Wird gespeichert …',exact:true})).toBeDisabled();
@@ -215,8 +214,10 @@ test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Pro
   const remoteName=name+' aktualisiert';
   const changed=await page.request.patch('/api/v1/projects/'+id,{headers,data:{name:remoteName}});
   expect(changed.ok()).toBeTruthy();
+  await communication(page).click();
   await retry.click();
   await expect(retry).toBeHidden();
+  await page.getByRole('link',{name:'Überblick',exact:true}).click();
   await expect(page.getByRole('heading',{name:remoteName,exact:true})).toBeVisible();
   await expect(form.notes).toHaveValue(draft);
   await form.save.click();
@@ -382,4 +383,135 @@ for(const mobile of [false,true]) test.describe(mobile?'Smartphone':'Desktop',()
     await expect(form.dialog).toBeHidden();
     await expect(form.trigger).toBeFocused();
   });
+});
+
+function projectTab(page:Page,name:string) {
+  return page.getByRole('navigation',{name:'Projektansichten'}).getByRole('link',{name,exact:true});
+}
+
+for(const mobile of [false,true]) {
+  for(const theme of ['light','dark'] as const) {
+    test.describe(`Projektdatenentwurf ${mobile?'Smartphone':'Desktop'} ${theme}`,()=>{
+      test.use({viewport:mobile?{width:390,height:844}:{width:1440,height:950},isMobile:mobile,hasTouch:mobile});
+
+      test('Notiz und Termin bleiben nach Kanban lokal erhalten',async({page})=>{
+        await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
+        const {id,name}=await createProject(page);
+        if(mobile) await page.getByRole('button',{name:'Menü',exact:true}).tap();
+        await project(page,name);
+        const form=projectForm(page);
+        const writes=projectWrites(page,id);
+        const draft='Zugang mit dem Musterteam besprechen.';
+        await form.notes.fill(draft);
+        await form.due.fill(newDue);
+        for(const view of ['Kanban','Überblick']) {
+          const tab=projectTab(page,view);
+          if(mobile) await tab.tap();
+          else await tab.press('Enter');
+          await expect(tab).toHaveAttribute('aria-current','page');
+          if(view==='Kanban') {
+            await expect(page.getByRole('heading',{name:'Projektdaten',exact:true})).toHaveCount(0);
+            await expect(page.getByRole('textbox',{name:'Projektnotiz',exact:true})).toHaveCount(0);
+            await expect(form.notes).toBeHidden();
+          }
+        }
+        expect(writes).toEqual([]);
+        await expect(page.getByRole('heading',{name:'Projektdaten',exact:true})).toBeVisible();
+        await expect(form.notes).toHaveValue(draft);
+        await expect(form.due).toHaveValue(newDue);
+        await form.save.click();
+        await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+        expect(writes).toEqual([{due:newDue,notes:draft}]);
+      });
+    });
+  }
+}
+
+test('Dasselbe Formular bleibt bis zum Ergebnis der laufenden Speicherung gesperrt',async({page})=>{
+  const {id,name}=await createProject(page);
+  await project(page,name);
+  const form=projectForm(page);
+  const writes=projectWrites(page,id);
+  const heldWrite=holdRoute();
+  const heldRead=holdRoute();
+  await page.route(url=>url.pathname==='/api/v1/projects/'+id,heldWrite.resolve,{times:1});
+  await page.route('**/api/v1/projects?*',heldRead.resolve,{times:1});
+  await form.due.fill(newDue);
+  await form.save.click();
+  const request=await heldWrite.request;
+  await communication(page).click();
+  await projectTab(page,'Überblick').click();
+  await expect(form.notes).toBeDisabled();
+  expect(writes).toEqual([{due:newDue}]);
+  await request.continue();
+
+  const refreshing=await heldRead.request;
+  await projectTab(page,'Kanban').click();
+  await projectTab(page,'Überblick').click();
+  await expect(form.notes).toBeDisabled();
+  expect(writes).toEqual([{due:newDue}]);
+  await settleResponse(page,refreshing,{error:'Simulierter Abruffehler.'},503);
+  await expect(page.getByRole('button',{name:'Ansicht aktualisieren',exact:true})).toBeVisible();
+  await expect(form.notes).toBeEnabled();
+  await expect(form.due).toHaveValue(newDue);
+  const extra='Notiz nach gespeicherter Terminänderung';
+  await form.notes.fill(extra);
+  await form.save.click();
+  await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+  expect(writes).toEqual([{due:newDue},{notes:extra}]);
+});
+
+test('Fehlgeschlagener Speichervorgang erhält die Eingaben über einen Ansichtswechsel',async({page})=>{
+  const {id,name}=await createProject(page);
+  await project(page,name);
+  const form=projectForm(page);
+  const writes=projectWrites(page,id);
+  const held=holdRoute();
+  await page.route(url=>url.pathname==='/api/v1/projects/'+id,held.resolve,{times:1});
+  const draft='Korrektur nach Rückfrage';
+  await form.notes.fill(draft);
+  await form.save.click();
+  const request=await held.request;
+  await projectTab(page,'Kanban').click();
+  await settleResponse(page,request,{error:'Prüfe die Projektnotiz.'},400);
+  await projectTab(page,'Überblick').click();
+  await expect(page.getByRole('alert')).toContainText('Prüfe die Projektnotiz.');
+  await expect(form.notes).toHaveValue(draft);
+  await expect(form.notes).toBeEnabled();
+  expect(writes).toEqual([{notes:draft}]);
+});
+
+test('Ein Entwurf wird beim Verlassen des Projekts oder Abmelden verworfen',async({page})=>{
+  const {id,name}=await createProject(page);
+  await project(page,name);
+  const form=projectForm(page);
+  const writes=projectWrites(page,id);
+  await form.notes.fill('Entwurf des Musterprojekts');
+  await project(page,'Büroinstallation Westflügel');
+  await expect(form.notes).not.toHaveValue('Entwurf des Musterprojekts');
+  await project(page,name);
+  await expect(form.notes).toHaveValue(initialNotes);
+  await form.notes.fill('Nur vor der Abmeldung eingetippt');
+  await page.getByRole('button',{name:'Abmelden',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(page,'noah@example.test');
+  await project(page,name);
+  await expect(form.notes).toHaveValue(initialNotes);
+  expect(writes).toEqual([]);
+});
+
+test('Die Kontaktauswahl blockiert Kanban nach Browser-Zurück nicht',async({page})=>{
+  const {name}=await createProject(page);
+  await project(page,name);
+  await projectTab(page,'Kanban').click();
+  await projectTab(page,'Überblick').click();
+  await page.getByRole('combobox',{name:'Kontakt',exact:true}).press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Kontakt wählen',exact:true});
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(projectTab(page,'Kanban')).toHaveAttribute('aria-current','page');
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('heading',{name:'Aufgaben',exact:true})).toBeVisible();
+  await projectTab(page,'Verlauf').click();
+  await expect(projectTab(page,'Verlauf')).toHaveAttribute('aria-current','page');
 });
