@@ -7,6 +7,7 @@ const contactName='Müller; "Muster"\nService';
 const projectName='=Werkstatt Z';
 const earlyCsv='"\'=Werkstatt Z";"Müller; ""Muster""\nService";"Bestätigt";"2028-05-17"';
 const lateCsv='"Werkstatt A";"Müller; ""Muster""\nService";"Planung";"2028-05-18"';
+const weekCsv='"Werkstatt Wochenfrist";"Müller; ""Muster""\nService";"Planung";"2028-05-24"';
 const missingDateCsv='"Werkstatt M";"Müller; ""Muster""\nService";"Anfrage";""';
 const extraProjects=Array.from({length:196},(_,index)=>({
   id:'project-'+String(index+4).padStart(3,'0'),name:'Muster Archiv '+index,stage:'cancelled',contact_id:'second',
@@ -18,7 +19,10 @@ const firstPage=[
   {id:'project-003',name:'Werkstatt B',stage:'planning',due:'2028-05-17',contact_id:'second'},
   ...extraProjects,
 ];
-const nextPage=[{id:'project-200',name:projectName,stage:'confirmed',due:'2028-05-17',contact_id:'first'}];
+const nextPage=[
+  {id:'project-200',name:projectName,stage:'confirmed',due:'2028-05-17',contact_id:'first'},
+  {id:'project-201',name:'Werkstatt Wochenfrist',stage:'planning',due:'2028-05-24',contact_id:'first'},
+];
 
 async function openProjects(page:Page,member=false) {
   await page.clock.setFixedTime(new Date('2028-05-17T11:00:00Z'));
@@ -62,32 +66,32 @@ test('Projekt-CSV übernimmt die sichtbare Reihenfolge, Filter und weitere API-S
   const search=panel.getByRole('searchbox',{name:'Projekte suchen'});
   const due=panel.getByLabel('Fälligkeit',{exact:true});
   const reset=panel.getByRole('button',{name:'Filter zurücksetzen',exact:true});
-  await expect(projects).toHaveCount(201);
+  await expect(projects).toHaveCount(202);
   const all=await csv(page,()=>button.click());
-  expect(all.split('\r\n')).toHaveLength(202);
+  expect(all.split('\r\n')).toHaveLength(203);
   expect(all).toContain(earlyCsv);
   expect(all).not.toContain('montage@example.test');
 
   await filterProjects(panel);
-  await expect(projects).toHaveText([projectName,'Werkstatt A','Werkstatt M']);
+  await expect(projects).toHaveText([projectName,'Werkstatt A','Werkstatt Wochenfrist','Werkstatt M']);
   await reset.focus();
   await page.keyboard.press('Tab');
   await expect(button).toBeFocused();
-  expect(await csv(page,()=>page.keyboard.press('Enter'))).toBe('\uFEFF'+[headers,earlyCsv,lateCsv,missingDateCsv].join('\r\n'));
+  expect(await csv(page,()=>page.keyboard.press('Enter'))).toBe('\uFEFF'+[headers,earlyCsv,lateCsv,weekCsv,missingDateCsv].join('\r\n'));
 
   await search.fill(' Werkstatt ');
   await due.selectOption('today');
   await expect(projects).toHaveText([projectName]);
   expect(await csv(page,()=>button.click())).toBe('\uFEFF'+[headers,earlyCsv].join('\r\n'));
   await due.selectOption('next7');
-  await expect(projects).toHaveText(['Werkstatt A']);
-  expect(await csv(page,()=>button.click())).toBe('\uFEFF'+[headers,lateCsv].join('\r\n'));
+  await expect(projects).toHaveText(['Werkstatt A','Werkstatt Wochenfrist']);
+  expect(await csv(page,()=>button.click())).toBe('\uFEFF'+[headers,lateCsv,weekCsv].join('\r\n'));
   await search.fill('Ohne Treffer');
   await expect(button).toBeDisabled();
   await expect(panel.getByText('Keine Projekte entsprechen den Filtern.')).toBeVisible();
   await reset.press('Enter');
   await expect(search).toBeFocused();
-  await expect(projects).toHaveCount(201);
+  await expect(projects).toHaveCount(202);
   await expect(button).toBeEnabled();
   expect(requests).toEqual([{cursor:'start',method:'GET'},{cursor:'project-199',method:'GET'}]);
 });
@@ -100,7 +104,7 @@ for(const theme of ['light','dark'] as const){
       await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
       const {panel,button}=await openProjects(page,true);
       await filterProjects(panel);
-      expect(await csv(page,()=>button.tap())).toBe('\uFEFF'+[headers,earlyCsv,lateCsv,missingDateCsv].join('\r\n'));
+      expect(await csv(page,()=>button.tap())).toBe('\uFEFF'+[headers,earlyCsv,lateCsv,weekCsv,missingDateCsv].join('\r\n'));
     });
   });
 }
