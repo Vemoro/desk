@@ -85,7 +85,7 @@ async function expectSelectedContact(page:Page,contact:Contact,source:'list'|'se
   await expect(source==='list'?panel:page.getByRole('main')).toBeFocused();
 }
 
-async function expectDraftDialog(page:Page,target:Contact) {
+async function expectDraftDialog(page:Page,target:{name:string}) {
   const modal=dialog(page);
   await expect(modal.getByText(target.name,{exact:false})).toBeVisible();
   await expect(modal.getByRole('button',{name:'Weiter bearbeiten',exact:true})).toBeFocused();
@@ -364,3 +364,115 @@ test('Eine verspätete Speicherung verfällt als Wechselwunsch nach Verlassen un
   await expect(detail(page,werkraum.name)).toBeHidden();
   expect(patches).toEqual([{notes:draftNote,expected_fields:{notes:storedNote}}]);
 });
+
+async function createLinkedProject(page:Page,contact:Contact,name:string) {
+  const response=await page.request.post('/api/v1/projects',{
+    headers:{origin:new URL(page.url()).origin},data:{name,contact_id:contact.id},
+  });
+  expect(response.status()).toBe(201);
+  return response.json() as Promise<{id:string;name:string}>;
+}
+
+function linkedProjects(page:Page) {
+  return page.getByRole('region',{name:'Zugehörige Projekte',exact:true});
+}
+
+async function expectOpenedProject(page:Page,name:string) {
+  await expect(page.getByRole('heading',{name,level:1,exact:true})).toBeFocused();
+  await expect(page).toHaveURL(/#projects\/[^/]+$/);
+}
+
+for(const mobile of [false,true]) {
+  for(const theme of ['light','dark'] as const) {
+    test.describe(`Projektwechsel ${mobile?'Smartphone':'Desktop'} ${theme}`,()=>{
+      test.use({viewport:mobile?{width:390,height:844}:{width:1440,height:950},isMobile:mobile,hasTouch:mobile});
+
+      test('Der Kontaktentwurf bleibt beim Öffnen eines zugehörigen oder neu angelegten Projekts geschützt',async({page})=>{
+        await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
+        const {kontor}=await prepareContacts(page,{mobile});
+        const oldProject=await createLinkedProject(page,kontor,'Muster Wartungsauftrag');
+        await page.reload();
+        const panel=detail(page,kontor.name);
+        const input=panel.getByRole('textbox',{name:'Notiz',exact:true});
+        const projects=linkedProjects(page);
+        const existing=projects.getByRole('button',{name:oldProject.name,exact:true});
+        const patches=watchContactPatches(page);
+        await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+        await activate(existing,mobile);
+        await expectOpenedProject(page,oldProject.name);
+        await expect(page).toHaveURL(new RegExp('#projects/'+oldProject.id+'$'));
+        await page.goBack();
+        await expect(input).toHaveValue(storedNote);
+
+        await input.fill(draftNote);
+        await activate(existing,mobile);
+        const first=await expectDraftDialog(page,{name:oldProject.name});
+        await page.keyboard.press('Escape');
+        await expect(first).toBeHidden();
+        await expect(existing).toBeFocused();
+        await expect(input).toHaveValue(draftNote);
+
+        await activate(projects.getByText('Neues Projekt',{exact:true}),mobile);
+        const projectName='Muster Anschlussauftrag';
+        await projects.getByLabel('Projektname',{exact:true}).fill(projectName);
+        const saved=page.waitForResponse(response=>response.request().method()==='POST'
+          && new URL(response.url()).pathname==='/api/v1/projects');
+        await activate(projects.getByRole('button',{name:'Projekt speichern',exact:true}),mobile);
+        const response=await saved;
+        expect(response.status()).toBe(201);
+        const created=await response.json() as {id:string};
+        const result=projects.getByRole('button',{name:'Neues Projekt öffnen',exact:true});
+        await expect(result).toBeFocused();
+        await activate(result,mobile);
+        const confirmation=await expectDraftDialog(page,{name:projectName});
+        await activate(confirmation.getByRole('button',{name:'Weiter bearbeiten',exact:true}),mobile);
+        await expect(confirmation).toBeHidden();
+        await expect(result).toBeFocused();
+        await expect(input).toHaveValue(draftNote);
+        await expect(page).toHaveURL(new RegExp('#contacts/'+kontor.id+'$'));
+        await activate(result,mobile);
+        await activate(confirmation.getByRole('button',{name:'Entwurf verwerfen und wechseln',exact:true}),mobile);
+        await expectOpenedProject(page,projectName);
+        await expect(page).toHaveURL(new RegExp('#projects/'+created.id+'$'));
+        await page.goBack();
+        await expect(input).toHaveValue(storedNote);
+        await expect(projects.getByRole('button',{name:projectName,exact:true})).toBeVisible();
+        expect((await storedContact(page,kontor)).notes).toBe(storedNote);
+        expect(patches).toEqual([]);
+      });
+    });
+  }
+}
+
+for(const success of [true,false]) {
+  test(`Der Projektwechsel wartet auf ${success?'erfolgreiches':'fehlgeschlagenes'} Kontaktspeichern`,async({page})=>{
+    const {kontor}=await prepareContacts(page);
+    const first=await createLinkedProject(page,kontor,'Muster Erstes Projekt');
+    const second=await createLinkedProject(page,kontor,'Muster Zweites Projekt');
+    await page.reload();
+    const patches=watchContactPatches(page);
+    const request=await delaySave(page,kontor);
+    const firstAction=linkedProjects(page).getByRole('button',{name:first.name,exact:true});
+    await firstAction.press('Enter');
+    await expect(savingStatus(page)).toContainText(first.name);
+    await linkedProjects(page).getByRole('button',{name:second.name,exact:true}).press('Enter');
+    await expect(savingStatus(page)).toContainText(first.name);
+    await expect(page).toHaveURL(new RegExp('#contacts/'+kontor.id+'$'));
+    await expect(dialog(page)).toBeHidden();
+    if(success) {
+      await request.continue();
+      await expectOpenedProject(page,first.name);
+      await expect(page).toHaveURL(new RegExp('#projects/'+first.id+'$'));
+      expect((await storedContact(page,kontor)).notes).toBe(draftNote);
+    } else {
+      await settleResponse(page,request,{error:'Prüfe die Kontaktnotiz.'},400);
+      const modal=await expectDraftDialog(page,first);
+      await modal.getByRole('button',{name:'Weiter bearbeiten',exact:true}).press('Enter');
+      await expect(firstAction).toBeFocused();
+      await expect(notes(detail(page,kontor.name))).toHaveValue(draftNote);
+      await expect(page).toHaveURL(new RegExp('#contacts/'+kontor.id+'$'));
+      expect((await storedContact(page,kontor)).notes).toBe(storedNote);
+    }
+    expect(patches).toEqual([{notes:draftNote,expected_fields:{notes:storedNote}}]);
+  });
+}

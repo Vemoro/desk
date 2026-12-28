@@ -75,3 +75,27 @@ test.describe('Projektliste mit festen Terminen',()=>{
     });
   }
 });
+
+for(const theme of ['hell','dunkel'] as const) {
+  for(const mobile of [false,true]) {
+    test(`Kontaktentwurf beim Projektwechsel ${theme} ${mobile?'Smartphone':'Desktop'}`,async({page})=>{
+      const contactName='Kulturhaus am Park';
+      const projectName='Veranstaltungsbetreuung im Kulturhaus';
+      await page.clock.setFixedTime(new Date('2028-05-01T10:00:00Z'));
+      await page.setViewportSize(mobile?{width:390,height:844}:{width:1440,height:950});
+      await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme==='hell'?'light':'dark');
+      await signIn(page);
+      if(mobile) await page.getByRole('button',{name:'Menü',exact:true}).click();
+      await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Kontakte',exact:true}).click();
+      await page.getByRole('button',{name:contactName,exact:true}).click();
+      await page.getByRole('region',{name:contactName,exact:true}).getByLabel('Notiz',{exact:true})
+        .fill('Rückruf am Donnerstag um 14 Uhr.');
+      await page.getByRole('region',{name:'Zugehörige Projekte',exact:true})
+        .getByRole('button',{name:projectName,exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'Kontaktentwurf verwerfen?',exact:true});
+      const project=page.getByRole('heading',{name:projectName,level:1,exact:true});
+      await expect(dialog.or(project)).toBeVisible();
+      await page.screenshot({path:`${output}/kontaktentwurf-projektwechsel-${theme}${mobile?'-handy':''}.png`,animations:'disabled'});
+    });
+  }
+}
