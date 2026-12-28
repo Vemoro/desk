@@ -5,7 +5,9 @@ packages recorded in the Desk distribution inventory, including bundled
 runtime helpers and copied modules. Consult docs/lizenzinventar.md in the Desk
 source tree for the sources and scope of that inventory.
 
-The container base image has separate terms and notices for Bun and Debian.
+Source and license information for the Bun runtime and Alpine
+packages is tracked separately in docs/oci-quellenabnahme.md in the Desk
+source tree.
 The license for Desk itself is provided in LICENSE in the Desk source tree
 and runtime image (/desk/LICENSE). To view a package's upstream metadata, use
 its exact package name and version in the npm registry.
