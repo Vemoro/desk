@@ -40,6 +40,45 @@ Dokumentiere vor einer Veröffentlichung die Prüfung der tatsächlich enthalten
 
 Für Desk 0.1.0.0 stehen das geprüfte Quellarchiv und `SHA256SUMS` unter **Assets** bereit. Erzeuge neue Kandidaten im öffentlichen Repository lokal wie unten beschrieben. Der Workflow **Desk-Quellpaket prüfen** ist auf private Repositories und Commits aus der Historie von `main` beschränkt. [Desk 0.1.0.0](https://github.com/Vemoro/desk/releases/tag/v0.1.0.0)
 
+### Windows PowerShell: heruntergeladenes Quellpaket verifizieren
+
+Lade das Archiv und `SHA256SUMS` desselben Releases in einen gemeinsamen Downloadordner. Dieses Beispiel prüft das Archiv aus [Desk 0.4.0.0](https://github.com/Vemoro/desk/releases/tag/v0.4.0.0) in einem Ordner mit Leerzeichen. Passe `$archiveName` an den exakten Dateinamen des ausgewählten Releases an. Führe den Block in Windows PowerShell aus:
+
+```powershell
+$downloadDirectory = Join-Path (Join-Path $HOME 'Downloads') 'Desk release 0.4.0.0'
+$archiveName = 'desk-0.4.0.0-4346629ae39734bd92fb2bdc68805db318cab15c.tar.gz'
+$archivePath = Join-Path $downloadDirectory $archiveName
+$checksumsPath = Join-Path $downloadDirectory 'SHA256SUMS'
+
+if (-not (Test-Path -LiteralPath $checksumsPath -PathType Leaf)) {
+    throw "Checksum file not found: $checksumsPath"
+}
+if (-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) {
+    throw "Archive not found: $archivePath"
+}
+
+$checksumEntries = @(
+    Get-Content -LiteralPath $checksumsPath | ForEach-Object {
+        $fields = $_ -split '\s{2,}', 2
+        if ($fields.Count -eq 2 -and $fields[1] -ceq $archiveName) {
+            $fields[0]
+        }
+    }
+)
+if ($checksumEntries.Count -ne 1) {
+    throw "Expected one SHA-256 entry for '$archiveName' in '$checksumsPath'; found $($checksumEntries.Count)."
+}
+
+$expectedHash = $checksumEntries[0]
+$actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+if ($actualHash -ine $expectedHash) {
+    throw "SHA-256 mismatch for '$archiveName'. Expected $expectedHash; got $actualHash."
+}
+"SHA-256 verified for '$archiveName'."
+```
+
+Bei einer fehlenden oder mehrfachen Prüfsummenzeile bricht der Block mit einer entsprechenden Meldung ab. Bei einer abweichenden Datei nennt er den erwarteten und den berechneten Hash. `-LiteralPath` schützt Datei- und Ordnernamen vor Wildcard-Auswertung.
+
 Mit Git und Python 3.11 oder neuer kannst du das Paket lokal erzeugen. Führe die Befehle in Bash vom Stamm eines Checkouts aus, der das Paketierungsskript und den Kandidatencommit enthält. Setze `commit` auf die vollständige ID des Kandidaten.
 
 ```sh
