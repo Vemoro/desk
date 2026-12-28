@@ -1,0 +1,29 @@
+{
+  "archive_digest": "sha256:5063ceeff13c65f91d1a29066c8935a322953f9ec636150872d4d0b134d6a044",
+  "manifest_digest": "sha256:0de00028ef8f665cbd1a3505220b7ce1d2cd526d50c76f5e4eccf0c157650228",
+  "scanned_layers": 28,
+  "conventional_runtime_notice_roots": [
+    "usr/share/licenses/",
+    "usr/share/doc/",
+    "usr/local/share/licenses/",
+    "usr/local/share/doc/"
+  ],
+  "conventional_runtime_notice_entries": [],
+  "desk_notices": [
+    {
+      "layer": 9,
+      "path": "desk/LICENSE",
+      "sha256": "79735a75d0274d2a5dcc240d11a0f81e34cfc3533939b7fce8e84e35a150a238"
+    },
+    {
+      "layer": 10,
+      "path": "desk/.output/public/desk-notice.txt",
+      "sha256": "761949dddc8d3d979e5770beb5e2acf491f7a4a95542dded4ddd694ee528d5d9"
+    },
+    {
+      "layer": 10,
+      "path": "desk/.output/public/third-party-notices.txt",
+      "sha256": "f40791ef35694e4f6733fa3c1a8e27a9ed9802e0e8342122cef5c6c2018d34e8"
+    }
+  ]
+}
