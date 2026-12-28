@@ -68,16 +68,16 @@ GitHub startet die PR-Prüfungen beim Öffnen, Aktualisieren des PR-Branches und
 Erfasse Head und die aktuelle Zielbasis und lade GitHubs Merge-Ref. Das folgende Beispiel setzt voraus, dass `pr` die PR-Nummer enthält und `origin` auf das Desk-Repository zeigt.
 
 ```bash
-git fetch origin main
-gh pr view "$pr" --repo Vemoro/desk --json headRefOid,baseRefName
-git fetch origin "refs/pull/$pr/merge"
-git show --no-patch --format='%H %P' FETCH_HEAD
-git rev-parse origin/main
+base_branch=$(gh pr view "$pr" --repo Vemoro/desk --json baseRefName --jq .baseRefName)
+gh pr view "$pr" --repo Vemoro/desk --json headRefOid
+git ls-remote --exit-code origin "refs/heads/$base_branch"
+git fetch origin "refs/pull/$pr/merge" &&
+  git show --no-patch --format='%H %P' FETCH_HEAD
 ```
 
 Der erste Elterncommit muss die aktuelle Zielbasis sein, der zweite der PR-Head. Gleiche die Merge-ID mit dem Checkout-Schritt der erfolgreichen PR-Läufe ab. Verlinke die Läufe im PR. Prüfe vor dem Merge, ob Zielbasis und Head noch dieselben sind.
 
-Ist der Merge-Ref veraltet oder hat sich die Zielbasis seit der CI geändert, aktualisiere den PR-Branch gegen die Zielbasis und prüfe den neuen `synchronize`-Lauf. Ein erneuter Versuch eines älteren Workflow-Laufs verwendet dessen ursprünglichen Stand. Ein manueller Lauf auf einem Branch prüft den ausgewählten Branch-Stand. [GitHub-Merge-Ref](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#how-the-merge-branch-affects-your-workflow) · [Erneute Workflow-Läufe](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+Fehlt der Merge-Ref oder zeigt er noch eine frühere Zielbasis, prüfe zuerst die Mergefähigkeit und warte bei laufender GitHub-Berechnung auf den neuen Ref. Fehlt für den aktuellen Merge-Commit eine erfolgreiche CI, aktualisiere den PR-Branch gegen die aktuelle Zielbasis. Ein Push mit geändertem Head löst `synchronize` aus. Enthält der Head die Zielbasis bereits, kannst du einen neuen PR-Lauf durch berechtigtes Schließen und erneutes Öffnen auslösen. Prüfe in jedem Fall den Checkout des tatsächlich ausgelösten Laufs. Ein erneuter Versuch eines älteren Workflow-Laufs verwendet dessen ursprünglichen Stand. Ein manueller Lauf auf einem Branch prüft den ausgewählten Branch-Stand. [GitHub-Merge-Ref](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#how-the-merge-branch-affects-your-workflow) · [Erneute Workflow-Läufe](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 
 ### Überlappende Änderungen
 
@@ -89,7 +89,7 @@ Ergebnis, Fehlschläge und Auslassungen mit Grund gehören in den PR. Eine Wiede
 
 Der Workflow **Prüfungen** meldet den Check `desk` bei Pull Requests und Pushes auf `main`. **Arbeitsgrundlage** meldet den Check `doku` bei passenden Pfaden im Pull Request und bei Pushes auf `main`. Wird ein Entwurf zur Prüfung freigegeben, gelten dieselben Kriterien wie beim Öffnen eines PRs.
 
-Sobald die manuell startbaren Workflows auf `main` liegen, können Beitragende mit Repository-Schreibzugriff bei fehlendem automatischem Lauf **Actions → Run workflow** verwenden. Wähle den Branch mit dem aktuellen Prüfkandidaten und der manuell startbaren Workflow-Version. Halte den geprüften Commit und den Lauf im PR fest. Der manuelle Doku-Lauf prüft Leerzeichen gegen den direkten Vorgänger. Prüfe bei mehreren Commits den gesamten PR-Diff zusätzlich mit `git diff --check <Zielbranch>...HEAD`. Verwende den aktuellen Remote-Ref des Zielbranches, beispielsweise `origin/main`. Die GitHub-Freigabe für Workflow-Läufe aus Forks gilt auch weiterhin für automatische PR-Läufe.
+Sobald die manuell startbaren Workflows auf `main` liegen, können Beitragende mit Repository-Schreibzugriff bei fehlendem automatischem Lauf **Actions → Run workflow** verwenden. Wähle den Branch mit dem aktuellen Prüfkandidaten und der manuell startbaren Workflow-Version. Halte den geprüften Commit und den Lauf als ergänzenden Branch-Nachweis im PR fest. Für die PR-Freigabe gilt die Prüfung des aktuellen Merge-Commits. Der manuelle Doku-Lauf prüft Leerzeichen gegen den direkten Vorgänger. Prüfe bei mehreren Commits den gesamten PR-Diff zusätzlich mit `git diff --check <Zielbranch>...HEAD`. Verwende den aktuellen Remote-Ref des Zielbranches, beispielsweise `origin/main`. Die GitHub-Freigabe für Workflow-Läufe aus Forks gilt auch weiterhin für automatische PR-Läufe.
 
 Der GitHub-Check `desk` fasst Build, Datenbank einschließlich Upgrade, Bun-Tests, Laufzeit-Image und beide Browserteile zusammen. Die Browserteile führen das Projekt `core` dateiweise in zwei Jobs mit jeweils einem Worker, eigenem Desk-Dienst und frischer Demo-Datenbank aus. Scheitert ein Browserteil, stehen seine Traces und der HTML-Bericht im Artefakt **Browser-Fehler-1** oder **Browser-Fehler-2**, sofern Playwright Dateien erzeugt hat. Lokal führt `bun run e2e` weiterhin alle `core`-Browserfälle aus.
 
