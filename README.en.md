@@ -42,7 +42,7 @@ Connect [Zammad](https://zammad.com/) to create or link tickets, read conversati
 ## Get started
 
 1. Download the source archive and `SHA256SUMS` from the [latest stable release](https://github.com/Vemoro/desk/releases/latest). Verify the archive before extracting it.
-2. Follow the [standalone Docker Compose setup](docs/installation.md#eigenständiger-start-mit-docker-compose) in the extracted version. The guide is in German and includes the configuration, database migration and first administrator account.
+2. Follow the [standalone Docker Compose setup](docs/installation.en.md) in the extracted version. The English guide covers the configuration, database migration and first administrator account; the [full installation guide](docs/installation.md) is in German.
 3. Open Desk and create a contact and a project. Use the Kanban board and add staff or stock reservations as needed.
 
 [English product documentation](https://vemoro.de/en/desk/documentation/) · [Local development quickstart](CONTRIBUTING.en.md#run-a-local-copy) · [Roadmap](docs/roadmap.en.md) · [Private security reporting](SECURITY.en.md)
