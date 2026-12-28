@@ -8,7 +8,7 @@ import { ListEmpty, PageHeading, openListForm } from './list-page';
 import { Expand, Form, noWrite, Panel, Pill, Table, type Run } from './widgets';
 import { ContactCreation } from './contact-creation';
 import { ContactEditForm } from './contact-edit';
-import { ContactProjectCreation,type CreatedContactProject } from './project-creation';
+import { ContactProjectCreation,type CreatedContactProject,type OpenContactProject } from './project-creation';
 import type { RequestContactSwitch } from './contact-draft-navigation';
 
 type ProjectRelation='all'|'none'|'open'|'closed';
@@ -58,6 +58,11 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
     open();
   }
 
+  function chooseProject(project:CreatedContactProject,trigger:HTMLButtonElement) {
+    const open=()=>openProject(project.id);
+    if(!requestContactSwitch({name:project.name,open,trigger})) open();
+  }
+
   async function sync(input:unknown) {
     if(!contact)return;
     const contactId=contact.id;
@@ -102,7 +107,7 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
         openContact={chooseContact} openCreation={openCreation} resetFilters={resetFilters}/>
     </Panel>
     {contact&&<div id="desk-contact-detail"><ContactDetail accountId={accountId} contact={contact} dataVersion={dataVersion} projects={projects} run={run} haben={haben}
-      comparison={comparison} sync={sync} detailRef={contactDetail} draftNavigation={draftNavigation} openProject={openProject}/></div>}
+      comparison={comparison} sync={sync} detailRef={contactDetail} draftNavigation={draftNavigation} openProject={chooseProject}/></div>}
   </>;
 }
 
@@ -152,7 +157,7 @@ function ContactResults({visible,hasContacts,relationFiltered,openContact,openCr
 function ContactDetail({accountId,contact,dataVersion,projects,run,haben,comparison,sync,detailRef,draftNavigation,openProject}:{
   accountId:string; contact:Row; dataVersion:number; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
   sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>;
-  draftNavigation:RefObject<RequestContactSwitch|null>; openProject:(id:string)=>void;
+  draftNavigation:RefObject<RequestContactSwitch|null>; openProject:OpenContactProject;
 }) {
   const [createdProjects,setCreatedProjects]=useState(()=>new Map<string,CreatedContactProject>());
   return <Panel title={contact.name} focusRef={detailRef}><div className="panel-body">
@@ -179,7 +184,7 @@ function ContactDetail({accountId,contact,dataVersion,projects,run,haben,compari
 }
 
 function ContactProjects({accountId,contact,projects,run,openProject,created,onCreated}:{
-  accountId:string; contact:Row; projects:Row[]; run:Run; openProject:(id:string)=>void;
+  accountId:string; contact:Row; projects:Row[]; run:Run; openProject:OpenContactProject;
   created?:CreatedContactProject; onCreated:(project:CreatedContactProject)=>void;
 }) {
   const [search,setSearch]=useState('');
@@ -210,7 +215,7 @@ function ContactProjects({accountId,contact,projects,run,openProject,created,onC
       {term?'Keine Projekte für diese Suche.':status==='open'?'Keine offenen Projekte.':'Keine beendeten Projekte.'}
     </ListEmpty>}
     {visible.length>0&&<Table headers={['Projekt','Status','Termin']} rows={visible.map(project=>({key:project.id,cells:[
-      <button type="button" className="text-button" onClick={()=>openProject(project.id)}>{project.name}</button>,
+      <button type="button" className="text-button" onClick={event=>openProject({id:project.id,name:project.name},event.currentTarget)}>{project.name}</button>,
       <Pill label={projectStages[project.stage]} tone={project.stage==='confirmed'?'accent':'neutral'}/>,
       calendarDate(project.due),
     ]}))}/>}

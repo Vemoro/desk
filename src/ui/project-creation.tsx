@@ -62,10 +62,11 @@ function closeProjectForm(details:HTMLDetailsElement|null,restoreFocus:boolean) 
 }
 
 export type CreatedContactProject={id:string;name:string};
+export type OpenContactProject=(project:CreatedContactProject,trigger:HTMLButtonElement)=>void;
 
 export function ContactProjectCreation({accountId,contact,run,created,available,onCreated,openProject}:{
   accountId:string; contact:Row; run:Run; created?:CreatedContactProject; available:boolean;
-  onCreated:(project:CreatedContactProject)=>void; openProject:(id:string)=>void;
+  onCreated:(project:CreatedContactProject)=>void; openProject:OpenContactProject;
 }) {
   const details=useRef<HTMLDetailsElement>(null);
   const result=useRef<HTMLButtonElement>(null);
@@ -93,8 +94,8 @@ export function ContactProjectCreation({accountId,contact,run,created,available,
       select={(id,name)=>onCreated({id,name})}/>
     {created && <div className="notice actions">
       <span role="status">Projekt angelegt. {created.name}</span>
-      <button ref={result} type="button" aria-disabled={refreshing || undefined} aria-busy={refreshing || undefined} onClick={()=>{
-        if(available) openProject(created.id);
+      <button ref={result} type="button" aria-disabled={refreshing || undefined} aria-busy={refreshing || undefined} onClick={event=>{
+        if(available) openProject(created,event.currentTarget);
         else if(!refreshing) void refreshProjects();
       }}>{available?'Neues Projekt öffnen':'Projektliste aktualisieren'}</button>
     </div>}
