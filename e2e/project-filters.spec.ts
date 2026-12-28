@@ -81,3 +81,39 @@ test('Die Fälligkeit wechselt beim lokalen Tageswechsel ohne weitere Eingabe',a
   await expect(page.getByRole('button',{name:'Projekt am 18. Mai'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Projekt am 17. Mai'})).toHaveCount(0);
 });
+
+test('Die nächsten sieben Tage beginnen morgen und wechseln um lokale Mitternacht',async({page})=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  await page.clock.install({time:new Date('2028-05-01T06:59:00Z')});
+  await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[
+    {id:'today',name:'Projekt heute',stage:'planning',due:'2028-04-30'},
+    {id,name:'Projekt am ersten Tag',stage:'planning',due:'2028-05-01T00:00:00.000Z'},
+    {id:'seventh',name:'Projekt am siebten Tag',stage:'confirmed',due:'2028-05-07'},
+    {id:'eighth',name:'Projekt am achten Tag',stage:'planning',due:'2028-05-08'},
+    {id:'closed',name:'Abgeschlossenes Projekt',stage:'complete',due:'2028-05-07'},
+    {id:'missing',name:'Projekt ohne Termin',stage:'planning',due:null},
+  ]}));
+  await signIn(page);
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projekte'}).click();
+  const due=page.getByRole('combobox',{name:'Fälligkeit'});
+  const stage=page.getByRole('combobox',{name:'Status'});
+  const projects=page.locator('tbody tr td:first-child');
+  await due.selectOption({label:'Nächste 7 Tage'});
+  await expect(projects).toHaveCount(3);
+  for(const name of ['Projekt am ersten Tag','Projekt am siebten Tag','Abgeschlossenes Projekt']) {
+    await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
+  }
+  await stage.selectOption({label:'Offen'});
+  await expect(projects).toHaveText(['Projekt am ersten Tag','Projekt am siebten Tag']);
+  await page.getByRole('button',{name:'Projekt am ersten Tag'}).click();
+  await expect(page.getByRole('heading',{name:'Projekt am ersten Tag'})).toBeVisible();
+  await page.goBack();
+  await expect(due).toHaveValue('next7');
+  await expect(stage).toHaveValue('open');
+  await page.clock.fastForward(70_000);
+  await expect.poll(async()=> (await projects.allTextContents()).sort())
+    .toEqual(['Projekt am achten Tag','Projekt am siebten Tag']);
+  await page.getByRole('button',{name:'Filter zurücksetzen'}).click();
+  await expect(due).toHaveValue('all');
+  await expect(projects).toHaveCount(6);
+});

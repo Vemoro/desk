@@ -66,7 +66,7 @@ export function Projects({accountId,data,run,select,filters,onFilter,openContact
           </select>}</Field>
           <Field label="Fälligkeit">{props=><select {...props} value={filters.due} onChange={(event)=>onFilter({...filters,due:event.target.value})}>
             <option value="all">Alle</option><option value="overdue">Überfällig</option>
-            <option value="today">Heute</option><option value="missing">Ohne Termin</option>
+            <option value="today">Heute</option><option value="next7">Nächste 7 Tage</option><option value="missing">Ohne Termin</option>
           </select>}</Field>
           <Field label="Kontakt" className="project-contact-filter">{props=><><select {...props} value={filters.contactId} onChange={(event)=>onFilter({...filters,contactId:event.target.value})}>
             <option value="">Alle Kontakte</option>
@@ -127,6 +127,9 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
     return phone && (contactLabelCounts.get(label)??0)>1 ? `${label} · ${phone}` : label;
   }
   const selectedContact=contacts.find(contact=>contact.id===filters.contactId);
+  const upcomingEnd=new Date(today+'T00:00:00Z');
+  upcomingEnd.setUTCDate(upcomingEnd.getUTCDate()+7);
+  const lastUpcomingDay=upcomingEnd.toISOString().slice(0,10);
   const projects=data.projects.filter((project)=>{
     if(filters.contactId && project.contact_id!==filters.contactId) return false;
     const matchesSearch=`${project.name} ${name(data.contacts,project.contact_id)}`.toLowerCase().includes(query)
@@ -137,6 +140,7 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
     const matchesDue=filters.due==='all'
       || (filters.due==='overdue' && isProjectOverdue(project,today))
       || (filters.due==='today' && dueDate===today)
+      || (filters.due==='next7' && Boolean(dueDate && dueDate>today && dueDate<=lastUpcomingDay))
       || (filters.due==='missing' && !dueDate);
     return matchesSearch && matchesStage && matchesDue;
   });

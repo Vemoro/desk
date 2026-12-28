@@ -37,3 +37,41 @@ for(const theme of ['hell','dunkel']) {
     await page.screenshot({path:`${output}/navigation-${theme}-handy-offen.png`,animations:'disabled',fullPage:true});
   });
 }
+
+test.describe('Projektliste mit festen Terminen',()=>{
+  test.use({timezoneId:'Europe/Berlin'});
+  for(const theme of ['hell','dunkel'] as const) {
+    test(`Projektliste ${theme}`,async({page})=>{
+      const contactId='11111111-1111-4111-8111-111111111111';
+      await page.clock.setFixedTime(new Date('2028-10-28T22:30:00Z'));
+      await page.route('**/api/v1/contacts?*',route=>route.fulfill({json:[
+        {id:contactId,name:'Muster Auftragsservice',email:'kontakt@example.test'},
+      ]}));
+      await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[
+        {id:'muster-kulturhaus',name:'Veranstaltungsbetreuung im Kulturhaus',stage:'confirmed',due:'2028-10-30',contact_id:contactId},
+        {id:'muster-west',name:'Büroinstallation Westflügel',stage:'planning',due:'2028-11-05',contact_id:contactId},
+        {id:'muster-lager',name:'Lagerumbau',stage:'inquiry',due:'2028-11-06',contact_id:contactId},
+        {id:'muster-wartung',name:'Wartung im Kontor',stage:'planning',due:null,contact_id:contactId},
+      ]}));
+      await page.setViewportSize({width:1440,height:950});
+      await signIn(page);
+      if(theme==='dunkel') await page.getByRole('button',{name:'Dunkles Design'}).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme',theme==='hell'?'light':'dark');
+      await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projekte',exact:true}).click();
+      await expect(page.getByText('4 Projekte gefunden.')).toBeVisible();
+      await page.screenshot({path:`${output}/projektliste-${theme}.png`,animations:'disabled',fullPage:true});
+      const due=page.getByRole('combobox',{name:'Fälligkeit'});
+      await due.selectOption('next7');
+      await expect(page.getByText('2 Projekte gefunden.')).toBeVisible();
+      await page.screenshot({path:`${output}/projektliste-naechste-7-tage-${theme}.png`,animations:'disabled',fullPage:true});
+      await due.selectOption('all');
+      await expect(page.getByText('4 Projekte gefunden.')).toBeVisible();
+      await page.setViewportSize({width:390,height:844});
+      await expect(page.getByRole('button',{name:'Menü',exact:true})).toBeVisible();
+      await page.screenshot({path:`${output}/projektliste-${theme}-handy.png`,animations:'disabled',fullPage:true});
+      await due.selectOption('next7');
+      await expect(page.getByText('2 Projekte gefunden.')).toBeVisible();
+      await page.screenshot({path:`${output}/projektliste-naechste-7-tage-${theme}-handy.png`,animations:'disabled',fullPage:true});
+    });
+  }
+});
