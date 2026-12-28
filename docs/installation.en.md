@@ -13,8 +13,9 @@ the container-image path, see the
 
 - Docker Engine 28 or newer with the Compose plugin 2.20 or newer
 - A shell with OpenSSL
-- A reverse proxy on the Compose host or in the Docker network that
-  terminates TLS and forwards the public address to Desk
+- For public access: a reverse proxy on the Compose host or in the Docker
+  network that terminates TLS and forwards the public address to Desk
+  (not needed for the loopback smoke test in step 2)
 
 Both services run in the Compose network. PostgreSQL 17 publishes no host
 port; Desk is reachable on `127.0.0.1:3000` (or the port you set as
@@ -23,8 +24,17 @@ port; Desk is reachable on `127.0.0.1:3000` (or the port you set as
 ## 1. Download and verify the source archive
 
 Download the source archive and `SHA256SUMS` from the
-[latest stable release](https://github.com/Vemoro/desk/releases/latest),
-verify the archive against the checksum, then extract it. Run the remaining
+[latest stable release](https://github.com/Vemoro/desk/releases/latest)
+into the same folder, then verify the archive before extracting anything:
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
+The command must report `OK` for the archive. If it reports `FAILED`, a
+missing file, or any other error, stop here — do not extract or run the
+archive; delete the download and fetch it again from the release page. Only
+after the checksum passes, extract the archive and run the remaining
 commands in Bash inside the extracted folder, next to
 [`compose.selfhost.yaml`](../compose.selfhost.yaml).
 
@@ -48,6 +58,23 @@ query or fragment; a trailing slash is allowed. For local tests, HTTP with
 `localhost`, `127.0.0.1` or `[::1]` works. The proxy terminates TLS and
 forwards the public host and the original HTTPS protocol, and the address in
 the browser must match `DESK_ORIGIN`.
+
+### Loopback smoke test (no TLS proxy)
+
+To try Desk locally first, skip the reverse proxy and set matching loopback
+values in `.env.selfhost`:
+
+```ini
+DESK_ORIGIN=http://127.0.0.1:3000
+DESK_PORT=3000
+```
+
+The port in `DESK_ORIGIN` must match `DESK_PORT`; if you change one, change
+the other. Continue with step 3 exactly as written, then open
+<http://127.0.0.1:3000> in your browser and sign in with the administrator
+account from step 3 — no TLS proxy is involved. For public access later,
+switch `DESK_ORIGIN` to the public HTTPS address and put the TLS-terminating
+proxy in front as described above.
 
 ## 3. Build, migrate and create the administrator
 
