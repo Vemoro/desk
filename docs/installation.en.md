@@ -1,0 +1,107 @@
+# Install Desk with Docker Compose (standalone)
+
+[Deutsche Installationsanleitung](installation.md)
+
+This short guide covers the standalone setup from a published source archive:
+Desk and its own PostgreSQL database, started with the Compose file that
+ships in the archive. For reverse-proxy variants, upgrades, integrations and
+the container-image path, see the
+[full installation guide](installation.md#eigenständiger-start-mit-docker-compose)
+(German).
+
+## Prerequisites
+
+- Docker Engine 28 or newer with the Compose plugin 2.20 or newer
+- A shell with OpenSSL
+- A reverse proxy on the Compose host or in the Docker network that
+  terminates TLS and forwards the public address to Desk
+
+Both services run in the Compose network. PostgreSQL 17 publishes no host
+port; Desk is reachable on `127.0.0.1:3000` (or the port you set as
+`DESK_PORT`) for your proxy to forward to.
+
+## 1. Download and verify the source archive
+
+Download the source archive and `SHA256SUMS` from the
+[latest stable release](https://github.com/Vemoro/desk/releases/latest),
+verify the archive against the checksum, then extract it. Run the remaining
+commands in Bash inside the extracted folder, next to
+[`compose.selfhost.yaml`](../compose.selfhost.yaml).
+
+## 2. Configure
+
+Copy the [template](../.env.selfhost.example) to `.env.selfhost` on first
+install. `umask 077` restricts access to the new file. Generate two
+independent values with `openssl rand -hex 32` and enter them as
+`DESK_DB_PASSWORD` and `DESK_AUTH_SECRET`. The hex format can be used
+directly in the database URL. Keep the auth secret for restarts and updates.
+
+```sh
+umask 077
+cp -i .env.selfhost.example .env.selfhost
+openssl rand -hex 32
+openssl rand -hex 32
+```
+
+Set `DESK_ORIGIN` to the public HTTPS address without a path, credentials,
+query or fragment; a trailing slash is allowed. For local tests, HTTP with
+`localhost`, `127.0.0.1` or `[::1]` works. The proxy terminates TLS and
+forwards the public host and the original HTTPS protocol, and the address in
+the browser must match `DESK_ORIGIN`.
+
+## 3. Build, migrate and create the administrator
+
+Define the Compose helper for a proxy running on the host:
+
+```bash
+desk_compose() {
+  docker compose --env-file .env.selfhost -f compose.selfhost.yaml -p desk-selfhost "$@"
+}
+```
+
+Then run the first installation in the same Bash session. Set
+`DESK_BUILD_COMMIT` in the marked line to the full commit ID from the archive
+name; Desk shows this commit under **Mein Konto → Desk-Version** (My account
+→ Desk version). After the database starts, the first one-off Desk container
+applies the migration and the second creates the first administrator account.
+Replace the example address and use your own strong password; it is not
+echoed while you type. The block stops before starting the service if any
+step fails.
+
+```bash
+(
+  set -e
+  # Remove the comment marker and insert the commit ID from the archive name.
+  # DESK_BUILD_COMMIT=FULL_COMMIT_ID_FROM_THE_ARCHIVE_NAME
+  build_commit="${DESK_BUILD_COMMIT:-$(git rev-parse --verify HEAD)}"
+  DESK_BUILD_COMMIT="$build_commit" desk_compose build desk
+  desk_compose up -d --wait db
+  desk_compose run --rm desk bun scripts/migrate.ts
+  read -rsp 'Password for the Desk administrator account: ' DESK_ADMIN_PASSWORD
+  printf '\n'
+  export DESK_ADMIN_PASSWORD
+  desk_compose run --rm -e DESK_ADMIN_PASSWORD desk bun scripts/admin.ts admin@example.test 'Desk Administration'
+  unset DESK_ADMIN_PASSWORD
+  desk_compose up -d --wait --wait-timeout 60 desk
+)
+```
+
+After the containers start, Compose waits up to 60 seconds for Desk to
+become ready (plus PostgreSQL start time on first run). If startup fails,
+`desk_compose ps -a` also shows exited containers and
+`desk_compose logs desk db` shows the service logs. In a new Bash session,
+define the `desk_compose` function again first.
+
+## 4. First login
+
+Sign in at the HTTPS address with the administrator account you created.
+Optional integrations are under **Einstellungen → Integrationen** (Settings
+→ Integrations). To start the same version again later, the last start
+command is enough; keep the same Compose project name, configuration and
+database volume — the volume holds accounts and projects.
+
+For a version change, follow the
+[backup, upgrade and restart guide](compose-update.md) (German). The
+[full installation guide](installation.md) also covers running Desk with
+Zammad, a proxy inside the Docker network, and using a released container
+image instead of building from source.
