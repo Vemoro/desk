@@ -53,3 +53,7 @@ docker run --rm --platform linux/amd64 --network=none --read-only --tmpfs /tmp:e
       --library-path "$LINUX_MUSL_SYSROOT/usr/lib:$LINUX_MUSL_SYSROOT/lib" /tmp/probe)" = 42
     echo "Pinned toolchain linked and ran the x86-64 Musl control executable."
   '
+
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+  printf 'source_archive=%s\ntoolchain_image=%s\n' "$source_archive" "$image" >> "$GITHUB_OUTPUT"
+fi

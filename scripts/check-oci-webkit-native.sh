@@ -80,3 +80,7 @@ test "$marked_output" = "$expected [desk-relink-probe]"$'\n02.01.2030'
 printf 'Native JSC control:\n%s\nNative marked JSC:\n%s\n' "$original_output" "$marked_output"
 printf 'Runner storage after WebKit build\n'
 df -h "$work"
+
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+  printf 'marked_output=%s\nmarked_library_hash=%s\n' "$work/marked" "$marked_library_hash" >> "$GITHUB_OUTPUT"
+fi

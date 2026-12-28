@@ -14,6 +14,7 @@ on:
         options:
           - webkit
           - bun-toolchain
+          - bun-relink
 permissions:
   contents: read
 concurrency:
@@ -23,7 +24,7 @@ jobs:
   webkit:
     if: github.ref == 'refs/heads/test/oci-webkit-native-454'
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: ${{ inputs.probe == 'bun-relink' && 210 || 55 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,13 +38,37 @@ jobs:
           test "$EXPECTED_COMMIT" = "$GITHUB_SHA"
           test "$EXPECTED_COMMIT" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor 193f50479af8f2a777455dbed24d5f7c71099131 HEAD
-      - name: WebKit bauen und den nativen JSC-Shell-Marker prüfen
-        if: inputs.probe == 'webkit'
-        run: bash scripts/check-oci-webkit-native.sh
       - uses: actions/setup-node@v6
-        if: inputs.probe == 'bun-toolchain'
+        if: inputs.probe != 'webkit'
         with:
           node-version: '24'
       - name: Gepinnte Bun-Toolchain und Musl-Link prüfen
-        if: inputs.probe == 'bun-toolchain'
+        id: toolchain
+        if: inputs.probe != 'webkit'
         run: bash scripts/check-oci-bun-toolchain.sh
+      - name: WebKit bauen und den nativen JSC-Shell-Marker prüfen
+        id: webkit
+        if: inputs.probe != 'bun-toolchain'
+        run: bash scripts/check-oci-webkit-native.sh
+      - name: Bun mit der markierten Bibliothek linken und nativ prüfen
+        id: relink
+        if: inputs.probe == 'bun-relink'
+        env:
+          DESK_TOOLCHAIN_IMAGE: ${{ steps.toolchain.outputs.toolchain_image }}
+          DESK_BUN_SOURCE_ARCHIVE: ${{ steps.toolchain.outputs.source_archive }}
+          DESK_MARKED_WEBKIT_OUTPUT: ${{ steps.webkit.outputs.marked_output }}
+          DESK_MARKED_WEBKIT_SHA256: ${{ steps.webkit.outputs.marked_library_hash }}
+        run: bash scripts/check-oci-bun-relink.sh
+      - uses: oven-sh/setup-bun@v2
+        if: inputs.probe == 'bun-relink'
+        with:
+          bun-version: '1.4.5'
+      - name: Desk mit dem neu gelinkten Bun über Compose prüfen
+        if: inputs.probe == 'bun-relink'
+        working-directory: ${{ steps.relink.outputs.runtime_worktree }}
+        env:
+          DESK_RUNTIME_IMAGE: ${{ steps.relink.outputs.runtime_image }}
+        run: |
+          bun install --frozen-lockfile
+          bunx playwright install --with-deps chromium
+          bash scripts/check-runtime-image.sh
