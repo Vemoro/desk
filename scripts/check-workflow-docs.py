@@ -51,6 +51,9 @@ def check():
             "docs/roadmap.en.md",
             "docs/haben-uebernahme.md",
             "docs/neubewertung.md",
+            "docs/lizenzinventar.md",
+            "docs/oci-quellenabnahme.md",
+            "docs/release-abnahme.md",
             ".github/pull_request_template.md",
         )
     ]
