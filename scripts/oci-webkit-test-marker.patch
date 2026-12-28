@@ -1,0 +1,5 @@
+--- a/Source/JavaScriptCore/runtime/ReflectObject.cpp
++++ b/Source/JavaScriptCore/runtime/ReflectObject.cpp
+@@ -162 +162 @@
+-        return JSValue::encode(throwTypeError(globalObject, scope, "Reflect.getOwnPropertyDescriptor requires the first argument be an object"_s));
++        return JSValue::encode(throwTypeError(globalObject, scope, "Reflect.getOwnPropertyDescriptor requires the first argument be an object [desk-relink-probe]"_s));
