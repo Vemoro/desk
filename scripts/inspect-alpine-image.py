@@ -11,6 +11,14 @@ from pathlib import Path, PurePosixPath
 
 
 APK_DATABASES = {"lib/apk/db/installed", "usr/lib/apk/db/installed", "var/lib/apk/db/installed"}
+GZIP_LAYERS = {
+    "application/vnd.oci.image.layer.v1.tar+gzip",
+    "application/vnd.docker.image.rootfs.diff.tar.gzip",
+}
+TAR_LAYERS = {
+    "application/vnd.oci.image.layer.v1.tar",
+    "application/vnd.docker.image.rootfs.diff.tar",
+}
 PACKAGE_FIELDS = {
     "name": "P", "version": "V", "source": "o", "license": "L", "aports_commit": "c",
 }
@@ -42,8 +50,12 @@ def package_index(data):
     packages = []
     for record in data.decode().split("\n\n"):
         fields = dict(line.split(":", 1) for line in record.splitlines() if ":" in line)
-        if "P" in fields and "V" in fields:
-            packages.append({name: fields.get(letter) for name, letter in PACKAGE_FIELDS.items()})
+        if not record.strip():
+            continue
+        missing = [letter for letter in PACKAGE_FIELDS.values() if not fields.get(letter)]
+        if missing:
+            raise ValueError(f"Incomplete APK record for {fields.get('P', '(unnamed)')}: {', '.join(missing)}")
+        packages.append({name: fields[letter] for name, letter in PACKAGE_FIELDS.items()})
     return sorted(packages, key=lambda package: package["name"])
 
 
@@ -54,8 +66,11 @@ def inspect_layers(archive, manifest, config):
         zip(manifest["layers"], config["rootfs"]["diff_ids"], strict=True), start=1,
     ):
         data = read_blob(archive, layer)
-        if layer["mediaType"].endswith(("+gzip", ".gzip")):
+        media_type = layer["mediaType"]
+        if media_type in GZIP_LAYERS:
             data = gzip.decompress(data)
+        elif media_type not in TAR_LAYERS:
+            raise ValueError(f"Unsupported media type for layer {number}: {media_type}")
         if digest(data) != diff_id:
             raise ValueError(f"Uncompressed layer {number} does not match its diff ID")
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as layer_archive:
@@ -108,8 +123,9 @@ def main():
     options = parser.parse_args()
     with options.archive.open("rb") as stream:
         checksum = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
-    with tarfile.open(options.archive) as archive:
-        report = inspect_image(archive, options.architecture)
+        stream.seek(0)
+        with tarfile.open(fileobj=stream) as archive:
+            report = inspect_image(archive, options.architecture)
     print(json.dumps({"archive_digest": checksum, **report}, indent=2))
 
 
