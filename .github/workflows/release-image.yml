@@ -6,6 +6,14 @@ on:
         description: Vollständige Commit-ID des isolierten Prüfbranches
         required: true
         type: string
+      probe:
+        description: Auszuführende native Kontrolle
+        required: true
+        type: choice
+        default: webkit
+        options:
+          - webkit
+          - bun-toolchain
 permissions:
   contents: read
 concurrency:
@@ -30,4 +38,12 @@ jobs:
           test "$EXPECTED_COMMIT" = "$(git rev-parse HEAD)"
           git merge-base --is-ancestor 193f50479af8f2a777455dbed24d5f7c71099131 HEAD
       - name: WebKit bauen und den nativen JSC-Shell-Marker prüfen
+        if: inputs.probe == 'webkit'
         run: bash scripts/check-oci-webkit-native.sh
+      - uses: actions/setup-node@v6
+        if: inputs.probe == 'bun-toolchain'
+        with:
+          node-version: '24'
+      - name: Gepinnte Bun-Toolchain und Musl-Link prüfen
+        if: inputs.probe == 'bun-toolchain'
+        run: bash scripts/check-oci-bun-toolchain.sh
