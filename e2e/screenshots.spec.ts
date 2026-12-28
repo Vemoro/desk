@@ -63,6 +63,11 @@ test.describe('Projektliste mit festen Terminen',()=>{
       await page.setViewportSize({width:390,height:844});
       await expect(page.getByRole('button',{name:'Menü',exact:true})).toBeVisible();
       await page.screenshot({path:`${output}/projektliste-${theme}-handy.png`,animations:'disabled',fullPage:true});
+      await page.getByRole('combobox',{name:'Fälligkeit'}).selectOption('next7');
+      await expect(page.getByText('2 Projekte gefunden.')).toBeVisible();
+      await page.screenshot({path:`${output}/projektliste-naechste-7-tage-${theme}-handy.png`,animations:'disabled',fullPage:true});
+      await page.setViewportSize({width:1440,height:950});
+      await page.screenshot({path:`${output}/projektliste-naechste-7-tage-${theme}.png`,animations:'disabled',fullPage:true});
     });
   }
 });

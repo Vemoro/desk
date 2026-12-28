@@ -79,6 +79,9 @@ test('Projekt-CSV übernimmt die sichtbare Reihenfolge, Filter und weitere API-S
   await due.selectOption('today');
   await expect(projects).toHaveText([projectName]);
   expect(await csv(page,()=>button.click())).toBe('\uFEFF'+[headers,earlyCsv].join('\r\n'));
+  await due.selectOption('next7');
+  await expect(projects).toHaveText(['Werkstatt A']);
+  expect(await csv(page,()=>button.click())).toBe('\uFEFF'+[headers,lateCsv].join('\r\n'));
   await search.fill('Ohne Treffer');
   await expect(button).toBeDisabled();
   await expect(panel.getByText('Keine Projekte entsprechen den Filtern.')).toBeVisible();
