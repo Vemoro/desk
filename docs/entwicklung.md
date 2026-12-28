@@ -61,6 +61,24 @@ Für die fiktive „Büroinstallation Westflügel“ verbessert ein PR die Proje
 
 [Habens Selbstprüfung](https://github.com/Speicherstadt/haben/blob/4dd9603df8ecc2f08ac790897b627afe5a0619cd/.claude/skills/beitrag-pruefen/references/selbstpruefung.md) · [Habens Code-Review im PR](https://github.com/Speicherstadt/haben/pull/1945) · [Habens Doku-Prüfung im PR](https://github.com/Speicherstadt/haben/pull/1942)
 
+### CI beim Wechsel auf prüfbereit
+
+GitHub startet die PR-Prüfungen beim Öffnen, Aktualisieren des PR-Branches und erneuten Öffnen. Die Doku-Prüfung richtet sich nach ihren Pfadfiltern. Beim Wechsel von Entwurf auf prüfbereit gilt ein erfolgreicher Lauf weiter, wenn PR-Head, aktuelle Zielbasis und geprüfter Merge-Commit übereinstimmen.
+
+Erfasse Head und die aktuelle Zielbasis und lade GitHubs Merge-Ref. Das folgende Beispiel setzt voraus, dass `pr` die PR-Nummer enthält und `origin` auf das Desk-Repository zeigt.
+
+```bash
+git fetch origin main
+gh pr view "$pr" --repo Vemoro/desk --json headRefOid,baseRefName
+git fetch origin "refs/pull/$pr/merge"
+git show --no-patch --format='%H %P' FETCH_HEAD
+git rev-parse origin/main
+```
+
+Der erste Elterncommit muss die aktuelle Zielbasis sein, der zweite der PR-Head. Gleiche die Merge-ID mit dem Checkout-Schritt der erfolgreichen PR-Läufe ab. Verlinke die Läufe im PR. Prüfe vor dem Merge, ob Zielbasis und Head noch dieselben sind.
+
+Ist der Merge-Ref veraltet oder hat sich die Zielbasis seit der CI geändert, aktualisiere den PR-Branch gegen die Zielbasis und prüfe den neuen `synchronize`-Lauf. Ein erneuter Versuch eines älteren Workflow-Laufs verwendet dessen ursprünglichen Stand. Ein manueller Lauf auf einem Branch prüft den ausgewählten Branch-Stand. [GitHub-Merge-Ref](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#how-the-merge-branch-affects-your-workflow) · [Erneute Workflow-Läufe](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+
 ### Überlappende Änderungen
 
 Prüfe bekannte Überschneidungen zunächst mit Git, etwa mit `git merge-tree --write-tree <Head-A> <Head-B>`. Prüfe das gemeinsame Verhalten in einem getrennten Worktree. Bei einem Wechsel der Zielbasis müssen Diff, Review und CI zum neuen Stand passen. Nenne die tatsächliche Abhängigkeit und die Prüfreihenfolge in der PR-Beschreibung.
