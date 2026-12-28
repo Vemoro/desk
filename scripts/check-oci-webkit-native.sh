@@ -33,10 +33,15 @@ printf 'Marked JavaScriptCore blob: %s\n' "$(git -C "$source_dir" hash-object "$
 
 # LLVM 23 links libxml2.so.16. Alpine 3.23 provides libxml2.so.2, so the
 # matching runtime, development files, and tools must come from edge together.
+# Alpine 3.24 still carries the static GCC 15.2 runtime that the Alpine 3.23
+# cross sysroot expects. Edge has since moved to GCC 16.2.
 toolchain=Dockerfile.musl
 test "$(git -C "$source_dir" hash-object "$toolchain")" = c97f9f89c2022bbda24d7c9dafd46b4bfc3284c3
-sed -i 's/ zlib-dev libxml2 libxml2-dev$/ zlib-dev libxml2@edge libxml2-dev@edge libxml2-utils@edge/' "$source_dir/$toolchain"
-test "$(git -C "$source_dir" diff --numstat -- "$toolchain")" = $'1\t1\tDockerfile.musl'
+sed -i \
+  -e '/^RUN apk update$/i RUN echo "@gcc15 https://dl-cdn.alpinelinux.org/alpine/v3.24/main" >> /etc/apk/repositories' \
+  -e 's/ zlib-dev libxml2 libxml2-dev$/ zlib-dev libxml2@edge libxml2-dev@edge libxml2-utils@edge libgcc-static@gcc15=15.2.0-r5/' \
+  "$source_dir/$toolchain"
+test "$(git -C "$source_dir" diff --numstat -- "$toolchain")" = $'2\t1\tDockerfile.musl'
 git -C "$source_dir" diff --check
 git -C "$source_dir" diff -- "$toolchain"
 
