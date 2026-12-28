@@ -410,11 +410,13 @@ for(const mobile of [false,true]) {
           else await tab.press('Enter');
           await expect(tab).toHaveAttribute('aria-current','page');
           if(view==='Kanban') {
-            await expect(page.getByRole('region',{name:'Projektdaten',exact:true})).toHaveCount(0);
+            await expect(page.getByRole('heading',{name:'Projektdaten',exact:true})).toHaveCount(0);
+            await expect(page.getByRole('textbox',{name:'Projektnotiz',exact:true})).toHaveCount(0);
             await expect(form.notes).toBeHidden();
           }
         }
         expect(writes).toEqual([]);
+        await expect(page.getByRole('heading',{name:'Projektdaten',exact:true})).toBeVisible();
         await expect(form.notes).toHaveValue(draft);
         await expect(form.due).toHaveValue(newDue);
         await form.save.click();
