@@ -44,7 +44,9 @@
       "links": 0,
       "unexported_tracked_paths": [],
       "normalized_eol": [],
-      "verification": "The original pin and reported PAX commit resolve to the same Git tree. Exported paths, blobs and modes were checked; the recorded export EOL rule was applied before hashing."
+      "verification": "The pinned annotated tag resolves to the commit in the archive PAX header. Exported paths, blobs and modes match the pinned Git tree after applying the recorded EOL normalization.",
+      "revision_object_type": "annotated_tag",
+      "resolved_commit": "bc91829cce983a35ec01f5dbc05465858a3df469"
     },
     {
       "component": "hdrhistogram",
@@ -139,7 +141,9 @@
       "normalized_eol": [
         "gradlew.bat"
       ],
-      "verification": "The original pin and reported PAX commit resolve to the same Git tree. Exported paths, blobs and modes were checked; the recorded export EOL rule was applied before hashing."
+      "verification": "The pinned annotated tag resolves to the commit in the archive PAX header. Exported paths, blobs and modes match the pinned Git tree after applying the recorded EOL normalization.",
+      "revision_object_type": "annotated_tag",
+      "resolved_commit": "4fa21912338357f89e4fd51cf2368325b59e9bd9"
     },
     {
       "component": "lolhtml",
