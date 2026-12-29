@@ -5,7 +5,7 @@ scratch=$1
 old_src="$scratch/old"
 new_src="$scratch/src"
 old_commit=4346629ae39734bd92fb2bdc68805db318cab15c
-new_commit=35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+new_commit=3e3ae0715b558d35fc743d486ec8c38434a0be87
 live_project="desk-arm-upgrade-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
 rollback_project="$live_project-rollback"
 
