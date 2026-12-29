@@ -96,7 +96,7 @@ verify_desk_image() {
 }
 
 export DESK_PROBE_PROJECT_FILE="$scratch/project.json"
-export DESK_ORIGIN="http://127.0.0.1:$live_port"
+live_origin="http://127.0.0.1:$live_port"
 echo 'Create synthetic dataset with the published Desk 0.4.0.0 source archive.'
 DESK_BUILD_COMMIT="$old_commit" DESK_SOURCE_URL="https://github.com/Vemoro/desk/tree/$old_commit" live_old build desk
 live_old up -d --wait db
@@ -104,7 +104,7 @@ live_old run -T --rm --no-deps desk bun scripts/migrate.ts
 live_old run -T --rm --no-deps -e DESK_ADMIN_PASSWORD desk bun scripts/admin.ts admin@example.test 'Muster Auftragsservice'
 live_old up -d --wait --wait-timeout 60 --no-deps --no-build desk
 verify_desk_image live_old "$old_commit" 0.4.0.0
-node "$scratch/browser/check.mjs" create
+DESK_ORIGIN="$live_origin" node "$scratch/browser/check.mjs" create
 live_volume=$(volume_of live_old)
 test "$live_volume" = "${live_project}_postgres"
 test "$(migrations_of live_old)" = 21
@@ -125,7 +125,7 @@ test "$(migrations_of live_new)" = 27
 live_new up -d --wait --wait-timeout 60 --no-deps --no-build desk
 test "$(volume_of live_new)" = "$live_volume"
 verify_desk_image live_new "$new_commit" 0.5.0.0
-node "$scratch/browser/check.mjs" upgrade
+DESK_ORIGIN="$live_origin" node "$scratch/browser/check.mjs" upgrade
 
 echo 'Restore the backup into a separate volume and restart Desk 0.4.0.0.'
 rollback_old up -d --wait db

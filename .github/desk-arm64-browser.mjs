@@ -70,7 +70,8 @@ try {
     assert.deepEqual({ id: saved.id, contact_id: saved.contact_id, name: saved.name }, expected.project);
     const stock = await context.request.get('/api/v1/stock').then(response => response.json());
     const balance = stock.find(row => row.item_id === expected.balance.item_id && row.location_id === expected.balance.location_id);
-    assert.deepEqual(balance, expected.balance);
+    const expectedBalance = action === 'upgrade' ? { ...expected.balance, minimum: null, below_minimum: false } : expected.balance;
+    assert.deepEqual(balance, expectedBalance);
     const movements = await context.request.get('/api/v1/movements').then(response => response.json());
     const receipt = movements.find(row => row.id === expected.movementId);
     assert.equal(receipt.action, 'receive');
