@@ -2,12 +2,24 @@
 
 [Deutsche Installationsanleitung](installation.md)
 
-This short guide covers the standalone setup from a published source archive:
-Desk and its own PostgreSQL database, started with the Compose file that
-ships in the archive. For reverse-proxy variants, upgrades, integrations and
-the container-image path, see the
-[full installation guide](installation.md#eigenständiger-start-mit-docker-compose)
-(German).
+Install Desk and its own PostgreSQL database with Docker Compose. Choose the [prebuilt image](#prebuilt-image-for-linuxamd64) on Linux/amd64 or [build from the published source archive](#1-download-and-verify-the-source-archive). The [full German guide](installation.md#eigenständiger-start-mit-docker-compose) covers reverse-proxy variants and integrations.
+
+## Prebuilt image for Linux/amd64
+
+The published installer for **Desk 0.5.0.0** uses Docker Engine 28 or newer, Compose 2.24.4 or newer, Bash and OpenSSL. Set up a TLS reverse proxy for public access. Download the [Compose installer ZIP](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-compose-install-linux-amd64-c034be6.zip) and the [OCI SHA-256 checksum list](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-c034be6-SHA256SUMS) into the same directory.
+
+Check the ZIP before extracting it. The command selects its entry so you can verify it without downloading the other release files.
+
+```bash
+installer='desk-0.5.0.0-oci-compose-install-linux-amd64-c034be6.zip'
+checksum=$(awk -v file="$installer" '
+  $2 == file { line = $0; matches++ }
+  END { if (matches != 1) exit 1; print line }
+' desk-0.5.0.0-oci-c034be6-SHA256SUMS) &&
+  printf '%s\n' "$checksum" | sha256sum --strict --check
+```
+
+Extract the ZIP only after the check reports `OK`. Open `README.en.md` in the extracted directory and follow its configuration and startup steps. The bundle contains the Compose files and `DESK_IMAGE_REFERENCE`, which pins the verified public image by digest. [Release, source and license notices](https://github.com/Vemoro/desk/releases/tag/v0.5.0.0) · [Updates, backup and recovery](compose-update.md)
 
 ## Prerequisites
 
