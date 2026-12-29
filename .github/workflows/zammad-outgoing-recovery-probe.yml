@@ -1,0 +1,60 @@
+name: Zammad-Versandabgleich vorher und nachher pruefen
+on:
+  push:
+    branches: [test/zammad-outgoing-recovery]
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: desk
+          POSTGRES_PASSWORD: desk
+          POSTGRES_DB: desk_test
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U desk"
+          --health-interval 2s
+          --health-timeout 4s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://desk:desk@127.0.0.1:5438/desk_test
+      DESK_ORIGIN: http://localhost:4173
+      DESK_AUTH_SECRET: synthetic-isolated-regression-test
+      BEFORE: 211b2233e5599efe2dfc51900fe23419af7031a5
+      AFTER: 600b136900366705905ac6c8c5cb43d8df14a683
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run migrate
+      - name: Regression auf dem Stand vor der Korrektur nachweisen
+        shell: bash
+        run: |
+          set -euo pipefail
+          git checkout "$BEFORE" -- src/server/zammad.ts
+          if bun test tests/core.test.ts -t 'Unklaren Zammad-Versand' > "$RUNNER_TEMP/red.log" 2>&1; then
+            cat "$RUNNER_TEMP/red.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/red.log"
+          grep -F 'status: "unknown"' "$RUNNER_TEMP/red.log"
+          grep -F 'status: "sent"' "$RUNNER_TEMP/red.log"
+          grep -F '1 fail' "$RUNNER_TEMP/red.log"
+      - name: Zammad-Faelle auf dem korrigierten Stand ausfuehren
+        shell: bash
+        run: |
+          set -euo pipefail
+          git checkout "$AFTER" -- src/server/zammad.ts
+          git diff "$AFTER" --exit-code -- src tests
+          bun test tests/core.test.ts tests/zammad-reply.test.ts tests/zammad-attachment.test.ts tests/zammad-ticket-link.test.ts tests/zammad-unlink.test.ts tests/zammad-ticket-creation.test.ts
