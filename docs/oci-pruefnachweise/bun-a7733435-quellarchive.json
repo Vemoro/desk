@@ -1,0 +1,293 @@
+{
+  "bun_revision": "a7733435cf40429e3b35c36072769df2052b80f1",
+  "checked": "2026-12-29",
+  "scope": "Public source archive availability and archive commit metadata, not build or redistribution acceptance.",
+  "excluded_from_linux_graph": [
+    "libuv"
+  ],
+  "native_archives": [
+    {
+      "component": "boringssl",
+      "repository": "oven-sh/boringssl",
+      "revision": "fe703e9faa3bfd22b04eb192066856557b7e015c",
+      "source": "https://codeload.github.com/oven-sh/boringssl/tar.gz/fe703e9faa3bfd22b04eb192066856557b7e015c",
+      "status": "verified",
+      "archive_pax_commit": "fe703e9faa3bfd22b04eb192066856557b7e015c",
+      "archive_sha256": "a528428eca361764a60a3f82f637239bf46dc36b7d5b03500ad870675e3cd02f",
+      "archive_bytes": 74856998,
+      "regular_files": 8718,
+      "links": 0
+    },
+    {
+      "component": "brotli",
+      "repository": "google/brotli",
+      "revision": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
+      "source": "https://codeload.github.com/google/brotli/tar.gz/db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
+      "status": "verified",
+      "archive_pax_commit": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
+      "archive_sha256": "113b9685dfc14dd2f3360d077283266eec2fbdfb0fe3e5600f11be151da0d68e",
+      "archive_bytes": 646758,
+      "regular_files": 167,
+      "links": 0
+    },
+    {
+      "component": "cares",
+      "repository": "c-ares/c-ares",
+      "revision": "0b88066f79ac9745d6819899f1794df91b73c873",
+      "source": "https://codeload.github.com/c-ares/c-ares/tar.gz/0b88066f79ac9745d6819899f1794df91b73c873",
+      "status": "verified",
+      "archive_pax_commit": "bc91829cce983a35ec01f5dbc05465858a3df469",
+      "pinned_git_tree": "9fe28233120dbb5bd69c8f74513979cd8df52789",
+      "archive_sha256": "3707c13c56a164ca84d18d7800c7efb5fc23ab73b74a67a34063667ebfbae96e",
+      "archive_bytes": 657805,
+      "regular_files": 561,
+      "links": 0,
+      "unexported_tracked_paths": [],
+      "normalized_eol": [],
+      "verification": "The original pin and reported PAX commit resolve to the same Git tree. Exported paths, blobs and modes were checked; the recorded export EOL rule was applied before hashing."
+    },
+    {
+      "component": "hdrhistogram",
+      "repository": "HdrHistogram/HdrHistogram_c",
+      "revision": "18c7a324383dded1451d15621cd018b0048057d0",
+      "source": "https://codeload.github.com/HdrHistogram/HdrHistogram_c/tar.gz/18c7a324383dded1451d15621cd018b0048057d0",
+      "status": "verified",
+      "archive_pax_commit": "18c7a324383dded1451d15621cd018b0048057d0",
+      "archive_sha256": "427290c2067ec4c919632f9ba372ec2aac9005418578f32ef392db5f98a12a32",
+      "archive_bytes": 308777,
+      "regular_files": 64,
+      "links": 0
+    },
+    {
+      "component": "highway",
+      "repository": "google/highway",
+      "revision": "2607d3b5b0113992fe84d3848859eae13b3b52c1",
+      "source": "https://codeload.github.com/google/highway/tar.gz/2607d3b5b0113992fe84d3848859eae13b3b52c1",
+      "status": "verified",
+      "archive_pax_commit": "2607d3b5b0113992fe84d3848859eae13b3b52c1",
+      "archive_sha256": "741d705781e0b3e406beda8f1f994fbae01321237ce8023a1ad90fbaf7940c25",
+      "archive_bytes": 3692133,
+      "regular_files": 278,
+      "links": 0
+    },
+    {
+      "component": "libarchive",
+      "repository": "libarchive/libarchive",
+      "revision": "27cbc7827172698143e440801fc0ba39ccb4f1f5",
+      "source": "https://codeload.github.com/libarchive/libarchive/tar.gz/27cbc7827172698143e440801fc0ba39ccb4f1f5",
+      "status": "verified",
+      "archive_pax_commit": "27cbc7827172698143e440801fc0ba39ccb4f1f5",
+      "archive_sha256": "81e981eff4746da4c80e6622dc827b232e6333ff2e27320a6ee8fde86c891b92",
+      "archive_bytes": 6656522,
+      "regular_files": 1468,
+      "links": 0
+    },
+    {
+      "component": "libdeflate",
+      "repository": "ebiggers/libdeflate",
+      "revision": "92e6a0db9fa848d742f9eb286c92afc60f2c3dda",
+      "source": "https://codeload.github.com/ebiggers/libdeflate/tar.gz/92e6a0db9fa848d742f9eb286c92afc60f2c3dda",
+      "status": "verified",
+      "archive_pax_commit": "92e6a0db9fa848d742f9eb286c92afc60f2c3dda",
+      "archive_sha256": "af56498149827f5a5e3f1ffb653c79c8c75557f3dc2caf6002cac38a59b844b7",
+      "archive_bytes": 198808,
+      "regular_files": 94,
+      "links": 0
+    },
+    {
+      "component": "libjpeg-turbo",
+      "repository": "libjpeg-turbo/libjpeg-turbo",
+      "revision": "c85e6b905bf237038faa936dab160ebfc5da0344",
+      "source": "https://codeload.github.com/libjpeg-turbo/libjpeg-turbo/tar.gz/c85e6b905bf237038faa936dab160ebfc5da0344",
+      "status": "verified",
+      "archive_pax_commit": "c85e6b905bf237038faa936dab160ebfc5da0344",
+      "archive_sha256": "45209a3f315ed6156dac8d7fa451b8be62d83f2daa5581cb6b94ee9f3f82cf6f",
+      "archive_bytes": 2540379,
+      "regular_files": 613,
+      "links": 0
+    },
+    {
+      "component": "libspng",
+      "repository": "randy408/libspng",
+      "revision": "fb768002d4288590083a476af628e51c3f1d47cd",
+      "source": "https://codeload.github.com/randy408/libspng/tar.gz/fb768002d4288590083a476af628e51c3f1d47cd",
+      "status": "verified",
+      "archive_pax_commit": "fb768002d4288590083a476af628e51c3f1d47cd",
+      "archive_sha256": "d656813290d70a750b69e768323ff3b3875adf8c2e8c2fdb4e57ca1467abf86a",
+      "archive_bytes": 159282,
+      "regular_files": 262,
+      "links": 0
+    },
+    {
+      "component": "libwebp",
+      "repository": "webmproject/libwebp",
+      "revision": "b7e29b9d75bd31422b00c2a446d49d7af06c328d",
+      "source": "https://codeload.github.com/webmproject/libwebp/tar.gz/b7e29b9d75bd31422b00c2a446d49d7af06c328d",
+      "status": "verified",
+      "archive_pax_commit": "4fa21912338357f89e4fd51cf2368325b59e9bd9",
+      "pinned_git_tree": "3a7830b9713d9187cf1211862d4571ff58b0d507",
+      "archive_sha256": "76fb89b4454ff2161bb0cca2cf832e19b8b4001b0ef42fbcc2b4a437c945b2b6",
+      "archive_bytes": 3834595,
+      "regular_files": 339,
+      "links": 0,
+      "unexported_tracked_paths": [
+        ".gitattributes",
+        ".gitignore",
+        ".mailmap",
+        "m4/.gitignore"
+      ],
+      "normalized_eol": [
+        "gradlew.bat"
+      ],
+      "verification": "The original pin and reported PAX commit resolve to the same Git tree. Exported paths, blobs and modes were checked; the recorded export EOL rule was applied before hashing."
+    },
+    {
+      "component": "lolhtml",
+      "repository": "oven-sh/lol-html",
+      "revision": "725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e",
+      "source": "https://codeload.github.com/oven-sh/lol-html/tar.gz/725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e",
+      "status": "verified",
+      "archive_pax_commit": "725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e",
+      "archive_sha256": "afd83edbe1a2d4accb72e869cd4218bb8665fda2b7cb2c5106fc4be80001a748",
+      "archive_bytes": 570130,
+      "regular_files": 3239,
+      "links": 0
+    },
+    {
+      "component": "lshpack",
+      "repository": "litespeedtech/ls-hpack",
+      "revision": "cf0f70dd10b352194c97448eb5d00b4aa484f531",
+      "source": "https://codeload.github.com/litespeedtech/ls-hpack/tar.gz/cf0f70dd10b352194c97448eb5d00b4aa484f531",
+      "status": "verified",
+      "archive_pax_commit": "cf0f70dd10b352194c97448eb5d00b4aa484f531",
+      "archive_sha256": "b138d8fc71e5f7f353b5784942cf08ad57050d7b321121f095627f696757f9f8",
+      "archive_bytes": 953540,
+      "regular_files": 26,
+      "links": 0
+    },
+    {
+      "component": "lsqpack",
+      "repository": "litespeedtech/ls-qpack",
+      "revision": "91567706c41c0d97ab8dc576873ecd472d7869fa",
+      "source": "https://codeload.github.com/litespeedtech/ls-qpack/tar.gz/91567706c41c0d97ab8dc576873ecd472d7869fa",
+      "status": "verified",
+      "archive_pax_commit": "91567706c41c0d97ab8dc576873ecd472d7869fa",
+      "archive_sha256": "1e8f7a69a9aee3970cb3fa8fbc22e2df00b7daf8f2b51daf35f50001e6c6943c",
+      "archive_bytes": 709247,
+      "regular_files": 86,
+      "links": 0
+    },
+    {
+      "component": "lsquic",
+      "repository": "litespeedtech/lsquic",
+      "revision": "f52c00172e04f9b889ab9e28d21e5d1805133cfb",
+      "source": "https://codeload.github.com/litespeedtech/lsquic/tar.gz/f52c00172e04f9b889ab9e28d21e5d1805133cfb",
+      "status": "verified",
+      "archive_pax_commit": "f52c00172e04f9b889ab9e28d21e5d1805133cfb",
+      "archive_sha256": "c569b3c48b59f3dfa0b8e8efde181c599317b7b969e9818ad7b7c37931e3b514",
+      "archive_bytes": 1984109,
+      "regular_files": 337,
+      "links": 0
+    },
+    {
+      "component": "mimalloc",
+      "repository": "oven-sh/mimalloc",
+      "revision": "92ef6587c57b262f6e6abf513f7776a2f8d12aeb",
+      "source": "https://codeload.github.com/oven-sh/mimalloc/tar.gz/92ef6587c57b262f6e6abf513f7776a2f8d12aeb",
+      "status": "verified",
+      "archive_pax_commit": "92ef6587c57b262f6e6abf513f7776a2f8d12aeb",
+      "archive_sha256": "1e708b1730b96b21b9daad43cd67b10cb4af138a73daf549db5fdc0caac69510",
+      "archive_bytes": 1665660,
+      "regular_files": 415,
+      "links": 0
+    },
+    {
+      "component": "picohttpparser",
+      "repository": "h2o/picohttpparser",
+      "revision": "f4d94b48b31e0abae029ebeafcfd9ca0680ede58",
+      "source": "https://codeload.github.com/h2o/picohttpparser/tar.gz/f4d94b48b31e0abae029ebeafcfd9ca0680ede58",
+      "status": "verified",
+      "archive_pax_commit": "f4d94b48b31e0abae029ebeafcfd9ca0680ede58",
+      "archive_sha256": "bd773fad1e2c6532b7a65ef6b60dec3612a3e566e3c844272cc2cbab89dc7e9c",
+      "archive_bytes": 18726,
+      "regular_files": 18,
+      "links": 0
+    },
+    {
+      "component": "rust-argon2",
+      "repository": "sru-systems/rust-argon2",
+      "revision": "ed81866f163f0c7026aa6fd8388adf37242eb32a",
+      "source": "https://codeload.github.com/sru-systems/rust-argon2/tar.gz/ed81866f163f0c7026aa6fd8388adf37242eb32a",
+      "status": "verified",
+      "archive_pax_commit": "ed81866f163f0c7026aa6fd8388adf37242eb32a",
+      "archive_sha256": "e77c797444f191faf488d49c76c4f45c10b3d9275e0364ee10b6d05cfbe57baf",
+      "archive_bytes": 30025,
+      "regular_files": 23,
+      "links": 0
+    },
+    {
+      "component": "tinycc",
+      "repository": "oven-sh/tinycc",
+      "revision": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+      "source": "https://codeload.github.com/oven-sh/tinycc/tar.gz/05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+      "status": "verified",
+      "archive_pax_commit": "05f0fafaa3be31e31d7b4b5c17dc60f62c991171",
+      "archive_sha256": "50750680312923a59fdd36ae41f7091d8e35e51909d0e0b25b0b33ea9534bc08",
+      "archive_bytes": 1036641,
+      "regular_files": 542,
+      "links": 0
+    },
+    {
+      "component": "zlib",
+      "repository": "zlib-ng/zlib-ng",
+      "revision": "12731092979c6d07f42da27da673a9f6c7b13586",
+      "source": "https://codeload.github.com/zlib-ng/zlib-ng/tar.gz/12731092979c6d07f42da27da673a9f6c7b13586",
+      "status": "verified",
+      "archive_pax_commit": "12731092979c6d07f42da27da673a9f6c7b13586",
+      "archive_sha256": "a0d2a5d122c84b56a793a1553a9c3327fb2eb7469bf7a86b79e3c7be5d92e8d6",
+      "archive_bytes": 2450038,
+      "regular_files": 355,
+      "links": 0
+    },
+    {
+      "component": "zstd",
+      "repository": "facebook/zstd",
+      "revision": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+      "source": "https://codeload.github.com/facebook/zstd/tar.gz/f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+      "status": "verified",
+      "archive_pax_commit": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+      "archive_sha256": "4b0bd1f0cfb25e61b9103c35f27395530ff5b4c0d2513a00fd745849e85ea52c",
+      "archive_bytes": 2453329,
+      "regular_files": 637,
+      "links": 2
+    }
+  ],
+  "source_archives": [
+    {
+      "component": "node-headers",
+      "archive": "node-v26.3.0-headers.tar.gz",
+      "source": "https://nodejs.org/dist/v26.3.0/node-v26.3.0-headers.tar.gz",
+      "checksum_source": "https://nodejs.org/dist/v26.3.0/SHASUMS256.txt",
+      "sha256": "fca113c5d5add8bfb1aa31129a24acb8d49aa69ab3c22a2cc569aec88960526d",
+      "bytes": 9957179,
+      "regular_files": 2726
+    },
+    {
+      "component": "rust-std",
+      "archive": "rust-src-nightly.tar.xz",
+      "source": "https://static.rust-lang.org/dist/2026-09-15/rust-src-nightly.tar.xz",
+      "checksum_source": "https://static.rust-lang.org/dist/2026-09-15/rust-src-nightly.tar.xz.sha256",
+      "sha256": "dee5c574fab79b4b45aa24f7260613977d820e62013a7923647c066c10bdaec5",
+      "bytes": 5927464,
+      "regular_files": 3739
+    }
+  ],
+  "sqlite_in_tree": {
+    "source": "https://github.com/oven-sh/bun/blob/a7733435cf40429e3b35c36072769df2052b80f1/src/jsc/bindings/sqlite/sqlite3.c",
+    "source_evidence": {
+      "commit": "a7733435cf40429e3b35c36072769df2052b80f1",
+      "sqlite_version": "3.54.1",
+      "source_sha256": "a16a46b3e6149142b4869b838a47440421814ca2ddc324d93ac33447345d8cfd"
+    }
+  }
+}
