@@ -17,6 +17,7 @@ import { HabenCostGroupDialog, type OpenCostGroup } from './haben-cost-group';
 
 export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCosts:boolean;accountId:string}) {
   const [query,setQuery]=useState('');
+  const [savingAssignments,setSavingAssignments]=useState(0);
   const [costGroup,setCostGroup]=useState<OpenCostGroup>();
   const [source,setSource]=useState('');
   const [assignment,setAssignment]=useState('');
@@ -69,7 +70,7 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
         }} onDismiss={()=>{dismiss(row.id);assignmentFilter.current?.focus();}}/>
     </div>;
   })}
-  <CostPages {...pages} fallback={assignmentFilter}/>
+  <CostPages {...pages} fallback={assignmentFilter} saving={savingAssignments>0}/>
   {pageCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={pageCosts.map(row=>({key:row.id,cells:[
     <CostReference row={row} run={run}/>,row.name,costSourceLabel(row.source),euros(row.cents),
     <span className="cost-center-value">{row.cost_center?.trim() ? row.cost_center : '–'}</span>,
@@ -77,6 +78,7 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
       <span>{assignmentLabel(stateFor(row),choices)}</span>
       <button type="button" onClick={event=>setCostGroup({id:row.id,trigger:event.currentTarget})}>Gemeinsam zuordnen</button>
     </div> : hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
+      onSavingChange={saving=>setSavingAssignments(count=>count+(saving?1:-1))}
       {...assignmentFocus}/>,
   ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}
     {costGroup && <HabenCostGroupDialog open={costGroup} projects={choices} run={run}

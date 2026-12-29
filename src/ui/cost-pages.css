@@ -18,3 +18,8 @@
   opacity:.65;
   cursor:default;
 }
+
+/* A pinned pager must not cover an action reached with the keyboard. */
+.cost-pages:has(+ .table-wrap :focus-visible) {
+  position:static;
+}

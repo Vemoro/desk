@@ -56,11 +56,11 @@ export function assignmentLabel(state:CostAssignmentState,choices:ObjectOption[]
 
 type CostProjectChoiceProps={
   row:Row; state:CostAssignmentState; choices:ObjectOption[]; run:Run; onUpdate:OnUpdate;
-  onDismiss?:()=>void;
+  onDismiss?:()=>void; onSavingChange?:(saving:boolean)=>void;
   onFocus?:(event:FocusEvent<HTMLInputElement>)=>void; onBlur?:(event:FocusEvent<HTMLInputElement>)=>void;
 };
 
-export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFocus,onBlur}:CostProjectChoiceProps) {
+export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFocus,onBlur,onSavingChange}:CostProjectChoiceProps) {
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
@@ -72,6 +72,7 @@ export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFo
     const expected=openedAssignment.current;
     pending.current=true;
     setBusy(true);
+    onSavingChange?.(true);
     setError('');
     let saved:CostAssignmentState|undefined;
     try {
@@ -96,6 +97,7 @@ export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFo
     } finally {
       pending.current=false;
       setBusy(false);
+      onSavingChange?.(false);
     }
   }
 

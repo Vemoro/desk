@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect,test } from '@playwright/test';
-import { chooseObject,project,signIn } from './session';
+import { chooseObject,holdRoute,project,signIn } from './session';
 
 const office={id:'kosten-musterprojekt',name:'Büroinstallation Westflügel',stage:'planning'};
 
@@ -14,12 +14,18 @@ function makeCosts(count:number,projectId:string|null) {
 
 test('Belegsuche und Zuordnung funktionieren auf der letzten Seite',async({page})=>{
   const costs=makeCosts(51,null);
+  const saveAttempt=holdRoute();
+  let attempts=0;
   await page.route('**/api/v1/costs?*',route=>route.fulfill({json:costs}));
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[office]}));
   await page.route('**/api/v1/costs/kosten-051',route=>{
     expect(route.request().postDataJSON()).toEqual({
       project_id:office.id,expected_assignment:{project_id:null,auto_assignment_blocked:false},
     });
+    if(++attempts===1) {
+      saveAttempt.resolve(route);
+      return;
+    }
     costs[50].project_id=office.id;
     return route.fulfill({json:costs[50]});
   });
@@ -53,7 +59,16 @@ test('Belegsuche und Zuordnung funktionieren auf der letzten Seite',async({page}
   await search.clear();
   await expect(rows).toHaveCount(50);
   await next.press('Enter');
-  await chooseObject(page,page.getByRole('combobox',{name:'Projekt für MUSTER-051'}),office.name);
+  const choice=page.getByRole('combobox',{name:'Projekt für MUSTER-051'});
+  await chooseObject(page,choice,office.name);
+  const failed=await saveAttempt.request;
+  await expect(previous).toBeDisabled();
+  await previous.press('Enter');
+  await expect(rows).toHaveCount(1);
+  await failed.fulfill({status:503,json:{error:'Musterfehler beim Speichern der Zuordnung.'}});
+  await expect(page.getByRole('alert')).toContainText('Musterfehler beim Speichern');
+  await expect(previous).toBeEnabled();
+  await chooseObject(page,choice,office.name);
   await expect(rows).toHaveCount(50);
   await expect(rows.first()).toContainText('MUSTER-001');
   await expect(pages).toHaveCount(0);
@@ -94,4 +109,22 @@ test('Controlling exportiert alle Treffer und zeigt Buchungsdetails hinter Seite
   expect(csv.split('\r\n')).toHaveLength(102);
   expect(csv).toContain('"MUSTER-001"');
   expect(csv).toContain('"MUSTER-101"');
+});
+
+test('Belegseiten überdecken den Tastaturfokus beim Zurücktabben nicht',async({page})=>{
+  const costs=makeCosts(51,null);
+  await page.route('**/api/v1/costs?*',route=>route.fulfill({json:costs}));
+  await signIn(page);
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  const preceding=page.getByRole('combobox',{name:'Projekt für MUSTER-003'});
+  const following=page.getByRole('combobox',{name:'Projekt für MUSTER-004'});
+  await following.focus();
+  await preceding.evaluate(element=>window.scrollBy(0,element.getBoundingClientRect().top-10));
+  await following.press('Shift+Tab');
+  await expect(preceding).toBeFocused();
+  await expect.poll(()=>preceding.evaluate(element=>{
+    const rect=element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+  })).toBe(true);
 });
