@@ -1,7 +1,7 @@
-name: Desk 0.4.0.0 nativ auf Linux ARM64 installieren
+name: Desk-Releasekandidat 0.5.0.0 nativ auf Linux ARM64 installieren
 on:
   push:
-    branches: [test/arm64-source-install-451]
+    branches: [test/arm64-release-0500-source]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Native Plattform und veröffentlichtes Quellarchiv prüfen
+      - name: Native Plattform und unveröffentlichtes Quellarchiv prüfen
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
@@ -24,15 +26,16 @@ jobs:
           scratch="$RUNNER_TEMP/desk-arm64-source"
           mkdir -p "$scratch/src" "$scratch/browser"
           cd "$scratch"
-          archive=desk-0.4.0.0-4346629ae39734bd92fb2bdc68805db318cab15c.tar.gz
-          base=https://github.com/Vemoro/desk/releases/download/v0.4.0.0
-          curl --fail --silent --show-error --location --retry 2 "$base/$archive" -o "$archive"
-          curl --fail --silent --show-error --location --retry 2 "$base/SHA256SUMS" -o SHA256SUMS
-          printf '%s  %s\n' 061f2817b4ec0afc910f70c5ca975ef570290323e7e51a8e844047a9784af31f SHA256SUMS | sha256sum --check
-          printf '%s  %s\n' edc691652c75a60236b09b891853428c60124328cb634ac73423d74a2a4f4730 "$archive" | sha256sum --check
+          archive=desk-0.5.0.0-35eafc389fe97f5edbf0545a78d6ac0c9e71b558.tar.gz
+          gh api repos/Vemoro/desk/releases/498316344 | jq -e \
+            '.draft and .target_commitish=="35eafc389fe97f5edbf0545a78d6ac0c9e71b558" and .tag_name=="v0.5.0.0"' >/dev/null
+          gh api repos/Vemoro/desk/releases/assets/964989590 -H 'Accept: application/octet-stream' > "$archive"
+          gh api repos/Vemoro/desk/releases/assets/964991748 -H 'Accept: application/octet-stream' > SHA256SUMS
+          printf '%s  %s\n' 2a332afd17c3910a1ebc46e7a60e5014a254c267b7ce1a0a1874eaf8bdfc5983 SHA256SUMS | sha256sum --check
+          printf '%s  %s\n' ded4e130ab1daf8b52308afa3dd7949b09d7bf5f3c729ec4dc572da0d37366e6 "$archive" | sha256sum --check
           sha256sum --check SHA256SUMS
           tar --extract --gzip --file "$archive" --directory src --strip-components=1 --no-same-owner
-          test "$(node -p "require('./src/package.json').deskVersion")" = 0.4.0.0
+          test "$(node -p "require('./src/package.json').deskVersion")" = 0.5.0.0
       - name: Browser für die Installationsprobe einrichten
         shell: bash
         run: |
@@ -48,7 +51,7 @@ jobs:
           scratch="$RUNNER_TEMP/desk-arm64-source"
           cd "$scratch/src"
           unset DOCKER_DEFAULT_PLATFORM PLATFORM
-          export DESK_BUILD_COMMIT=4346629ae39734bd92fb2bdc68805db318cab15c
+          export DESK_BUILD_COMMIT=35eafc389fe97f5edbf0545a78d6ac0c9e71b558
           export DESK_SOURCE_URL=https://github.com/Vemoro/desk/tree/$DESK_BUILD_COMMIT
           export DESK_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
           export DESK_ORIGIN="http://127.0.0.1:$DESK_PORT"
@@ -65,7 +68,7 @@ jobs:
               -e "s/^DESK_DB_PASSWORD=.*/DESK_DB_PASSWORD=$DESK_DB_PASSWORD/" \
               -e "s/^DESK_AUTH_SECRET=.*/DESK_AUTH_SECRET=$DESK_AUTH_SECRET/" \
               .env.selfhost.example > .env.selfhost
-          project="desk-arm451-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          project="desk-arm0500-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           desk_compose() {
             docker compose --env-file .env.selfhost -f compose.selfhost.yaml -p "$project" "$@"
           }
@@ -103,4 +106,4 @@ jobs:
           new_volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$(desk_compose ps -q db)")
           test "$new_volume" = "$volume"
           node "$scratch/browser/check.mjs" restart
-          printf 'Desk %s source archive: native installation and persistence passed.\n' 0.4.0.0
+          printf 'Desk %s source archive: native installation and persistence passed.\n' 0.5.0.0
