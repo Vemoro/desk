@@ -134,6 +134,7 @@ compose up --detach --no-build --pull never --wait --wait-timeout 180
 check_running_stack
 bun --no-env-file demo/public/verify.ts
 bun --no-env-file demo/public/browser-check.ts
+bun --no-env-file demo/public/visitor-proof.ts
 
 # The next probe restarts the database and invokes reset.sh with the same configuration.
 if ! own_containers; then
