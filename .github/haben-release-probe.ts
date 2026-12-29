@@ -72,7 +72,22 @@ try {
     const response=await fetch(origin+'/api/v1'+path,{ method,redirect:'error',signal:AbortSignal.timeout(10_000),
       headers:new Headers({...auth,Origin:origin,'Content-Type':'application/json','Idempotency-Key':randomUUID()}),
       body:value===undefined?undefined:JSON.stringify(value) });
-    assert.equal(response.status,status,`${service} ${method} ${path.split('/').slice(0,2).join('/')}`);
+    const route = path.replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, '{id}');
+    if (service === 'desk' && response.status !== status) {
+      const knownCauses = new Map([
+        ['Kunde, Positionen oder Angebotsverknüpfung wurden geändert. Lade die Vorschau neu.', 'veraltete Bestätigung'],
+        ['Diese Haben-Version unterstützt die sichere Übergabe von Angebotsentwürfen nicht.', 'Angebotsvertrag'],
+        ['Der Vorgangsschlüssel wurde bereits mit anderen Angaben verwendet.', 'Vorgangsschlüssel'],
+        ['Unzulässige Zuordnung oder ungültiger Wert.', 'Datenbankzuordnung'],
+        ['Dieser Wert oder diese Zuordnung ist bereits vorhanden.', 'Datenbankeindeutigkeit'],
+        ['Die Haben-Adresse und ihre Steuerbehandlung müssen für Angebotsentwürfe bestätigt sein.', 'fehlende Angebotskonfiguration'],
+        ['Die Haben-Adresse oder Steuerbehandlung wurde geändert. Lade die Vorschau neu.', 'geänderte Angebotskonfiguration'],
+        ['Haben hat den Entwurf abgelehnt. Prüfe die Kundenrolle und die Angebotspositionen.', 'von Haben abgelehnter Entwurf'],
+      ]);
+      const body = await response.clone().json().catch(() => undefined);
+      console.error('Desk-Fehlerkategorie:', knownCauses.get(body?.error) ?? 'unbekannt');
+    }
+    assert.equal(response.status, status, `${service} ${method} ${route}`);
     return response.json();
   }
   assert.equal((await api('desk','/integrations')).haben,true);
@@ -123,11 +138,22 @@ try {
   assert.equal(visible.origin, habenOrigin);
   assert.equal(visible.taxTreatment, 'regulaer');
 
+  const savedPositions = await api('desk', `/projects/${draftProject.id}/offer-positions`);
+  assert.equal(savedPositions.length, draftDetails.length);
+  const positions = savedPositions.map(({ name, quantity, unit_cents }: {
+    name: string; quantity: number; unit_cents: number;
+  }) => {
+    const expected = draftDetails.find(position => position.name === name);
+    assert.ok(expected);
+    assert.equal(quantity, expected.quantity);
+    assert.equal(unit_cents, expected.unit_cents);
+    return expected;
+  });
   const confirmation = {
     customerId: visible.customerId,
     origin: visible.origin,
     taxTreatment: visible.taxTreatment,
-    positions: draftDetails,
+    positions,
   };
   const draft = await api('desk', draftPath, 'POST', confirmation, 201);
   assert.equal(draft.state, 'linked');
@@ -149,7 +175,7 @@ try {
     target.lines.map(({ description, quantity, unit, unitPrice, taxRate }: {
       description: string; quantity: number; unit: string; unitPrice: number; taxRate: number;
     }) => ({ description, quantity, unit, unitPrice, taxRate })),
-    draftDetails.map(({ name, quantity, unit_cents, unit, taxRate }) => ({
+    positions.map(({ name, quantity, unit_cents, unit, taxRate }: (typeof draftDetails)[number]) => ({
       description: name, quantity: quantity * 1000, unit, unitPrice: unit_cents, taxRate,
     })),
   );
@@ -159,9 +185,14 @@ try {
   assert.equal(refreshed.state, 'linked');
   assert.equal(refreshed.url, draft.url);
   await api('desk', draftPath, 'POST', confirmation, 409);
+  const replay = await api('haben', '/angebote', 'POST', {
+    externalSource: 'desk', externalId: draftProject.id, contactId: linked.haben_id,
+    priceMode: 'netto', lines: draft.confirmedPositions,
+  });
+  assert.equal(replay.id, offerId);
   const listed = await api('haben', '/angebote');
   assert.equal(listed.total, 2);
-  assert.deepEqual(listed.data.filter((entry: { id: string }) => entry.id === offerId).length, 1);
+  assert.equal(listed.data.filter((entry: { id: string }) => entry.id === offerId).length, 1);
   console.log(JSON.stringify({
     deskCommit: process.env.DESK_COMMIT, haben: '0.19.1', contactExport: true, contactPull: true, contactPush: true,
     conflictDetected: true, offerStatus: 'entwurf', deskDraftLinked: true, repeatKeptSingleDraft: true, publishedOrSent: false,
