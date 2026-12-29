@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const bookingDate = z.iso.date().refine(value => !value.startsWith('0000'), 'Das Jahr muss mindestens 0001 sein.');
+export const bookingDate = z.iso.date().refine(value => !value.startsWith('0000'), 'Das Jahr muss mindestens 0001 sein.');
 
 export const habenCostPreviewInput = z.strictObject({
   from: bookingDate,
@@ -26,10 +26,12 @@ export const habenCostPage = z.object({
   nextCursor: z.string().regex(/^\d{4}-\d{2}-\d{2}_[0-9a-f-]{36}$/i).nullable(),
 });
 
+export const habenCostPreviewRow = habenCostLine.extend({ suggestedProjectId: z.uuid().nullable() });
+
 export const habenCostPreviewResponse = z.object({
   origin: z.url(),
   dimension: habenCostDimension,
-  rows: z.array(habenCostLine.extend({ suggestedProjectId: z.uuid().nullable() })),
+  rows: z.array(habenCostPreviewRow),
   blockedReason: z.string().nullable(),
   revision: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
 });

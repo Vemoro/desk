@@ -3,6 +3,8 @@ import { requireAdmin } from './auth';
 import { id, zammadLinkInput } from './contracts';
 import { first } from './db';
 import { DeskError, required } from './errors';
+import { handleHabenCostDay } from './haben-cost-day';
+import { habenCostDayInput, habenCostDayResponse } from './haben-cost-day-contract';
 import { confirmHabenCosts, previewHabenCosts } from './haben-cost-import';
 import { habenCostConfirmInput, habenCostConfirmResponse, habenCostLine, habenCostPreviewInput, habenCostPreviewResponse } from './haben-cost-preview-contract';
 import { assignHabenCostGroup, readHabenCostAssignmentGroup } from './haben-cost-group-assignment';
@@ -29,6 +31,12 @@ export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegis
       if (!sessionId) throw new DeskError(403,'Eine Administratorsitzung ist erforderlich.');
       return confirmHabenCosts(input,actor.id,sessionId,signal);
     },{adminSession:true,response:habenCostConfirmResponse,successStatus:200});
+  action('POST','/integrations/haben/costs/day','Einen Haben-Buchungstag schrittweise prüfen und gemeinsam übernehmen',
+    habenCostDayInput,({actor,sessionId,signal},input)=>{
+      requireAdmin(actor);
+      if (!sessionId) throw new DeskError(403,'Eine Administratorsitzung ist erforderlich.');
+      return handleHabenCostDay(input,{accountId:actor.id,sessionId},signal);
+    },{adminSession:true,response:habenCostDayResponse,successStatus:200});
   const groupPath = '/integrations/haben/costs/{id}/assignment';
   const unavailableGroup = 'Zu dieser Zeile ist keine gemeinsame Haben-Zuordnung verfügbar.';
   get(groupPath,'Gespeicherte Haben-Aufwands- und Gegenzeilen für die Zuordnung lesen',

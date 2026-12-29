@@ -4,6 +4,7 @@ import { createAccount, createToken } from '../src/server/auth';
 import { saveCore } from '../src/server/core';
 import { db, first } from '../src/server/db';
 import { required } from '../src/server/errors';
+import type { HabenCostDayInput, HabenCostDayResponse } from '../src/server/haben-cost-day-contract';
 import type { HabenCostLine } from '../src/server/haben-cost-preview-contract';
 
 const database = process.env.DATABASE_URL;
@@ -368,6 +369,86 @@ test('Eine belegte Haben-Referenz rollt auch die 체brigen Kostenzeilen der Best�
     }
   });
 });
+
+async function dayStep(cookie:Record<string,string>, input:HabenCostDayInput):Promise<HabenCostDayResponse> {
+  const response = await call('/integrations/haben/costs/day',input,cookie);
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+function serveDay(lines:HabenCostLine[], request:Request) {
+  const params = new URL(request.url).searchParams;
+  expect(params.get('from')).toBe('2026-02-01');
+  expect(params.get('to')).toBe('2026-02-01');
+  expect(params.get('limit')).toBe('100');
+  const after = params.get('after')?.slice(11) ?? '';
+  const remaining = lines.filter(line=>line.id>after);
+  const data = remaining.slice(0,100);
+  const last = data.at(-1);
+  return Response.json({data,nextCursor:remaining.length>100 && last ? last.bookingDate+'_'+last.id : null});
+}
+
+async function finishDaySteps(cookie:Record<string,string>, start:HabenCostDayResponse, pages:number) {
+  let current = start;
+  for (let page=0;page<pages;page++) {
+    expect(current.phase).toBe(start.phase);
+    current = await dayStep(cookie,{action:'advance',id:start.id});
+    expect(current.rows.length).toBeLessThanOrEqual(100);
+  }
+  return current;
+}
+
+test.each([501,1200])('Ein Buchungstag mit %i Zeilen wird abschnittsweise gepr체ft und atomar best채tigt',async quantity=>{
+  const admin = await session((await account('admin')).email);
+  const other = await session((await account('admin')).email);
+  const center = crypto.randomUUID();
+  const contact = await saveCore('contacts',{name:'Muster Auftragsservice'}) as {id:string};
+  const project = await saveCore('projects',{name:'Muster B체roinstallation',contact_id:contact.id,cost_center:center}) as {id:string};
+  const lines = numberedLines(quantity);
+  const original = {...lines[500],amount:6400,costCenters:{kost1:null,kost2:center}};
+  lines[500] = original;
+  lines[0] = {...lines[0],amount:-6400,costCenters:original.costCenters,reversesEntryId:original.entryId};
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    try {
+      const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+      const foreign = await call('/integrations/haben/costs/day',{action:'advance',id:start.id},other);
+      expect(foreign.status).toBe(409);
+      const pages = Math.ceil(quantity/100);
+      const ready = await finishDaySteps(admin,start,pages);
+      expect(ready).toMatchObject({phase:'ready',count:quantity,blockedReason:null});
+      expect(ready.rows[0]).toMatchObject({id:lines[0].id,suggestedProjectId:project.id});
+      const page = await dayStep(admin,{action:'preview',id:start.id,offset:500});
+      expect(page.rows[0]).toMatchObject({id:original.id,suggestedProjectId:project.id});
+      expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[ready.origin])).toBeUndefined();
+      const checking = await dayStep(admin,{action:'confirm',id:start.id});
+      const complete = await finishDaySteps(admin,checking,pages);
+      expect(complete).toMatchObject({phase:'done',imported:quantity});
+      expect(await projectAmount(project.id)).toBe(0);
+      expect(await dayStep(admin,{action:'advance',id:start.id})).toMatchObject({phase:'done',imported:quantity});
+      const stored = await first<{count:number}>(db,'SELECT count(*)::int AS count FROM haben_cost_entries WHERE origin=$1',[ready.origin]);
+      expect(stored?.count).toBe(quantity);
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+},30_000);
+
+test('Eine r체ckdatierte Zeile vor dem Cursor macht die Tagesvorschau ung체ltig',async()=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(501,2);
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+    const ready = await finishDaySteps(admin,start,6);
+    expect(ready.count).toBe(501);
+    lines.unshift(numberedLines(1)[0]);
+    const checking = await dayStep(admin,{action:'confirm',id:start.id});
+    await finishDaySteps(admin,checking,5);
+    const failed = await call('/integrations/haben/costs/day',{action:'advance',id:start.id},admin);
+    expect(failed.status).toBe(409);
+    expect(await failed.text()).toContain('nicht mehr aktuell');
+    expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[ready.origin])).toBeUndefined();
+  });
+},20_000);
 
 test('Ein w채hrend des Haben-Abrufs gesperrtes Administratorkonto kann nicht mehr best채tigen', async()=>{
   const person = await account('admin');
