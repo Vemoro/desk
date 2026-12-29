@@ -1,0 +1,46 @@
+name: Desk 0.5.0.0 Zammad-Quellkandidat pruefen
+on:
+  push:
+    branches: [test/release-0500-recovery-source]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      DESK_COMMIT: 3e3ae0715b558d35fc743d486ec8c38434a0be87
+      DESK_ARCHIVE_SHA: 273f956b9bfe302e331b4ccee364e94b3c2d0242b759d57cb3ff35bfd104807d
+      DESK_SUMS_SHA: 02f2aedd510a1339f04af636f07e8fdc61fb32b25584777b66bccc1b9d862da9
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 3e3ae0715b558d35fc743d486ec8c38434a0be87
+          persist-credentials: false
+      - name: Exakten Quellstand packen und Prüfsummen vergleichen
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$DESK_COMMIT"
+          python3 scripts/package-release-source.py "$DESK_COMMIT" "$RUNNER_TEMP/desk-audit"
+          cd "$RUNNER_TEMP/desk-audit/desk-0.5.0.0-$DESK_COMMIT"
+          sha256sum --check SHA256SUMS
+          printf '%s  %s\n%s  %s\n' "$DESK_ARCHIVE_SHA" "desk-0.5.0.0-$DESK_COMMIT.tar.gz" "$DESK_SUMS_SHA" SHA256SUMS | sha256sum --check
+      - name: Gepackten Quellcode lokal auf Secrets prüfen
+        shell: bash
+        run: |
+          set -euo pipefail
+          scan="$RUNNER_TEMP/desk-source-scan"
+          mkdir -p "$scan/src"
+          archive="$RUNNER_TEMP/desk-audit/desk-0.5.0.0-$DESK_COMMIT/desk-0.5.0.0-$DESK_COMMIT.tar.gz"
+          tar --extract --gzip --file "$archive" --directory "$scan/src" --strip-components=1 --no-same-owner
+          curl --fail --silent --show-error --location \
+            --output "$scan/trivy.tar.gz" https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          printf '%s  %s\n' c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6 "$scan/trivy.tar.gz" | sha256sum --check
+          tar --extract --gzip --file "$scan/trivy.tar.gz" --directory "$scan" trivy
+          touch "$scan/empty.trivyignore"
+          "$scan/trivy" fs --scanners secret --quiet --skip-version-check --ignorefile "$scan/empty.trivyignore" \
+            --format json --output "$scan/report.json" "$scan/src"
+          count=$(jq '[.Results[]?.Secrets[]?] | length' "$scan/report.json")
+          printf 'Secret-Befunde im Quellarchiv: %s\n' "$count"
+          test "$count" = 0
