@@ -70,24 +70,36 @@ export async function previewHabenCosts(range: HabenCostPreviewInput, accountId:
   });
 }
 
-function reference(feed: HabenCostFeed, row: PlannedHabenCost) {
-  return feed.origin + '#' + row.id.toLowerCase();
-}
-
-async function insertHabenCost(query: Query, feed: HabenCostFeed, row: PlannedHabenCost) {
-  const newCost = await first<{id:string}>(query,`
-    INSERT INTO costs(project_id,source,reference,cost_center,name,cents)
-    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(source,reference) DO NOTHING RETURNING id
-  `,[
-    row.suggestedProjectId,habenApiCostSource,reference(feed,row),row.costCenters[feed.dimension] ?? '',
-    (row.reversesEntryId ? 'Haben-Gegenbuchung ' : 'Haben-Aufwand ') + row.bookingDate,row.amount,
-  ]);
-  if (!newCost) throw new HabenCostPlanConflict('Die Haben-API-Referenz wird bereits von einem anderen Kosteneintrag verwendet.');
-  const { suggestedProjectId: _project, ...bookedLine } = row;
-  await query.unsafe(`
-    INSERT INTO haben_cost_entries(cost_id,origin,line_id,entry_id,reverses_entry_id,dimension,booked_line)
-    VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb)
-  `,[newCost.id,feed.origin,row.id,row.entryId,row.reversesEntryId,feed.dimension,JSON.stringify(bookedLine)]);
+async function insertHabenCosts(query: Query, feed: HabenCostFeed, additions: PlannedHabenCost[]) {
+  if (!additions.length) return;
+  const entries = additions.map(({ suggestedProjectId, ...bookedLine }) => ({
+    project_id: suggestedProjectId,
+    reference: feed.origin + '#' + bookedLine.id.toLowerCase(),
+    cost_center: bookedLine.costCenters[feed.dimension] ?? '',
+    name: (bookedLine.reversesEntryId ? 'Haben-Gegenbuchung ' : 'Haben-Aufwand ') + bookedLine.bookingDate,
+    cents: bookedLine.amount,
+    booked_line: bookedLine,
+  }));
+  const inserted = await first<{count:number}>(query,`
+    WITH proposed AS (
+      SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS entry(
+        project_id uuid, reference text, cost_center text, name text, cents integer, booked_line jsonb
+      )
+    ), new_costs AS (
+      INSERT INTO costs(project_id,source,reference,cost_center,name,cents)
+      SELECT project_id,$2,reference,cost_center,name,cents FROM proposed
+      ON CONFLICT(source,reference) DO NOTHING RETURNING id,reference
+    ), new_entries AS (
+      INSERT INTO haben_cost_entries(cost_id,origin,line_id,entry_id,reverses_entry_id,dimension,booked_line)
+      SELECT new_costs.id,$3,(booked_line->>'id')::uuid,(booked_line->>'entryId')::uuid,
+        (booked_line->>'reversesEntryId')::uuid,$4,booked_line
+      FROM new_costs JOIN proposed USING(reference) RETURNING cost_id
+    )
+    SELECT count(*)::integer AS count FROM new_entries
+  `,[JSON.stringify(entries),habenApiCostSource,feed.origin,feed.dimension]);
+  if (inserted?.count !== additions.length) {
+    throw new HabenCostPlanConflict('Die Haben-API-Referenz wird bereits von einem anderen Kosteneintrag verwendet.');
+  }
 }
 
 export async function confirmHabenCosts(input: HabenCostConfirmInput, accountId: string, sessionId: string, signal: AbortSignal) {
@@ -103,7 +115,7 @@ export async function confirmHabenCosts(input: HabenCostConfirmInput, accountId:
     }
     const stored = new Set(known.map(row=>row.booked_line.id.toLowerCase()));
     const additions = planned.filter(row=>!stored.has(row.id.toLowerCase()));
-    for (const row of additions) await insertHabenCost(transaction,feed,row);
+    await insertHabenCosts(transaction,feed,additions);
     return { imported:additions.length };
   });
 }

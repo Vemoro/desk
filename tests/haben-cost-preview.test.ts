@@ -345,6 +345,30 @@ test('500 Zeilen werden über fünf Seiten gemeinsam übernommen, einschließlic
   });
 },20_000);
 
+test('Eine belegte Haben-Referenz rollt auch die übrigen Kostenzeilen der Bestätigung zurück', async()=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(3);
+  await withHaben(()=>Response.json({data:lines,nextCursor:null}),async()=>{
+    const origin = required(process.env.HABEN_URL);
+    const references = lines.map(line=>origin + '#' + line.id);
+    const occupied = references[1];
+    await db.unsafe(`INSERT INTO costs(source,reference,name,cents) VALUES('haben-api',$1,'Muster Altbestand',19)`,[occupied]);
+    try {
+      const response = await confirm(admin,await previewRevision(admin));
+      expect(response.status).toBe(409);
+      expect(await response.text()).toContain('Die Haben-API-Referenz wird bereits');
+      const costs = await db.unsafe(
+        `SELECT reference,cents FROM costs WHERE source='haben-api' AND reference=ANY($1::text[])`,[references],
+      );
+      expect(Array.from(costs)).toEqual([{reference:occupied,cents:19}]);
+      expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[origin])).toBeUndefined();
+    } finally {
+      await removeHabenCosts();
+      await db.unsafe(`DELETE FROM costs WHERE source='haben-api' AND reference=$1`,[occupied]);
+    }
+  });
+});
+
 test('Ein während des Haben-Abrufs gesperrtes Administratorkonto kann nicht mehr bestätigen', async()=>{
   const person = await account('admin');
   const importing = await session(person.email);
