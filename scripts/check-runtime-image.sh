@@ -69,8 +69,7 @@ if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]]; then
     build_options+=(--no-cache-filter runtime)
   fi
   git archive --format=tar "$commit" | docker build "${build_options[@]}" --build-arg "DESK_BUILD_COMMIT=$commit" \
-    --build-arg "DESK_SOURCE_URL=$DESK_RUNTIME_TEST_SOURCE_URL" --build-arg "DESK_IMAGE_VERSION=$version" \
-    --tag "$image" -
+    --build-arg "DESK_SOURCE_URL=$DESK_RUNTIME_TEST_SOURCE_URL" --tag "$image" -
 fi
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 printf 'Runtime-Prüfung %s: %s (%s)\n' "$project" "$image_id" "$commit"
