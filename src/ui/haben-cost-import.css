@@ -1,0 +1,27 @@
+.form-dialog:has(.haben-cost-dates) {
+  width:min(820px,calc(100% - 32px));
+}
+.haben-cost-preview {
+  margin-block:16px;
+}
+.haben-cost-preview .text-button {
+  min-height:var(--control-h);
+}
+.haben-cost-confirm {
+  position:sticky;
+  inset-block-end:-4px;
+  padding-block:8px 4px;
+  background:var(--paper);
+  border-top:1px solid var(--border);
+}
+@media (min-width:760px) {
+  .form-dialog .haben-cost-dates {
+    grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+    align-items:end;
+  }
+}
+@media (min-width:1000px) {
+  .haben-cost-actions {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}

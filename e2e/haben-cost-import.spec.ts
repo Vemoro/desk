@@ -69,6 +69,9 @@ test('Haben-Vorschau zeigt Gegenbuchungen und erzwingt neue Prüfung vor der Üb
   await expect(dialog.getByRole('heading',{name:'Vorschau der Buchungszeilen'})).toBeFocused();
   await expect(dialog.getByRole('row').filter({hasText:'Gegenbuchung'})).toContainText('K-300');
   await expect(dialog.getByRole('row').filter({hasText:'Gegenbuchung'})).toContainText('-60,40');
+  await dialog.getByRole('button',{name:'Zeile '+line.id.slice(0,8)}).press('Enter');
+  await expect(dialog.getByText('Beleg-ID '+line.documentId,{exact:true})).toBeVisible();
+  await expect(dialog.getByText('Gegenbuchung zu '+line.reversesEntryId,{exact:true})).toBeVisible();
   await expect(confirm).toHaveCount(0);
   expect(attempts).toHaveLength(0);
 

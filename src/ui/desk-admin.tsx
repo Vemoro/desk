@@ -48,7 +48,7 @@ export function Costs({data,run,habenCosts}:{data:Data;run:Run;habenCosts:boolea
 
   return <Panel title="Belege und Zuordnung" action={<span className="subtle" role="status">
     {visibleCosts.length} von {data.costs.length} {data.costs.length===1?'Beleg':'Belegen'}
-  </span>}><div className="panel-body compact-actions">
+  </span>}><div className={habenCosts?'panel-body compact-actions haben-cost-actions':'panel-body compact-actions'}>
     {habenCosts && <HabenCostImport projects={choices} run={run}/>}
     <CostImport run={run}/>
     <ManualCostForm projects={choices} run={run}/>

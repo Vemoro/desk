@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { HabenCostPreview, HabenCostPreviewInput } from '../server/haben-cost-preview-contract';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import type { HabenCostLine, HabenCostPreview, HabenCostPreviewInput } from '../server/haben-cost-preview-contract';
 import { api, calendarDate, euros } from './client';
 import { Field } from './field';
 import type { ObjectOption } from './object-choice';
 import { FormDialog, noWrite, Table, type Run } from './widgets';
+
+import './haben-cost-import.css';
 
 const endpoint='integrations/haben/costs';
 
@@ -73,7 +75,7 @@ function HabenCostDialog({trigger,dismiss,projects,run}:{
 
   const revision=preview && !preview.blockedReason && preview.rows.length ? preview.revision : null;
   return <FormDialog title="Haben-Ist-Kosten abrufen" trigger={trigger} dismiss={dismiss}>{save=><>
-    <form className="form-grid" onSubmit={event=>{event.preventDefault();void save(inspect);}}>
+    <form className="form-grid haben-cost-dates" onSubmit={event=>{event.preventDefault();void save(inspect);}}>
       <Field label="Buchungsdatum von">{props=><input {...props} type="date" required disabled={Boolean(pending)}
         value={range.from} onChange={event=>changeDate('from',event.currentTarget.value)}/>}</Field>
       <Field label="Buchungsdatum bis">{props=><input {...props} type="date" required disabled={Boolean(pending)}
@@ -82,7 +84,7 @@ function HabenCostDialog({trigger,dismiss,projects,run}:{
     </form>
     {error && <p className="inline-error" role="alert">{error}</p>}
     {preview && <HabenPreview preview={preview} projects={projects} heading={heading}/>}
-    {revision && <div className="actions">
+    {revision && <div className="actions haben-cost-confirm">
       <button type="button" className="primary" disabled={Boolean(pending)} onClick={()=>void save(()=>confirm(revision))}>
         {pending==='confirm'?'Wird übernommen …':'Geprüfte Zeilen übernehmen'}
       </button>
@@ -94,16 +96,35 @@ function HabenPreview({preview,projects,heading}:{
   preview:HabenCostPreview; projects:ObjectOption[]; heading:RefObject<HTMLHeadingElement|null>;
 }) {
   const labels=new Map(projects.map(project=>[project.value,project.label]));
-  return <section>
+  return <section className="haben-cost-preview">
     <h3 ref={heading} tabIndex={-1}>Vorschau der Buchungszeilen</h3>
     <p className="subtle">{preview.rows.length} {preview.rows.length===1?'Zeile':'Zeilen'} · Kostenstelle {preview.dimension.toUpperCase()} · {new URL(preview.origin).host}</p>
     {preview.blockedReason && <p className="inline-error" role="alert">{preview.blockedReason}</p>}
     {preview.rows.length>0 && <Table numeric={[3]} headers={['Buchungsdatum','Buchung','Kostenstelle','Betrag','Projektvorschlag']}
       rows={preview.rows.map(row=>({key:row.id,cells:[
         calendarDate(row.bookingDate),
-        <>{row.reversesEntryId?'Gegenbuchung':row.replacesDocumentId?'Ersatzbuchung':'Aufwand'}<br/><span className="subtle" title={row.documentId ?? row.id}>{row.documentId ? 'Beleg '+row.documentId.slice(0,8) : 'Zeile '+row.id.slice(0,8)}</span></>,
+        <PreviewBooking row={row}/>,
         row.costCenters[preview.dimension] || '–',euros(row.amount),
         row.suggestedProjectId ? labels.get(row.suggestedProjectId) ?? 'Projekt nicht verfügbar' : 'Ohne Zuordnung',
       ]}))}/>}
   </section>;
+}
+
+
+function PreviewBooking({row}:{row:HabenCostLine}) {
+  const [expanded,setExpanded]=useState(false);
+  const target=useId();
+  const bookingType=row.reversesEntryId?'Gegenbuchung':row.replacesDocumentId?'Ersatzbuchung':'Aufwand';
+  return <>
+    <span>{bookingType}</span><br/>
+    <button type="button" className="text-button" aria-expanded={expanded} aria-controls={target}
+      onClick={()=>setExpanded(value=>!value)}>Zeile {row.id.slice(0,8)}</button>
+    <div id={target} hidden={!expanded} className="cost-center-value">
+      <div>Zeilen-ID {row.id}</div>
+      <div>Buchungsvorgang {row.entryId}</div>
+      {row.documentId && <div>Beleg-ID {row.documentId}</div>}
+      {row.reversesEntryId && <div>Gegenbuchung zu {row.reversesEntryId}</div>}
+      {row.replacesDocumentId && <div>Ersetzt Beleg {row.replacesDocumentId}</div>}
+    </div>
+  </>;
 }
