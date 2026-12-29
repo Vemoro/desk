@@ -6,6 +6,11 @@ on:
         description: Vollständige Commit-ID des Desk-Kandidaten
         required: true
         type: string
+      demo:
+        description: Isolierte Demo einschließlich Wiederanlauf prüfen
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -44,5 +49,7 @@ jobs:
       - name: Image prüfen und über Compose starten
         env:
           DESK_RUNTIME_SCAN: '1'
+          DESK_RUNTIME_CHECK_DEMO: ${{ inputs.demo }}
+          DESK_DEMO_RUNNER: ${{ runner.environment }}
           DESK_RUNTIME_TEST_SOURCE_URL: https://github.com/Vemoro/desk/tree/${{ inputs.commit }}
         run: bash scripts/check-runtime-image.sh

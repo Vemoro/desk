@@ -1,0 +1,76 @@
+import { expect,test } from 'bun:test';
+import { mkdir,mkdtemp,readFile,rm,writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const docker = `#!/bin/bash
+set -eu
+printf '%s\n' "$*" >> "$DOCKER_PROBE_LOG"
+case "$1 $2" in
+  'ps -aq')
+    if [[ "$DOCKER_PROBE_CASE" == existing-container || -f "$DOCKER_PROBE_STATE" ]]; then echo demo-probe-container; fi
+    ;;
+  'network ls')
+    if [[ "$DOCKER_PROBE_CASE" == existing-network ]]; then echo demo-probe-network; fi
+    ;;
+  'volume ls') ;;
+  'image inspect') echo sha256:checked-runtime ;;
+  'inspect --format')
+    if [[ "$DOCKER_PROBE_CASE" == foreign-after-start ]]; then
+      echo /other/compose.yaml
+    else
+      echo "$PWD/demo/public/compose.yaml"
+    fi
+    ;;
+  *)
+    [[ "$1" == compose ]] || exit 99
+    case " $* " in
+      *' up '*)
+        touch "$DOCKER_PROBE_STATE"
+        exit 17
+        ;;
+      *' down '*) rm -- "$DOCKER_PROBE_STATE" ;;
+      *) exit 99 ;;
+    esac
+    ;;
+esac
+`;
+
+async function probe(scenario:string) {
+  const directory=await mkdtemp(join(tmpdir(),'desk-demo-candidate-test-'));
+  const bin=join(directory,'bin');
+  const log=join(directory,'docker.log');
+  const state=join(directory,'docker.state');
+  try {
+    await mkdir(bin);
+    await writeFile(join(bin,'docker'),docker,{mode:0o700});
+    const result=Bun.spawnSync(['bash','scripts/check-public-demo.sh','desk:checked','sha256:checked-runtime'],{
+      env:{...process.env,PATH:bin+':'+process.env.PATH,TMPDIR:directory,DESK_DEMO_RUNNER:'github-hosted',
+        DOCKER_PROBE_CASE:scenario,DOCKER_PROBE_LOG:log,DOCKER_PROBE_STATE:state},
+    });
+    return { exit:result.exitCode, log:await readFile(log,'utf8'), stillRunning:await Bun.file(state).exists() };
+  } finally {
+    await rm(directory,{force:true,recursive:true});
+  }
+}
+
+test.skipIf(process.platform!=='linux')('Die Demo-Probe startet bei vorhandenen Projektressourcen keinen Compose-Befehl',async()=>{
+  for (const scenario of ['existing-container','existing-network']) {
+    const result=await probe(scenario);
+    expect(result.exit).toBe(1);
+    expect(result.log).toContain('label=com.docker.compose.project=desk-public-demo');
+    expect(result.log).not.toContain('compose --env-file');
+  }
+});
+
+test.skipIf(process.platform!=='linux')('Die Demo-Probe räumt nach einem Teilstart nur Container der eigenen Compose-Datei auf',async()=>{
+  const own=await probe('partial-start');
+  expect(own.exit).toBe(17);
+  expect(own.log).toContain(' down');
+  expect(own.stillRunning).toBe(false);
+
+  const other=await probe('foreign-after-start');
+  expect(other.exit).toBe(1);
+  expect(other.log).not.toContain(' down');
+  expect(other.stillRunning).toBe(true);
+});

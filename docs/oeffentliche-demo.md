@@ -70,6 +70,11 @@ Prüfe beide Dateien auf dem Demo-Host mit `systemd-analyze verify`. Aktiviere d
 
 Wenn der Start fehlschlägt, nimm das Gateway am vorgeschalteten Proxy aus dem Routing. Prüfe `docker compose ... ps` und die anonymisierten Dienstlogs, stelle den zuvor geprüften Image-Digest und die passende Demo-Konfiguration wieder her und starte mit leerer Demo-Datenbank neu. Die Vorschaudaten haben dadurch einen definierten Ausgangszustand. Eine laufende Desk-Installation bleibt auf ihrem eigenen Host oder Stack.
 
+## Demo mit einem Containerkandidaten prüfen
+
+Starte in GitHub **Desk-Containerkandidat prüfen** für den gewünschten Branch oder Tag. Gib die vollständige Commit-ID an und aktiviere **Isolierte Demo einschließlich Wiederanlauf prüfen**. Ohne diese Auswahl läuft die reguläre Container-Abnahme. Die Option startet im selben GitHub-gehosteten Linux-Job die Vorschau mit dem bereits geprüften lokalen Image. Sie verwendet einen freien Demo-Projektnamen, temporäre Zugangsdaten und einen Gateway-Port auf Loopback. Nach HTTP- und Chromium-Prüfung startet sie nur die Demo-Datenbank neu. Anschließend prüft sie den Reset, die Ablehnung der alten Gastsitzung sowie einen frischen Login mit den Musteraufträgen.
+
+Diese Abnahme prüft den Kandidaten in GitHub. Separater Demo-Host, öffentliche Origin, TLS-Proxy, Zugriffslimits und Ressourcen bleiben Gegenstand der späteren Host-Freigabe. [Container-Abnahme](release-abnahme.md#vorgebaute-images-prüfen)
 ## Abnahme vor einer öffentlichen Freigabe
 
 - Betreibe den Stack auf einer separaten VM oder einem separaten, eigens geschützten Host ohne Zugriff auf Produktivvolumes, Netzwerk oder Secrets. Binde den vorgeschalteten TLS-Proxy an den Loopback-Port des Demo-Gateways. Setze `DESK_DEMO_ORIGIN` auf die eigene HTTPS-Demo-Adresse. Aktiviere am äußeren Proxy zusätzlich Anmeldebegrenzung pro Client, Zeitlimits und Zugriffsicherung für die Vorabnahme. Protokolliere weder Cookie noch Zugangsdaten.

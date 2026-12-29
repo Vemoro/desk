@@ -152,3 +152,9 @@ compose exec -T desk bun scripts/zammad-confirm.ts preview https://zammad.exampl
     throw new Error("Die gepackte Zammad-CLI liefert keine passende Ticketvorschau.");
   }
 ' "$project_id"
+
+if [[ "${DESK_RUNTIME_CHECK_DEMO:-false}" == true ]]; then
+  run_step compose down --volumes --remove-orphans
+  stack_started=false
+  run_step bash scripts/check-public-demo.sh "$image" "$image_id"
+fi
