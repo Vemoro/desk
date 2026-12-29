@@ -54,8 +54,10 @@ jobs:
           DATABASE_URL: postgres://desk:desk@127.0.0.1:5438/desk_release_upgrade_test
         run: |
           docker exec "${{ job.services.postgres.id }}" createdb -U desk desk_release_upgrade_test
+          gh api repos/Vemoro/desk/releases/latest > "$RUNNER_TEMP/desk-latest-release.json"
           gh api repos/Vemoro/desk/releases --paginate --slurp > "$RUNNER_TEMP/desk-releases.json"
-          python3 scripts/check-release-upgrade.py "$RUNNER_TEMP/desk-releases.json"
+          python3 -B tests/release_migration_history_test.py
+          python3 scripts/check-release-upgrade.py "$RUNNER_TEMP/desk-releases.json" "$RUNNER_TEMP/desk-latest-release.json"
       - run: bun run migrate
       - run: bun run test
       - run: bunx playwright install --with-deps chromium
