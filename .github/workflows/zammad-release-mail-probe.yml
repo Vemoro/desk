@@ -1,7 +1,7 @@
-name: Zammad-PDF-Versand fuer Desk 0.5.0.0 pruefen
+name: Zammad-Versandabgleich mit geaenderter Sichtbarkeit pruefen
 on:
   push:
-    branches: [test/release-0500-zammad-mail]
+    branches: [test/zammad-outgoing-recovery-live]
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,7 @@ jobs:
           --health-timeout 4s
           --health-retries 12
     env:
-      DESK_COMMIT: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+      DESK_COMMIT: 600b136900366705905ac6c8c5cb43d8df14a683
       DATABASE_URL: postgres://desk:synthetic-desk-probe@127.0.0.1:5438/desk_test
     steps:
       - uses: actions/checkout@v6
@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          ref: 600b136900366705905ac6c8c5cb43d8df14a683
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@v6

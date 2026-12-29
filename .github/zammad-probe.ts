@@ -87,13 +87,14 @@ try {
   const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   assert.ok(cookie);
 
-  async function api(service: 'desk' | 'zammad', path: string, value?: object, expected = 200) {
+  async function api(service: 'desk' | 'zammad', path: string, value?: object, expected = 200,
+      method = value === undefined ? 'GET' : 'POST') {
     const origin = service === 'desk' ? deskOrigin : zammadOrigin;
     const headers: Record<string, string> = { Origin: origin, 'Content-Type': 'application/json' };
     if (service === 'desk') headers.Cookie = cookie;
     else headers.Authorization = 'Token token=' + token;
     const response = await fetch(origin + '/api/v1' + path, {
-      method: value === undefined ? 'GET' : 'POST',
+      method,
       headers, redirect: 'error', signal: AbortSignal.timeout(20_000),
       body: value === undefined ? undefined : JSON.stringify(value),
     });
@@ -193,6 +194,14 @@ try {
   assert.equal(firstAttempt.status, 'unknown');
   assert.equal(forwardedSuccesses, 1);
   assert.equal(articleWrites, writesBefore + 1);
+  const zammadHistory = await api('zammad', '/ticket_articles/by_ticket/' + ticket.id);
+  const original = zammadHistory.find((entry: { body: string }) => entry.body.includes(uncertain.body));
+  assert.ok(original);
+  assert.equal(original.internal, false);
+  const hidden = await api('zammad', '/ticket_articles/' + original.id, { internal: true }, 200, 'PUT');
+  assert.equal(hidden.internal, true);
+  const hiddenDeskArticle = (await api('desk', path)).articles.find((item: { id: number }) => item.id === original.id);
+  assert.equal(hiddenDeskArticle.kind, 'internal');
   const review = await api('desk', path + '/outgoing/' + uncertain.id,
     { retry: true, revision: link.revision }, 201);
   assert.equal(review.status, 'sent');
@@ -201,8 +210,10 @@ try {
   assert.equal(articleWrites, writesBefore + 1);
   const reconciled = await api('desk', path);
   assert.equal(reconciled.outgoing.find((attempt: { id: string }) => attempt.id === uncertain.id)?.status, 'sent');
-  assert.equal(reconciled.articles.filter((item: { kind: string; body: string }) =>
-    item.kind === 'outgoing-email' && item.body.includes(uncertain.body)).length, 1);
+  const reconciledArticles = reconciled.articles.filter((item: { body: string }) => item.body.includes(uncertain.body));
+  assert.equal(reconciledArticles.length, 1);
+  assert.equal(reconciledArticles[0].id, original.id);
+  assert.equal(reconciledArticles[0].kind, 'internal');
 
   phase = 'SMTP-Eingang nach unklarem Sendeausgang prüfen';
   let recoveredMails = await messages(uncertain.subject);
@@ -213,7 +224,7 @@ try {
   assert.equal(recoveredMails.length, 1);
   console.log(JSON.stringify({ deskCommit: process.env.DESK_COMMIT, zammad: '7.3.1',
     smtpMessageReceived: true, mimePdfUnchanged: true, deskDownloadUnchanged: true, repeatKeptSingleMessage: true,
-    recoveredUnknownFromArticleHistory: true, noSecondPost: true, recoveredMailCount: recoveredMails.length }));
+    recoveredAfterZammadVisibilityChange: true, noSecondPost: true, recoveredMailCount: recoveredMails.length }));
 } catch (error) {
   console.error('Zammad-Probe fehlgeschlagen: ' + phase + '. ' +
     (error instanceof assert.AssertionError ? error.message : error instanceof Error ? error.name : 'Unbekannter Fehler'));
