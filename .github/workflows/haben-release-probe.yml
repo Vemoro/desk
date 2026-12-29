@@ -1,6 +1,7 @@
 name: Haben-Kompatibilitaet fuer Desk 0.5.0.0 pruefen
 on:
-  workflow_dispatch:
+  push:
+    branches: [test/release-0500-haben-0191]
 permissions:
   contents: read
 jobs:
