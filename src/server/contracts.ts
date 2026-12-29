@@ -242,6 +242,10 @@ export const costImportConflictResponse = z.strictObject({
 export const costImportResponse = z.array(costImportDocument.extend({
   id,source:z.string(),reference:z.string(),project_id:id.nullable(),auto_assignment_blocked:z.boolean(),
 }));
+export const costListHabenLinks = z.literal('haben-links').optional().describe(
+  'Mit haben-links zusätzlich den Gruppenbezug gespeicherter Haben-Kosten lesen.',
+);
+export const costListResponse = z.array(costImportResponse.element.extend({haben_linked:z.boolean().optional()}));
 export const costBatchLimit = 500;
 function costEntries<T extends z.ZodType<CostImportKey>>(entry:T) {
   return z.array(entry).min(1).max(costBatchLimit).superRefine((entries,ctx)=>{

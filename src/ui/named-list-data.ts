@@ -24,6 +24,6 @@ export async function loadCalculationLines() {
 }
 
 export async function loadActualCosts() {
-  return (await loadCursorList<ActualCost>('costs',listLabels.costs)).sort((left,right)=>
+  return (await loadCursorList<ActualCost>('costs',listLabels.costs,{include:'haben-links'})).sort((left,right)=>
     Number(Boolean(left.project_id))-Number(Boolean(right.project_id)) || compareNames(left,right));
 }
