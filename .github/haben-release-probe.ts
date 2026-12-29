@@ -12,11 +12,18 @@ const page = await browser.newPage();
 
 try {
   await page.goto(habenOrigin + '/setup');
+  await page.locator('html[data-bereit="1"]').waitFor({ state: 'attached' });
   await page.getByLabel('Einrichtungscode').fill(process.env.HABEN_SETUP_CODE ?? '');
   await page.locator('input[name=name]').fill('Muster Auftragsservice');
   await page.locator('input[name=email]').fill('haben-interop@example.test');
   await page.locator('input[name=password]').fill(password());
-  await page.getByRole('button', { name: 'Konto anlegen' }).click();
+  phase = 'Haben-Konto anlegen';
+  const [signup] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/auth/sign-up/email', { timeout: 15_000 }),
+    page.getByRole('button', { name: 'Konto anlegen' }).click(),
+  ]);
+  assert.equal(signup.status(), 200, 'Haben-Anmeldung über den Einrichtungsdialog');
+  phase = 'Optionale Haben-Einrichtungsfragen überspringen';
   await page.getByRole('link', { name: 'Später', exact: true }).click({ timeout: 20_000 });
   await page.getByRole('group', { name: 'Wie bist du selbständig?' }).waitFor();
   await page.getByRole('link', { name: 'Später', exact: true }).click();
@@ -24,6 +31,7 @@ try {
 
   phase = 'Haben-API-Token in der Testinstanz';
   await page.goto(habenOrigin + '/einstellungen?bereich=ki');
+  await page.locator('html[data-bereit="1"]').waitFor({ state: 'attached' });
   const access = page.getByLabel('Zugang für KI-Assistenten und API einschalten');
   if (!(await access.isChecked())) {
     await access.click();
