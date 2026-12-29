@@ -30,6 +30,7 @@ function simulateDay(page:Page,total:number,loseFinalResponse:boolean) {
   let phase:HabenCostDayResponse['phase']='prepare';
   let count=0;
   let commits=0;
+  let pausePreparation=true;
   const actions:HabenCostDayInput[]=[];
   const held=holdRoute();
   function response(offset=0):HabenCostDayResponse {
@@ -39,7 +40,11 @@ function simulateDay(page:Page,total:number,loseFinalResponse:boolean) {
   const route=page.route(endpoint,async route=>{
     const action=route.request().postDataJSON() as HabenCostDayInput;
     actions.push(action);
-    if(action.action==='start') expect(action.day).toBe(date);
+    if(action.action==='start') {
+      expect(action.day).toBe(date);
+      phase='prepare';
+      count=0;
+    }
     else expect(action.id).toBe(id);
     if(action.action==='preview') return route.fulfill({json:response(action.offset)});
     if(action.action==='confirm' && phase==='ready') {
@@ -47,7 +52,8 @@ function simulateDay(page:Page,total:number,loseFinalResponse:boolean) {
       count=0;
     }
     if(action.action==='advance') {
-      if(phase==='prepare' && count===100) {
+      if(pausePreparation && phase==='prepare' && count===100) {
+        pausePreparation=false;
         held.resolve(route);
         return;
       }
@@ -92,6 +98,11 @@ for(const total of [501,1200]) {
     await expect(next).toBeDisabled();
     await pages.getByRole('button',{name:'Zurück'}).click();
     await expect(next).toBeEnabled();
+    if(total===501) {
+      await dialog.getByRole('button',{name:'Vorschau laden'}).click();
+      await expect(pages).toContainText('Zeilen 1–100 von 501');
+      await expect(dialog.getByRole('button',{name:'Zeile 00000001'})).toBeVisible();
+    }
     expect(simulate.actions.filter(action=>action.action==='confirm')).toHaveLength(0);
     expect(simulate.commits()).toBe(0);
 

@@ -34,6 +34,7 @@ export function useHabenCostDay(run:Run) {
   }
 
   async function inspect(date:string) {
+    if(day?.phase!=='prepare') reset();
     setPending('prepare');
     setError('');
     try {
