@@ -1,0 +1,52 @@
+name: Upgrade vom veröffentlichten Desk 0.5.0.0 prüfen
+on:
+  push:
+    branches: [test/upgrade-from-published-0500]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: desk
+          POSTGRES_PASSWORD: desk
+          POSTGRES_DB: desk_release_upgrade_test
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U desk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://desk:desk@127.0.0.1:5438/desk_release_upgrade_test
+      DESK_AUTH_SECRET: synthetischer-desk-upgrade-testwert
+      DESK_ORIGIN: http://localhost:4173
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 7e430ffdb138084f4f21b9c2317affb79342e875
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: Veröffentlichte Migrationen und Upgrade prüfen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7e430ffdb138084f4f21b9c2317affb79342e875
+          gh api repos/Vemoro/desk/releases/latest > "$RUNNER_TEMP/desk-latest-release.json"
+          jq -e '.tag_name == "v0.5.0.0" and (.draft | not) and (.prerelease | not)' "$RUNNER_TEMP/desk-latest-release.json"
+          test "$(git rev-parse 'refs/tags/v0.5.0.0^{commit}')" = 3e3ae0715b558d35fc743d486ec8c38434a0be87
+          gh api repos/Vemoro/desk/releases --paginate --slurp > "$RUNNER_TEMP/desk-releases.json"
+          python3 -B tests/release_migration_history_test.py
+          python3 scripts/check-release-upgrade.py "$RUNNER_TEMP/desk-releases.json" "$RUNNER_TEMP/desk-latest-release.json"
