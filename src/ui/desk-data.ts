@@ -26,7 +26,7 @@ export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
   const [snapshot,setSnapshot]=useState({data:initialData,version:0,appliedRead:0,failedRead:0});
   const visibleProjects=useRef<Row[]>([]);
-  const [flags,setFlags]=useState({haben:false,zammad:false});
+  const [flags,setFlags]=useState({haben:false,habenCosts:false,zammad:false});
   const [notice,setNotice]=useState({message:'',error:false});
   const [refreshRequired,setRefreshRequired]=useState(false);
   const [refreshing,setRefreshing]=useState(false);
@@ -70,7 +70,7 @@ export function useDeskData(resetUi:()=>void) {
     setPerson(null);
     setSnapshot({data:initialData,version:savedVersion.current,appliedRead:0,failedRead:0});
     resetUi();
-    setFlags({haben:false,zammad:false});
+    setFlags({haben:false,habenCosts:false,zammad:false});
     setRefreshRequired(false);
     setRefreshing(false);
   }

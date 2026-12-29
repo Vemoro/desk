@@ -79,6 +79,8 @@ function remoteClient(service: 'HABEN' | 'ZAMMAD', base: string, token: string) 
 export function integrationStatus() {
   return {
     haben: Boolean(process.env.HABEN_URL && process.env.HABEN_TOKEN),
+    habenCosts: Boolean(process.env.HABEN_URL && process.env.HABEN_COSTS_TOKEN
+      && ['kost1', 'kost2'].includes(process.env.HABEN_COSTS_DIMENSION ?? '')),
     zammad: Boolean(process.env.ZAMMAD_URL && process.env.ZAMMAD_TOKEN),
   };
 }
