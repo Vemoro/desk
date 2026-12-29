@@ -50,7 +50,7 @@ cleanup() {
   if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]] && docker image inspect "$image" >/dev/null 2>&1; then
     docker image rm "$image" >/dev/null || cleanup_failed=1
   fi
-  rm -f "$scratch/empty.env" "$scratch/trivy.json"
+  rm -f "$scratch/empty.env" "$scratch/zammad.env" "$scratch/trivy.json"
   rmdir "$scratch" || cleanup_failed=1
   if ((cleanup_failed)); then
     echo "Runtime-Testressourcen für $project konnten nicht vollständig entfernt werden." >&2
@@ -61,6 +61,31 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+cat > "$scratch/zammad.env" <<'ENV'
+ZAMMAD_URL=https://zammad.example.test
+ZAMMAD_TOKEN=synthetischer-testwert
+ZAMMAD_GROUP=Muster-Service
+DESK_PROXY_NETWORK=desk-runtime-proxy-config
+ENV
+(
+  unset ZAMMAD_URL ZAMMAD_TOKEN ZAMMAD_GROUP DESK_PROXY_NETWORK
+  for installation in source image; do
+    files=(-f compose.selfhost.yaml)
+    if [[ "$installation" == image ]]; then files+=(-f compose.selfhost.image.yaml); fi
+    for access in host proxy; do
+      if [[ "$access" == proxy ]]; then files+=(-f compose.selfhost.proxy.yaml); fi
+      docker compose --env-file "$scratch/zammad.env" "${files[@]}" -p "$project" config --format json | bun -e '
+        const env=(await Bun.stdin.json()).services.desk.environment;
+        if (env.ZAMMAD_URL!=="https://zammad.example.test" || env.ZAMMAD_TOKEN!=="synthetischer-testwert" ||
+            env.ZAMMAD_GROUP!=="Muster-Service") {
+          console.error("Die Compose-Konfiguration muss die optionalen Zammad-Werte an Desk weitergeben.");
+          process.exit(1);
+        }
+      '
+    done
+  done
+)
 
 if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]]; then
   export DESK_RUNTIME_TEST_SOURCE_URL="${DESK_RUNTIME_TEST_SOURCE_URL:-https://code.example.test/desk/$commit.tar.gz}"
