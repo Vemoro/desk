@@ -15,6 +15,7 @@ on:
           - webkit
           - bun-toolchain
           - bun-relink
+          - bun-rust-inventory
 permissions:
   contents: read
 concurrency:
@@ -48,8 +49,14 @@ jobs:
         run: bash scripts/check-oci-bun-toolchain.sh
       - name: WebKit bauen und den nativen JSC-Shell-Marker prüfen
         id: webkit
-        if: inputs.probe != 'bun-toolchain'
+        if: inputs.probe == 'webkit' || inputs.probe == 'bun-relink'
         run: bash scripts/check-oci-webkit-native.sh
+      - name: Rust-Link-Eingaben aus dem gepinnten Bun-Bauplan erfassen
+        if: inputs.probe == 'bun-rust-inventory'
+        env:
+          DESK_TOOLCHAIN_IMAGE: ${{ steps.toolchain.outputs.toolchain_image }}
+          DESK_BUN_SOURCE_ARCHIVE: ${{ steps.toolchain.outputs.source_archive }}
+        run: bash scripts/check-oci-bun-rust-inventory.sh
       - name: Bun mit der markierten Bibliothek linken und nativ prüfen
         id: relink
         if: inputs.probe == 'bun-relink'
