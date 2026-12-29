@@ -1,7 +1,13 @@
+ARG DESK_IMAGE_VERSION=0.5.0.0
 FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
 WORKDIR /desk
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile
+ARG DESK_IMAGE_VERSION
+RUN bun -e '\
+  const { deskVersion } = await Bun.file("package.json").json(); \
+  if (process.env.DESK_IMAGE_VERSION !== deskVersion) { \
+    throw new Error("DESK_IMAGE_VERSION muss package.json#deskVersion entsprechen."); \
+  }' && bun install --frozen-lockfile
 COPY . .
 ARG DESK_BUILD_COMMIT
 ARG DESK_SOURCE_URL
@@ -35,6 +41,15 @@ COPY --from=build --chown=bun:bun /desk/src/server/zammad-ticket-link.ts ./src/s
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-legacy-confirmation.ts ./src/server/zammad-legacy-confirmation.ts
 COPY --from=build --chown=bun:bun /desk/src/server/haben-contact-origin.ts ./src/server/haben-contact-origin.ts
 COPY --from=build --chown=bun:bun /desk/node_modules/zod ./node_modules/zod
+ARG DESK_BUILD_COMMIT
+ARG DESK_IMAGE_VERSION
+LABEL org.opencontainers.image.title="Vemoro Desk" \
+      org.opencontainers.image.description="Self-hosted project and resource planning" \
+      org.opencontainers.image.url="https://vemoro.de/desk/" \
+      org.opencontainers.image.source="https://github.com/Vemoro/desk" \
+      org.opencontainers.image.revision="${DESK_BUILD_COMMIT:-}" \
+      org.opencontainers.image.version="${DESK_IMAGE_VERSION}" \
+      org.opencontainers.image.created=""
 USER bun
 EXPOSE 3000
 CMD ["bun", ".output/server/index.mjs"]
