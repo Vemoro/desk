@@ -7,6 +7,34 @@ const examples=[
   {directory:'veranstaltungsbetreuung',name:'Veranstaltungsbetreuung im Kulturhaus'},
   {directory:'bueroinstallation',name:'Büroinstallation Westflügel'},
 ];
+
+for (const theme of ['light','dark'] as const) {
+  for (const viewport of [{name:'desktop',width:1440,height:950},{name:'smartphone',width:390,height:844}]) {
+    test(`Haben-Tagesimport Ausgangsansicht ${theme} ${viewport.name}`,async({page})=>{
+      const {name,width,height}=viewport;
+      await page.setViewportSize({width,height});
+      await page.clock.setFixedTime(new Date('2026-03-20T10:00:00Z'));
+      await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
+      await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,habenCosts:true,zammad:false}}));
+      const message='Der Buchungstag umfasst mehr als 500 Ist-Kosten-Zeilen. Verwende den schrittweisen Tagesabruf über die REST-API.';
+      await page.route('**/api/v1/integrations/haben/costs/preview',route=>{
+        expect(route.request().postDataJSON()).toEqual({from:'2026-03-20',to:'2026-03-20'});
+        return route.fulfill({status:400,json:{error:message}});
+      });
+      await signIn(page);
+      await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+      if(name==='smartphone') await page.getByRole('button',{name:'Menü',exact:true}).click();
+      await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
+      await page.getByRole('button',{name:'Haben-Ist-Kosten abrufen',exact:true}).click();
+      const dialog=page.getByRole('dialog',{name:'Haben-Ist-Kosten abrufen'});
+      await dialog.getByLabel('Buchungsdatum von').fill('2026-03-20');
+      await dialog.getByLabel('Buchungsdatum bis').fill('2026-03-20');
+      await dialog.getByRole('button',{name:'Vorschau laden'}).click();
+      await expect(dialog.getByRole('alert')).toHaveText(message);
+      await page.screenshot({path:`${output}/haben-tagesimport-vorher-${name}-${theme}.png`,animations:'disabled'});
+    });
+  }
+}
 for(const theme of ['hell','dunkel']) {
   test(`Doku-Bilder ${theme}`,async({page})=>{
     await page.setViewportSize({width:1440,height:950});
