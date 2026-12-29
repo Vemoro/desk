@@ -270,6 +270,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         ...(['contacts','projects','projects~1{id}~1timeline','projects~1{id}~1activity','lines','costs','reservations','planning~1reservations','movements','items','locations'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
+        ...(operation[1]==='costs' ? [expect.objectContaining({name:'include',required:false})] : []),
         ...(operation[1]==='projects~1{id}~1activity' ? [expect.objectContaining({name:'category',required:false})] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
         expect.objectContaining({name:'offset',schema:{type:'integer',minimum:0,maximum:1_000_000,default:0}}),
