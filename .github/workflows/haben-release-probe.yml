@@ -63,7 +63,7 @@ jobs:
           trap cleanup EXIT
           db_password=$(openssl rand -hex 24)
           auth_secret=$(openssl rand -hex 32)
-          encryption_key=$(openssl rand -hex 32)
+          encryption_key=$(openssl rand -base64 32)
           export HABEN_SETUP_CODE="$(openssl rand -hex 12)"
           for secret in "$db_password" "$auth_secret" "$encryption_key" "$HABEN_SETUP_CODE"; do echo "::add-mask::$secret"; done
           docker run -d --name "$database" --network "$network" --network-alias db --memory 768m \

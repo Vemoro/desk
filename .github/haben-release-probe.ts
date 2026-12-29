@@ -17,7 +17,10 @@ try {
   await page.locator('input[name=email]').fill('haben-interop@example.test');
   await page.locator('input[name=password]').fill(password());
   await page.getByRole('button', { name: 'Konto anlegen' }).click();
-  await page.getByRole('heading', { name: 'Passkey einrichten' }).waitFor({ timeout: 20_000 });
+  await page.getByRole('link', { name: 'Später', exact: true }).click({ timeout: 20_000 });
+  await page.getByRole('group', { name: 'Wie bist du selbständig?' }).waitFor();
+  await page.getByRole('link', { name: 'Später', exact: true }).click();
+  await page.waitForURL(url => url.pathname === '/');
 
   phase = 'Haben-API-Token in der Testinstanz';
   await page.goto(habenOrigin + '/einstellungen?bereich=ki');
