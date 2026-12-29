@@ -1,0 +1,79 @@
+name: Haben-Kompatibilitaet fuer Desk 0.5.0.0 pruefen
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    services:
+      desk-db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: desk
+          POSTGRES_PASSWORD: synthetic-desk-probe
+          POSTGRES_DB: desk_test
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd 'pg_isready -U desk'
+          --health-interval 2s
+          --health-timeout 4s
+          --health-retries 12
+    env:
+      DESK_COMMIT: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+      DATABASE_URL: postgres://desk:synthetic-desk-probe@127.0.0.1:5438/desk_test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          path: candidate
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: candidate/package.json
+      - name: Exakten Desk-Quellstand bauen
+        working-directory: candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "$DESK_COMMIT"
+          bun install --frozen-lockfile
+          DESK_BUILD_COMMIT="$DESK_COMMIT" bun run build
+          bun run migrate
+          bunx playwright install --with-deps chromium
+      - name: Zwei isolierte Instanzen abnehmen
+        working-directory: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          network="haben-probe-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          database="$network-db"
+          haben="$network-app"
+          cleanup() {
+            for id in "$haben" "$database"; do
+              if docker container inspect "$id" >/dev/null 2>&1; then docker rm -fv "$id" >/dev/null; fi
+            done
+            docker network rm "$network" >/dev/null
+          }
+          docker network create "$network" >/dev/null
+          trap cleanup EXIT
+          db_password=$(openssl rand -hex 24)
+          auth_secret=$(openssl rand -hex 32)
+          encryption_key=$(openssl rand -hex 32)
+          export HABEN_SETUP_CODE="$(openssl rand -hex 12)"
+          for secret in "$db_password" "$auth_secret" "$encryption_key" "$HABEN_SETUP_CODE"; do echo "::add-mask::$secret"; done
+          docker run -d --name "$database" --network "$network" --network-alias db --memory 768m \
+            -e POSTGRES_DB=haben -e POSTGRES_USER=haben -e "POSTGRES_PASSWORD=$db_password" \
+            ghcr.io/speicherstadt/haben-db@sha256:dd52a1e0f769266ff40b602920f88a6384aa29c39d212cb98d95d9885006abb5 >/dev/null
+          timeout 90 bash -c 'until docker exec "$1" pg_isready -h 127.0.0.1 -U haben -d haben >/dev/null; do sleep 2; done' sh "$database"
+          docker run -d --name "$haben" --network "$network" --memory 896m -p 127.0.0.1:4330:3000 \
+            -e "DATABASE_URL=postgres://haben:$db_password@db:5432/haben" -e BETTER_AUTH_URL=http://localhost:4330 \
+            -e "BETTER_AUTH_SECRET=$auth_secret" -e "HABEN_ENCRYPTION_KEY=$encryption_key" \
+            -e HABEN_SETUP_CODE -e OIDC_ONLY=false \
+            ghcr.io/speicherstadt/haben@sha256:dcf9e9f85abc41f3743b9ddf112c27bd74d6edd89f5a43572a662945dac5fe00 >/dev/null
+          timeout 120 bash -c 'until curl -fsS http://localhost:4330/api/health >/dev/null 2>&1; do sleep 2; done'
+          cp ../.github/haben-release-probe.ts ./haben-release-probe.ts
+          bun run ./haben-release-probe.ts
