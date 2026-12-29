@@ -1,0 +1,113 @@
+name: Desk-Ist-Kosten am gemergten Haben-Endpunkt pruefen
+on:
+  push:
+    branches: [test/haben-actual-costs-live]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    services:
+      desk-db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: desk
+          POSTGRES_PASSWORD: synthetic-desk-probe
+          POSTGRES_DB: desk_test
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U desk"
+          --health-interval 2s
+          --health-timeout 4s
+          --health-retries 12
+      haben-db:
+        image: ghcr.io/speicherstadt/haben-db@sha256:dd52a1e0f769266ff40b602920f88a6384aa29c39d212cb98d95d9885006abb5
+        env:
+          POSTGRES_USER: haben
+          POSTGRES_PASSWORD: synthetic-haben-probe
+          POSTGRES_DB: haben_test
+        ports:
+          - 5439:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U haben -d haben_test"
+          --health-interval 2s
+          --health-timeout 4s
+          --health-retries 18
+    env:
+      DESK_COMMIT: 321becff0f259dfb659bdd4743ce610a9165b6ea
+      HABEN_COMMIT: 6df7c2e796d5de64be88c1a8d91948a75a7d69d8
+      HABEN_TEST_URL: postgres://haben:synthetic-haben-probe@127.0.0.1:5439/haben_test
+      DATABASE_URL: postgres://desk:synthetic-desk-probe@127.0.0.1:5438/desk_test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 321becff0f259dfb659bdd4743ce610a9165b6ea
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: Speicherstadt/haben
+          ref: 6df7c2e796d5de64be88c1a8d91948a75a7d69d8
+          path: upstream
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Exakten Haben-Stand und seine Testdatenbank vorbereiten
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C upstream rev-parse HEAD)" = "$HABEN_COMMIT"
+          cp "$(command -v bun)" "$RUNNER_TEMP/haben-bun"
+          secret=$(openssl rand -hex 32)
+          key=$(openssl rand -base64 32)
+          echo "::add-mask::$secret"
+          echo "::add-mask::$key"
+          {
+            printf 'BETTER_AUTH_SECRET=%s\n' "$secret"
+            printf 'HABEN_ENCRYPTION_KEY=%s\n' "$key"
+            printf 'DOCUMENTS_DIR=%s\n' "$RUNNER_TEMP/haben-test-belege"
+          } >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/haben-test-belege"
+          (cd upstream && bun install --frozen-lockfile)
+          (cd upstream/apps/web && DATABASE_URL="$HABEN_TEST_URL" BETTER_AUTH_URL=http://127.0.0.1:4330 \
+            BETTER_AUTH_SECRET="$secret" HABEN_ENCRYPTION_KEY="$key" bun src/server/db/migrate.ts)
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: candidate/package.json
+      - name: Exakten Desk-Stand bauen
+        working-directory: candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "$DESK_COMMIT"
+          bun install --frozen-lockfile
+          DESK_BUILD_COMMIT="$DESK_COMMIT" bun run build
+          bun run migrate
+      - name: Gebuchte Belege aus Haben uebernehmen und gegenbuchen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HABEN_PROBE_FILE="$RUNNER_TEMP/haben-cost-credentials.json"
+          cp .github/haben-actual-cost-fixture.ts upstream/apps/web/haben-actual-cost-fixture.ts
+          cp .github/desk-actual-cost-probe.ts candidate/desk-actual-cost-probe.ts
+          (
+            cd upstream/apps/web
+            exec env DATABASE_URL="$HABEN_TEST_URL" BETTER_AUTH_URL=http://127.0.0.1:4330 \
+              "$RUNNER_TEMP/haben-bun" ./haben-actual-cost-fixture.ts
+          ) &
+          haben_pid=$!
+          trap 'kill "$haben_pid" 2>/dev/null || true; wait "$haben_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 50); do
+            if curl -fsS http://127.0.0.1:4330/ready >/dev/null 2>&1; then break; fi
+            kill -0 "$haben_pid"
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4330/ready
+          (
+            cd candidate
+            bun run ./desk-actual-cost-probe.ts
+          )
