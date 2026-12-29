@@ -3,6 +3,7 @@ import { downloadBlob, euros, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import { CostReference, costSourceLabel } from './haben-cost-details';
 import { Field } from './field';
+import { CostPages, useCostPages } from './cost-pages';
 import { ListEmpty } from './list-page';
 import type { Data } from './projects';
 import { ManualCostForm } from './manual-cost-form';
@@ -23,17 +24,24 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
   const costs=data.costs.filter((row)=>row.project_id===project.id);
   const sources=[...new Set<string>(costs.map(row=>row.source))].sort();
   const selectedSource=sources.includes(source)?source:'';
-  useEffect(()=>{if(source!==selectedSource) setSource(selectedSource);},[source,selectedSource]);
   const term=query.trim().toLowerCase();
   const filterActive=Boolean(term || selectedSource);
   const visibleCosts=costs.filter(row=>
     (!selectedSource || row.source===selectedSource)
     && (!term || [row.reference,row.name].some(value=>value.toLowerCase().includes(term))));
+  const {rows:pageCosts,...pages}=useCostPages(visibleCosts);
+  const {setPage}=pages;
+  useEffect(()=>{
+    if(source===selectedSource) return;
+    setSource(selectedSource);
+    setPage(0);
+  },[source,selectedSource,setPage]);
   const budget=(kind:string)=>lines.filter((row)=>row.kind===kind).reduce((sum,row)=>sum+row.quantity*row.unit_cents,0);
   const actual=costs.reduce((sum,row)=>sum+row.cents,0);
 
   function clearSearch() {
     setQuery('');
+    setPage(0);
     searchInput.current?.focus();
   }
 
@@ -42,13 +50,13 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
       ['Einkauf geplant',budget('buy')],['Ist-Kosten',actual],['Abweichung',actual-budget('buy')],['Verkauf geplant',budget('sell')],
     ].map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{euros(Number(value))}</strong></div>)}</div>
     <Panel title="Belegbezogene Ist-Kosten" action={<button type="button" disabled={!visibleCosts.length}
-      onClick={()=>downloadCosts(visibleCosts)}>Sichtbare Ist-Kosten als CSV herunterladen</button>}>
+      onClick={()=>downloadCosts(visibleCosts)}>Ist-Kosten der Auswahl als CSV herunterladen</button>}>
       <div className="panel-body">
         <div className="form-grid">
           <Field label="Belege suchen">{props=><input {...props} type="search" ref={searchInput}
-            value={query} onChange={event=>setQuery(event.currentTarget.value)}/>}</Field>
+            value={query} onChange={event=>{setQuery(event.currentTarget.value);setPage(0);}}/>}</Field>
           <Field label="Kostenquelle filtern">{props=><select {...props} value={selectedSource}
-            onChange={event=>setSource(event.currentTarget.value)}>
+            onChange={event=>{setSource(event.currentTarget.value);setPage(0);}}>
             <option value="">Alle Quellen</option>
             {sources.map(value=><option key={value} value={value}>{value==='haben-api'?costSourceLabel(value):value}</option>)}
           </select>}</Field>
@@ -59,13 +67,14 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
         </button>
         {sources.includes('haben-api') && <p className="subtle">Haben liefert gebuchten Aufwand, einschließlich Gegenbuchungen.</p>}
         <ManualCostForm projectId={project.id} run={run}/></div>
+      <CostPages {...pages} fallback={searchInput}/>
       {term && costs.length>0 && !visibleCosts.length
         ? <ListEmpty action={<button type="button" onClick={clearSearch}>Suche leeren</button>}>
           Keine Belege für diese Filter.
         </ListEmpty>
-        : <Table numeric={[3]} headers={['Belegreferenz','Bezeichnung','Quelle','Netto']} rows={visibleCosts.map((row)=>({key:row.id,cells:[<CostReference row={row} run={run}/>,row.name,row.source==='haben-api'?costSourceLabel(row.source):row.source,euros(row.cents)]}))}/>}
+        : <Table numeric={[3]} headers={['Belegreferenz','Bezeichnung','Quelle','Netto']} rows={pageCosts.map((row)=>({key:row.id,cells:[<CostReference row={row} run={run}/>,row.name,row.source==='haben-api'?costSourceLabel(row.source):row.source,euros(row.cents)]}))}/>}
       {filterActive&&visibleCosts.length>0&&<div className="panel-body">
-        <output>Summe der sichtbaren Belege <strong className="cost-subtotal">{euros(visibleCosts.reduce((sum,row)=>sum+row.cents,0))}</strong></output>
+        <output>Summe der gefilterten Belege <strong className="cost-subtotal">{euros(visibleCosts.reduce((sum,row)=>sum+row.cents,0))}</strong></output>
       </div>}
     </Panel>
   </>;

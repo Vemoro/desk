@@ -1,5 +1,6 @@
 import { Field } from './field';
 import { CostImport } from './cost-import';
+import { CostPages, useCostPages } from './cost-pages';
 import { ListEmpty } from './list-page';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, euros, type Row } from './client';
@@ -8,7 +9,7 @@ import { Expand, Form, ConfirmDialog, noWrite, Panel, Pill, Table, type Confirma
 import { SettingsLayout, type SettingsArea } from './settings-navigation';
 import { projectChoices } from './object-choice';
 import { ManualCostForm } from './manual-cost-form';
-import { assignmentLabel, CostAssignmentReview, CostProjectChoice, useCostAssignments } from './cost-assignments';
+import { assignmentLabel, CostAssignmentReview, CostProjectChoice, useCostAssignmentFocus, useCostAssignments } from './cost-assignments';
 
 import { CostReference, costSourceLabel } from './haben-cost-details';
 import { HabenCostImport } from './haben-cost-import';
@@ -21,7 +22,7 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
   const [assignment,setAssignment]=useState('');
   const searchInput=useRef<HTMLInputElement>(null);
   const assignmentFilter=useRef<HTMLSelectElement>(null);
-  const focusedAssignment=useRef<HTMLInputElement|null>(null);
+  const assignmentFocus=useCostAssignmentFocus(assignmentFilter);
   const {stateFor,record,dismiss,conflicts,hasConflict}=useCostAssignments();
   const term=query.trim().toLowerCase();
   const sources=Array.from(new Set(data.costs.map(row=>row.source))).sort();
@@ -30,19 +31,13 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
     && (!source || row.source===source)
     && (!assignment || Boolean(stateFor(row).project_id)===(assignment==='assigned')));
   const filterActive=Boolean(term || source || assignment);
-
-  useEffect(()=>{
-    const trigger=focusedAssignment.current;
-    if(trigger && !trigger.isConnected) {
-      focusedAssignment.current=null;
-      if(document.activeElement===document.body) assignmentFilter.current?.focus();
-    }
-  });
+  const {rows:pageCosts,...pages}=useCostPages(visibleCosts);
 
   function resetFilters() {
     setQuery('');
     setSource('');
     setAssignment('');
+    pages.setPage(0);
     searchInput.current?.focus();
   }
 
@@ -55,12 +50,12 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
     <CostImport run={run}/>
     <ManualCostForm projects={choices} run={run}/>
   </div><div className="panel-body form-grid">
-    <Field label="Belege suchen">{props=><input {...props} type="search" ref={searchInput} value={query} onChange={event=>setQuery(event.target.value)}/>}</Field>
-    <Field label="Quelle filtern">{props=><select {...props} value={source} onChange={event=>setSource(event.target.value)}>
+    <Field label="Belege suchen">{props=><input {...props} type="search" ref={searchInput} value={query} onChange={event=>{setQuery(event.currentTarget.value);pages.setPage(0);}}/>}</Field>
+    <Field label="Quelle filtern">{props=><select {...props} value={source} onChange={event=>{setSource(event.currentTarget.value);pages.setPage(0);}}>
       <option value="">Alle Quellen</option>
       {sources.map(value=><option key={value} value={value}>{costSourceLabel(value)}</option>)}
     </select>}</Field>
-    <Field label="Zuordnung filtern">{props=><select {...props} ref={assignmentFilter} value={assignment} onChange={event=>setAssignment(event.target.value)}>
+    <Field label="Zuordnung filtern">{props=><select {...props} ref={assignmentFilter} value={assignment} onChange={event=>{setAssignment(event.currentTarget.value);pages.setPage(0);}}>
       <option value="">Alle Belege</option><option value="assigned">Zugeordnet</option><option value="unassigned">Ohne Zuordnung</option>
     </select>}</Field>
     <button type="button" disabled={!query&&!source&&!assignment} onClick={resetFilters}>Filter zurücksetzen</button>
@@ -73,17 +68,16 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
           if(!next.conflict && next.restoreFocus) assignmentFilter.current?.focus();
         }} onDismiss={()=>{dismiss(row.id);assignmentFilter.current?.focus();}}/>
     </div>;
-  })}{visibleCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={visibleCosts.map(row=>({key:row.id,cells:[
+  })}
+  <CostPages {...pages} fallback={assignmentFilter}/>
+  {pageCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={pageCosts.map(row=>({key:row.id,cells:[
     <CostReference row={row} run={run}/>,row.name,costSourceLabel(row.source),euros(row.cents),
     <span className="cost-center-value">{row.cost_center?.trim() ? row.cost_center : '–'}</span>,
     row.haben_linked ? <div className="cost-group-control">
       <span>{assignmentLabel(stateFor(row),choices)}</span>
       <button type="button" onClick={event=>setCostGroup({id:row.id,trigger:event.currentTarget})}>Gemeinsam zuordnen</button>
     </div> : hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
-      onFocus={event=>{focusedAssignment.current=event.currentTarget;}}
-      onBlur={event=>{
-        if(event.relatedTarget && focusedAssignment.current===event.currentTarget) focusedAssignment.current=null;
-      }}/>,
+      {...assignmentFocus}/>,
   ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}
     {costGroup && <HabenCostGroupDialog open={costGroup} projects={choices} run={run}
       accountId={accountId} dismiss={()=>setCostGroup(undefined)} fallback={assignmentFilter} assignmentFilter={assignment}/>}

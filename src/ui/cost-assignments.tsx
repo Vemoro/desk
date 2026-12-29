@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FocusEvent, type RefObject } from 'react';
 import { costAssignmentConflictResponse, type CostAssignmentState } from '../server/contracts';
 import { api, ApiError, type Row } from './client';
 import { ObjectChoice, type ObjectOption } from './object-choice';
@@ -29,6 +29,24 @@ export function useCostAssignments() {
 
   return {stateFor,record,dismiss,conflicts:[...updates.values()].filter(update=>update.conflict),
     hasConflict:(id:string)=>updates.get(id)?.conflict===true};
+}
+
+export function useCostAssignmentFocus(fallback:RefObject<HTMLElement|null>) {
+  const focused=useRef<HTMLInputElement|null>(null);
+
+  useEffect(()=>{
+    if(focused.current && !focused.current.isConnected) {
+      focused.current=null;
+      if(document.activeElement===document.body) fallback.current?.focus();
+    }
+  });
+
+  return {
+    onFocus:(event:FocusEvent<HTMLInputElement>)=>{focused.current=event.currentTarget;},
+    onBlur:(event:FocusEvent<HTMLInputElement>)=>{
+      if(event.relatedTarget && focused.current===event.currentTarget) focused.current=null;
+    },
+  };
 }
 
 export function assignmentLabel(state:CostAssignmentState,choices:ObjectOption[]) {
