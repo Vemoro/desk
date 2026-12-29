@@ -80,18 +80,24 @@ def git(*arguments):
     return subprocess.check_output(("git", "--no-replace-objects", *arguments), cwd=ROOT)
 
 
-def released_base(metadata):
-    releases = [entry for page in metadata for entry in page
-                if not entry["draft"] and entry["published_at"]]
-    if not releases:
-        raise ValueError("Im offiziellen Desk-Repository fehlt ein veröffentlichter Release.")
-    tag = max(releases, key=lambda entry: entry["published_at"])["tag_name"]
+def release_commit(tag):
     try:
-        commit = git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip()
+        return git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}").decode().strip()
     except subprocess.CalledProcessError as error:
         raise ValueError(f"Der veröffentlichte Release-Tag {tag} fehlt im Checkout.") from error
-    print(f"Veröffentlichte Vergleichsbasis: {tag} ({commit})", flush=True)
-    return commit
+
+
+def published_releases(metadata, latest):
+    releases = {entry["tag_name"]: entry for page in metadata for entry in page
+                if not entry["draft"] and entry["published_at"]}
+    tag = latest["tag_name"]
+    stable = releases.get(tag)
+    if (stable is None or latest["draft"] or latest["prerelease"]
+            or stable["prerelease"] or stable["id"] != latest["id"]):
+        raise ValueError(f"Der aktuelle stabile Release {tag} stimmt nicht mit der Release-Liste überein.")
+    commits = {name: release_commit(name) for name in sorted(releases)}
+    print(f"Stabile Upgrade-Basis: {tag} ({commits[tag]})", flush=True)
+    return commits, commits[tag]
 
 
 def migrations(commit):
@@ -108,6 +114,20 @@ def migrations(commit):
             raise ValueError(f"Keine reguläre SQL-Datei im Migrationsverzeichnis: {name}")
         entries[name] = blob
     return entries
+
+
+def published_migrations(commits):
+    history = {}
+    for tag, commit in commits.items():
+        files = migrations(commit)
+        if not files:
+            raise ValueError(f"Der veröffentlichte Release {tag} enthält keine SQL-Migrationen.")
+        for path, blob in files.items():
+            previous, origin = history.setdefault(path, (blob, tag))
+            if previous != blob:
+                raise ValueError(f"Veröffentlichte Migration unterscheidet sich zwischen {origin} und {tag}: {path}")
+    print(f"Migrationshistorie geprüft für: {', '.join(commits)}", flush=True)
+    return {path: blob for path, (blob, _) in history.items()}
 
 
 def runner_order(name):
@@ -314,8 +334,9 @@ def verify_rollback(env, temp, applied, before):
 
 def main():
     metadata = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    release = released_base(metadata)
-    released = migrations(release)
+    latest = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+    commits, release = published_releases(metadata, latest)
+    released = published_migrations(commits)
     candidate = migrations("HEAD")
     require_history(released, candidate)
     verify_history_guard(released)
