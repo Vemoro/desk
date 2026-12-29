@@ -27,14 +27,17 @@ async function readHabenCosts(client: CostClient, range: HabenCostPreviewInput, 
   const params = new URLSearchParams({ ...range, limit: String(habenCostPageSize) });
   const result: CostPage['data'] = [];
   const ids = new Set<string>();
-  const cursors = new Set<string>();
+  let previousKey = '';
   for (;;) {
     const page = await readPage(client, params, signal);
     for (const row of page.data) {
       const id = row.id.toLowerCase();
+      const key = row.bookingDate + '_' + id;
       if (ids.has(id) || row.bookingDate < range.from || row.bookingDate > range.to) {
         throw new RemoteError('Haben hat wiederholte oder außerhalb des Zeitraums liegende Ist-Kosten geliefert.');
       }
+      if (key <= previousKey) throw new RemoteError('Haben hat die Ist-Kosten nicht aufsteigend geliefert.');
+      previousKey = key;
       ids.add(id);
       result.push(row);
     }
@@ -44,10 +47,9 @@ async function readHabenCosts(client: CostClient, range: HabenCostPreviewInput, 
     if (page.nextCursor === null) return result;
     const last = page.data.at(-1);
     const expectedCursor = last && last.bookingDate + '_' + last.id;
-    if (page.nextCursor !== expectedCursor || cursors.has(page.nextCursor)) {
-      throw new RemoteError('Haben hat einen ungültigen oder wiederholten Ist-Kosten-Cursor geliefert.');
+    if (page.nextCursor !== expectedCursor) {
+      throw new RemoteError('Haben hat einen ungültigen Ist-Kosten-Cursor geliefert.');
     }
-    cursors.add(page.nextCursor);
     params.set('after', page.nextCursor);
   }
 }
@@ -60,7 +62,7 @@ export async function previewHabenCosts(query: Query, range: HabenCostPreviewInp
   const slot = dimension.data;
   const centers = [...new Set(costs.map(row => row.costCenters[slot]).filter((value): value is string => Boolean(value)))];
   const projects = centers.length ? await rows<{ id: string; cost_center: string }>(
-    query, 'SELECT id,cost_center FROM projects WHERE cost_center IN (SELECT jsonb_array_elements_text($1::jsonb))',
+    query, 'SELECT id,cost_center FROM projects WHERE cost_center IN (SELECT jsonb_array_elements_text($1::text::jsonb))',
     [JSON.stringify(centers)],
   ) : [];
   const projectIds = new Map(projects.map(project => [project.cost_center, project.id]));

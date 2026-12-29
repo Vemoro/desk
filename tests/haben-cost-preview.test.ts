@@ -66,8 +66,10 @@ test('Nur eine Administratorsitzung liest alle Seiten mit dem Ist-Kosten-Token o
   const costCenter = crypto.randomUUID();
   const contact = await saveCore('contacts',{name:'Muster Auftragsservice'}) as {id:string};
   const project = await saveCore('projects',{name:'Muster Büroinstallation',contact_id:contact.id,cost_center:costCenter}) as {id:string};
-  const original = fixtureLine(6000,'andere-dimension',costCenter);
-  const reversal = {...fixtureLine(-6000,costCenter,null),reversesEntryId:original.entryId};
+  const original = {...fixtureLine(6000,'andere-dimension',costCenter),id:'00000000-0000-4000-8000-000000000001'};
+  const reversal = {...fixtureLine(-6000,costCenter,null),id:'00000000-0000-4000-8000-000000000002',reversesEntryId:original.entryId};
+  const replacement = {...fixtureLine(2_147_483_648,null,'unbekannt'),id:'00000000-0000-4000-8000-000000000003',
+    replacesDocumentId:original.documentId};
   const cursor = original.bookingDate + '_' + original.id;
   const requests: string[] = [];
   await withHaben(request=>{
@@ -82,7 +84,7 @@ test('Nur eine Administratorsitzung liest alle Seiten mit dem Ist-Kosten-Token o
     requests.push(after ?? '');
     return after === null
       ? Response.json({data:[original],nextCursor:cursor})
-      : Response.json({data:[reversal],nextCursor:null});
+      : Response.json({data:[reversal,replacement],nextCursor:null});
   },async()=>{
     expect((await preview()).status).toBe(401);
     expect((await preview(memberCookie)).status).toBe(403);
@@ -95,10 +97,22 @@ test('Nur eine Administratorsitzung liest alle Seiten mit dem Ist-Kosten-Token o
       dimension:'kost2', rows:[
         {...original,suggestedProjectId:project.id},
         {...reversal,suggestedProjectId:null},
+        {...replacement,suggestedProjectId:null},
       ],
     });
     expect(requests).toEqual(['',cursor]);
-    expect(await first(db,'SELECT id FROM costs WHERE reference=ANY($1::text[])',[[original.id,reversal.id]])).toBeUndefined();
+    process.env.HABEN_COSTS_DIMENSION = 'kost1';
+    const alternate = await preview(adminCookie);
+    expect(alternate.status).toBe(200);
+    expect(await alternate.json()).toMatchObject({
+      dimension:'kost1', rows:[
+        {...original,suggestedProjectId:null},
+        {...reversal,suggestedProjectId:project.id},
+        {...replacement,suggestedProjectId:null},
+      ],
+    });
+    expect(await first(db,'SELECT id FROM costs WHERE reference IN ($1,$2,$3)',
+      [original.id,reversal.id,replacement.id])).toBeUndefined();
   });
 });
 
@@ -128,8 +142,20 @@ test('Die Vorschau weist unvollständige oder zu große Lieferungen und fehlende
       answer = () => Response.json(payload);
       expect((await preview(adminCookie)).status).toBe(502);
     }
+    const firstLine = {...line,id:'00000000-0000-4000-8000-000000000002'};
+    const outOfOrder = {...line,id:'00000000-0000-4000-8000-000000000001'};
+    let firstPage = true;
+    answer = ()=>{
+      if (!firstPage) return Response.json({data:[outOfOrder],nextCursor:null});
+      firstPage = false;
+      return Response.json({data:[firstLine],nextCursor:firstLine.bookingDate + '_' + firstLine.id});
+    };
+    const invalidOrder = await preview(adminCookie);
+    expect(invalidOrder.status).toBe(502);
+    expect(await invalidOrder.text()).toContain('nicht aufsteigend');
     for (const quantity of [500,501]) {
-      const lines = Array.from({length:quantity},()=>fixtureLine(4000,'muster',null));
+      const lines = Array.from({length:quantity},()=>fixtureLine(4000,'muster',null))
+        .sort((left,right)=>left.id < right.id ? -1 : 1);
       let offset = 0;
       answer = ()=>{
         const page = lines.slice(offset,offset+100);

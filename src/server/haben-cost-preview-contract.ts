@@ -13,7 +13,7 @@ const costLine = z.object({
   entryId: z.uuid(),
   bookingDate,
   costCenters: z.object({ kost1: z.string().nullable(), kost2: z.string().nullable() }),
-  amount: z.int32(),
+  amount: z.number().int(),
   currency: z.literal('EUR'),
   documentId: z.uuid().nullable(),
   reversesEntryId: z.uuid().nullable(),
