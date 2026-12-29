@@ -105,7 +105,7 @@ export function Desk() {
         requestContactSwitch={requestContactSwitch} selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
       {section==='warehouse' && <Warehouse initiallyOnlyEnded={warehouseOnlyEnded} data={data} run={run} accountId={person.id} preparationLookup={preparationLookup}
         filters={movementFilters} onFilter={setMovementFilters}/>}
-      {section==='costs' && <Costs data={data} run={run} habenCosts={person.role==='admin' && flags.habenCosts}/>}
+      {section==='costs' && <Costs data={data} run={run} accountId={person.id} habenCosts={person.role==='admin' && flags.habenCosts}/>}
       {section==='account' && <><AccountPassword/><PasskeySettings run={run}/><BuildInfo/></>}
       {section==='settings' && (person.role==='admin' ?
         <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)}/> :

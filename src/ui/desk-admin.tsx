@@ -12,9 +12,11 @@ import { assignmentLabel, CostAssignmentReview, CostProjectChoice, useCostAssign
 
 import { CostReference, costSourceLabel } from './haben-cost-details';
 import { HabenCostImport } from './haben-cost-import';
+import { HabenCostGroupDialog, type OpenCostGroup } from './haben-cost-group';
 
-export function Costs({data,run,habenCosts}:{data:Data;run:Run;habenCosts:boolean}) {
+export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCosts:boolean;accountId:string}) {
   const [query,setQuery]=useState('');
+  const [costGroup,setCostGroup]=useState<OpenCostGroup>();
   const [source,setSource]=useState('');
   const [assignment,setAssignment]=useState('');
   const searchInput=useRef<HTMLInputElement>(null);
@@ -74,12 +76,18 @@ export function Costs({data,run,habenCosts}:{data:Data;run:Run;habenCosts:boolea
   })}{visibleCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={visibleCosts.map(row=>({key:row.id,cells:[
     <CostReference row={row} run={run}/>,row.name,costSourceLabel(row.source),euros(row.cents),
     <span className="cost-center-value">{row.cost_center?.trim() ? row.cost_center : '–'}</span>,
-    hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
+    row.haben_linked ? <div className="cost-group-control">
+      <span>{assignmentLabel(stateFor(row),choices)}</span>
+      <button type="button" onClick={event=>setCostGroup({id:row.id,trigger:event.currentTarget})}>Gemeinsam zuordnen</button>
+    </div> : hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
       onFocus={event=>{focusedAssignment.current=event.currentTarget;}}
       onBlur={event=>{
         if(event.relatedTarget && focusedAssignment.current===event.currentTarget) focusedAssignment.current=null;
       }}/>,
-  ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}</Panel>;
+  ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}
+    {costGroup && <HabenCostGroupDialog open={costGroup} projects={choices} run={run}
+      accountId={accountId} dismiss={()=>setCostGroup(undefined)} fallback={assignmentFilter}/>}
+  </Panel>;
 }
 
 type SettingsHeading=RefObject<HTMLHeadingElement|null>;

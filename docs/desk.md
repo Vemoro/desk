@@ -327,6 +327,8 @@ Bei einer Vorschau ohne Revision erklärt `blockedReason`, warum Desk die Zeilen
 
 Gegenbuchungen folgen der ursprünglichen Projektzuordnung. Wenn die Originalbuchung fehlt, prüfe und übernimm zuerst den ursprünglichen Zeitraum oder einen Zeitraum mit beiden Buchungen. Ist die Zuordnung mehrdeutig, bleibt der gesamte Abruf ungebucht. Mit `GET /api/v1/integrations/haben/costs/{id}` liest du die gespeicherten Haben-Buchungsdaten. Verwende die Desk-Kosten-ID aus `GET /api/v1/costs`. Habens gebuchter Projektaufwand kann auch Abschreibungen enthalten. Er kann deshalb vom geplanten Einkauf abweichen.
 
+Ist Aufwand mit seiner Gegenbuchung bereits verbucht, öffne unter **Ist-Kosten** die Aktion **Gemeinsam zuordnen**. Prüfe alle gezeigten Zeilen, wähle ein Projekt oder **Ohne Projekt** und bestätige mit **Zuordnung speichern**. Desk prüft beim Speichern den angezeigten Stand. Bei einer zwischenzeitlichen Änderung lade die Gruppe neu. Der Ablauf verwendet die gespeicherten Buchungsdaten und funktioniert auch bei abgeschalteter Haben-Verbindung.
+
 Wende beim Update die Migration `028_haben_cost_entries.sql` an. Sie ergänzt die gespeicherten Buchungsbezüge. Bestehende Ist-Kosten bleiben erhalten.
 
 ## Zammad

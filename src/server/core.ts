@@ -19,7 +19,13 @@ export type Project = {
 };
 const selected: Record<Collection|'costs', string> = {
   contacts: 'id,name,email,phone,notes,haben_id',
-  projects: '*', tasks: '*', lines: '*', locations: '*', items: '*', costs: '*',
+  projects: '*', tasks: '*', lines: '*', locations: '*', items: '*', costs: `costs.*, EXISTS (
+    SELECT 1 FROM haben_cost_entries h WHERE h.cost_id=costs.id AND (
+      h.reverses_entry_id IS NOT NULL OR EXISTS(
+        SELECT 1 FROM haben_cost_entries r WHERE r.origin=h.origin AND r.reverses_entry_id=h.entry_id
+      )
+    )
+  ) AS haben_linked`,
 };
 
 export async function getProject(id: string, query: Query = db) {

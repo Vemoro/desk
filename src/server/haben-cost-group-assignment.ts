@@ -1,7 +1,7 @@
 import { first, rows, type Query } from './db';
 import { DeskError } from './errors';
 import { lockHabenCostImports } from './haben-cost-mode';
-import { habenCostPairKey } from './haben-cost-plan';
+import { HabenCostPlanConflict, habenCostPairKey, resolveReversalGroup } from './haben-cost-plan';
 import { habenCostLine } from './haben-cost-preview-contract';
 import type { HabenCostAssignmentGroup, HabenCostGroupAssignment } from './haben-cost-group-contract';
 
@@ -58,21 +58,33 @@ function storedBooking(row:StoredCost) {
   return booking;
 }
 
+function verifyCompleteReversal(originals:StoredCost[], reversals:StoredCost[]) {
+  const withAssignment = (row:StoredCost)=>({...storedBooking(row),suggestedProjectId:row.project_id});
+  const originalBookings = originals.map(withAssignment);
+  const reversalBookings = reversals.map(withAssignment);
+  try {
+    const matches = resolveReversalGroup(reversalBookings,originalBookings);
+    if (reversalBookings.some(row=>matches.get(row.id.toLowerCase())!==row.suggestedProjectId)) {
+      throw conflict('Die Aufwands- und Gegenzeilen sind unterschiedlich zugeordnet.');
+    }
+  } catch (problem) {
+    if (problem instanceof HabenCostPlanConflict) throw conflict(problem.message);
+    throw problem;
+  }
+}
+
 export async function readHabenCostAssignmentGroup(query:Query, costId:string):Promise<HabenCostAssignmentGroup> {
   const stored = await linkedCosts(query,costId);
   const picked = stored.find(row=>row.id===costId.toLowerCase());
   if (!picked || (stored.every(row=>!row.reverses_entry_id))) throw new DeskError(404,notFound);
   const { originals, reversals } = originalAndReversal(stored,picked);
+  verifyCompleteReversal(originals,reversals);
   const key = habenCostPairKey(storedBooking(picked));
   const select = (items:StoredCost[])=>items.map(row=>({row,booking:storedBooking(row)}))
     .filter(({booking})=>habenCostPairKey(booking)===key);
   const originalLines = select(originals);
   const reversalLines = select(reversals);
   const lines = [...originalLines,...reversalLines];
-  if (!originalLines.length || originalLines.length!==reversalLines.length
-    || lines.some(({row})=>row.project_id!==picked.project_id)) {
-    throw conflict('Die Aufwands- und Gegenzeilen sind unvollständig oder unterschiedlich zugeordnet.');
-  }
   return {lines:lines.map(({row,booking})=>({
     id:row.id,project_id:row.project_id,auto_assignment_blocked:row.auto_assignment_blocked,booking,
   }))};

@@ -164,3 +164,14 @@ test('Eine zusätzliche gespeicherte Gegenbuchung sperrt alte Vorschauen und jed
   }
   expect((await states([pair.original,pair.credit,third])).every(row=>row.project_id===null)).toBe(true);
 });
+
+test('Eine offene Teilgruppe desselben Vorgangs verhindert Änderungen an einer zunächst vollständigen Gruppe',async()=>{
+  const {headers}=await authenticated('member');
+  const [office]=await projects();
+  const pair=await arrangement();
+  const previous=await groupFor(pair.original,headers);
+  const third=await insert(pair.origin,line(pair.base,6000,'B',null,pair.document));
+  expect((await assign(pair.original,headers,previous,office)).status).toBe(409);
+  expect((await call(pathFor(pair.credit),headers)).status).toBe(409);
+  expect((await states([pair.original,pair.credit,third])).every(row=>row.project_id===null)).toBe(true);
+});

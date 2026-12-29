@@ -25,7 +25,7 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string) {
   return groups;
 }
 
-function resolveReversalGroup(reversals: PlannedHabenCost[], originals: PlannedHabenCost[]) {
+export function resolveReversalGroup(reversals: PlannedHabenCost[], originals: PlannedHabenCost[]) {
   const byKey = groupBy(originals,row=>matchKey(row,row.amount));
   const reversedByKey = groupBy(reversals,row=>matchKey(row,-row.amount));
   const resolved = new Map<string,string|null>();

@@ -1,0 +1,19 @@
+.form-dialog:has(.haben-cost-group) {
+  width:min(660px,calc(100% - 32px));
+}
+.haben-cost-group {
+  display:grid;
+  gap:12px;
+}
+.haben-cost-group p {
+  margin:0;
+}
+.haben-cost-group [role="alert"] {
+  margin-bottom:8px;
+}
+.cost-group-control {
+  display:grid;
+  align-items:start;
+  justify-items:start;
+  gap:4px;
+}
