@@ -1,0 +1,75 @@
+name: Englischen Desk-Beitragseinstieg prüfen
+on:
+  push:
+    branches: [test/contributing-quickstart-35657db]
+permissions:
+  contents: read
+jobs:
+  quickstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 35657dbca46bef98a30ecba666130db167f35db5
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Frischen Checkout mit dem Beitragsleitfaden einrichten
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 35657dbca46bef98a30ecba666130db167f35db5
+          export COMPOSE_PROJECT_NAME="desk-contribution-$GITHUB_RUN_ID"
+          dev_pid=
+          cleanup() {
+            if [ -n "$dev_pid" ]; then kill "$dev_pid" 2>/dev/null || true; fi
+            docker compose down --volumes
+          }
+          trap cleanup EXIT
+          docker compose up -d db
+          test -e .env || cp .env.example .env
+          secret="$(openssl rand -hex 32)"
+          echo "::add-mask::$secret"
+          sed -i "s/^DESK_AUTH_SECRET=.*/DESK_AUTH_SECRET=$secret/" .env
+          test "$(grep -c '^DATABASE_URL=postgres://desk:desk@localhost:5438/desk$' .env)" = 1
+          bun install --frozen-lockfile
+          chmod 600 .env
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T db pg_isready -U desk -d desk > /dev/null; then break; fi
+            sleep 1
+          done
+          docker compose exec -T db pg_isready -U desk -d desk
+          bun run migrate
+          DESK_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$DESK_ADMIN_PASSWORD"
+          export DESK_ADMIN_PASSWORD
+          bun run admin admin@example.test "Desk Admin"
+          export DESK_DEMO_PASSWORD="$DESK_ADMIN_PASSWORD"
+          unset DESK_ADMIN_PASSWORD
+          bun run dev --port 5173 --strictPort >"$RUNNER_TEMP/desk-dev.log" 2>&1 &
+          dev_pid=$!
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:5173/api/v1/ready > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:5173/api/v1/ready | jq -e '.ready == true'
+          bunx playwright install --with-deps chromium
+          cat > contributor-quickstart.probe.ts <<'TS'
+          import { chromium, expect } from '@playwright/test';
+          import { signIn } from './e2e/session';
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage({ baseURL: 'http://localhost:5173' });
+            await signIn(page, 'admin@example.test');
+            await page.getByRole('button', { name: 'Projekte', exact: true }).first().click();
+            await expect(page.getByRole('heading', { name: 'Projekte', exact: true })).toBeVisible();
+            console.log('Frischer Beitrags-Checkout: Admin-Anmeldung und Projektliste im Browser bestanden.');
+          } finally {
+            await browser.close();
+          }
+          TS
+          bun contributor-quickstart.probe.ts
+          python3 scripts/check-workflow-docs.py
+          git diff --check
