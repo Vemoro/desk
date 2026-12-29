@@ -41,10 +41,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 023afb1f120268919ad687ec60f2a0f2d06fae2b
-          docker exec $(docker ps --filter ancestor=postgres:17 --format '{{.ID}}') psql -v ON_ERROR_STOP=1 -U desk -d desk_test <<'SQL'
+          db_container="$(docker ps --filter ancestor=postgres:17 --format '{{.ID}}')"
+          docker exec -i "$db_container" psql -v ON_ERROR_STOP=1 -U desk -d desk_test <<'SQL'
           INSERT INTO users (email, name, password_hash, role, blocked)
           VALUES ('fremde-fixture@example.test', '000 Gesperrte Prüfperson', 'synthetischer-testwert', 'member', true);
           SQL
+          test "$(docker exec "$db_container" psql -At -U desk -d desk_test -c "SELECT blocked FROM users ORDER BY name,id LIMIT 1")" = t
           log="$RUNNER_TEMP/kanban-baseline.log"
           if bun test tests/kanban-order.test.ts --test-name-pattern 'Kartenfeld-Voraussetzungen' >"$log" 2>&1; then
             echo "Der bisherige Test hat den erwarteten Fehler nicht reproduziert."
