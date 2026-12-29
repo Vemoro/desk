@@ -3,12 +3,14 @@ import { demoOrigin, guestEmail } from '../demo/public/settings';
 const config = process.argv[2];
 const origin = demoOrigin(process.env.DESK_DEMO_ORIGIN);
 const password = process.env.DESK_DEMO_GUEST_PASSWORD;
-if (!config || !password || new URL(origin).hostname !== 'localhost') {
+const project = process.env.DESK_DEMO_PROBE_PROJECT;
+if (!config || !password || !project || !/^desk-public-demo-check-[a-f0-9]{32}$/.test(project)
+  || process.env.DESK_DEMO_RUNNER !== 'github-hosted' || new URL(origin).hostname !== 'localhost') {
   throw new Error('Die Reset-Prüfung braucht den lokalen Demo-Stack und dessen temporäre Konfiguration.');
 }
 
 const compose = [
-  'docker', 'compose', '--env-file', config, '--project-name', 'desk-public-demo', '-f', 'demo/public/compose.yaml',
+  'docker', 'compose', '--env-file', config, '--project-name', project, '-f', 'demo/public/compose.yaml',
 ];
 
 async function run(command:string[]) {

@@ -8,14 +8,21 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 root="$(pwd -P)"
-project=desk-public-demo
+project="desk-public-demo-check-$(openssl rand -hex 16)"
+export DESK_DEMO_PROBE_PROJECT="$project"
 compose_file="$root/demo/public/compose.yaml"
 label="com.docker.compose.project=$project"
-existing_containers="$(docker ps -aq --filter "label=$label")"
-existing_networks="$(docker network ls -q --filter "label=$label")"
-existing_volumes="$(docker volume ls -q --filter "label=$label")"
-if [[ -n "$existing_containers$existing_networks$existing_volumes" ]]; then
-  echo 'Die Demo-Kandidatenprobe startet nur, wenn der Projektname desk-public-demo frei ist.' >&2
+
+project_is_empty() {
+  local containers networks volumes
+  containers="$(docker ps -aq --filter "label=$label")" || return 1
+  networks="$(docker network ls -q --filter "label=$label")" || return 1
+  volumes="$(docker volume ls -q --filter "label=$label")" || return 1
+  [[ -z "$containers$networks$volumes" ]]
+}
+
+if ! project_is_empty; then
+  echo 'Die Demo-Kandidatenprobe startet nur mit einem freien Compose-Projektnamen.' >&2
   exit 1
 fi
 
@@ -57,7 +64,7 @@ started=false
 cleanup() {
   local status=$?
   if [[ "$started" == true ]]; then
-    if ! own_containers || ! compose down >/dev/null; then
+    if ! own_containers || ! compose down >/dev/null || ! project_is_empty; then
       echo 'Die Demo-Prüfressourcen konnten nicht sicher entfernt werden.' >&2
       status=1
     fi
@@ -75,7 +82,7 @@ check_running_stack() {
     echo 'Der Demo-Stack enthält Container mit abweichender Compose-Datei.' >&2
     return 1
   fi
-  local component id image
+  local component id image mounts expected_mounts
   for component in prepare seed desk gateway; do
     id="$(compose ps --all -q "$component")"
     image="$(docker inspect --format '{{.Image}}' "$id")"
@@ -83,24 +90,39 @@ check_running_stack() {
       echo "Der Demo-Dienst $component nutzt ein anderes Image." >&2
       return 1
     fi
+    if [[ "$component" == seed || "$component" == gateway ]]; then
+      mounts="$(docker inspect --format '{{range .Mounts}}{{println .Type .Source .Destination .RW}}{{end}}' "$id" | awk 'NF' | sort)"
+      expected_mounts="$(printf 'bind %s %s false\n' \
+        "$root/demo/public/$component.ts" "/demo/$component.ts" \
+        "$root/demo/public/settings.ts" /demo/settings.ts | sort)"
+      if [[ "$mounts" != "$expected_mounts" ]]; then
+        echo "Die Demo-Dateien für $component sind nicht passend und schreibgeschützt eingebunden." >&2
+        return 1
+      fi
+    fi
   done
+
   local private="${project}_private" ingress="${project}_ingress"
-  local network_names='{{range $name, $network := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}'
-  local service
+  local network_names='{{range $name, $network := .NetworkSettings.Networks}}{{println $name}}{{end}}'
+  local port_bindings='{{range $port, $entries := .NetworkSettings.Ports}}{{range $entries}}{{println $port .HostIp .HostPort}}{{end}}{{end}}'
+  local service networks ports
   [[ "$(docker network inspect --format '{{.Internal}}' "$private")" == true ]] || {
     echo 'Das private Demo-Netz ist nicht intern.' >&2
     return 1
   }
   for service in db desk; do
     id="$(compose ps -q "$service")"
-    if [[ "$(docker inspect --format "$network_names" "$id")" != "$private" || -n "$(docker port "$id")" ]]; then
+    networks="$(docker inspect --format "$network_names" "$id")"
+    ports="$(docker inspect --format "$port_bindings" "$id")"
+    if [[ "$networks" != "$private" || -n "$ports" ]]; then
       echo "Der Demo-Dienst $service ist nicht auf das interne Netz beschränkt." >&2
       return 1
     fi
   done
   id="$(compose ps -q gateway)"
-  if [[ "$(docker inspect --format "$network_names" "$id" | sort)" != "$ingress"$'\n'"$private" ||
-        "$(docker port "$id")" != '8080/tcp -> 127.0.0.1:4321' ]]; then
+  networks="$(docker inspect --format "$network_names" "$id" | awk 'NF' | sort)"
+  ports="$(docker inspect --format "$port_bindings" "$id")"
+  if [[ "$networks" != "$ingress"$'\n'"$private" || "$ports" != '8080/tcp 127.0.0.1 4321' ]]; then
     echo 'Das Demo-Gateway hat eine unerwartete Netz- oder Portbindung.' >&2
     return 1
   fi

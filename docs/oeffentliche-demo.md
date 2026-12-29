@@ -72,7 +72,7 @@ Wenn der Start fehlschlägt, nimm das Gateway am vorgeschalteten Proxy aus dem R
 
 ## Demo mit einem Containerkandidaten prüfen
 
-Starte in GitHub **Desk-Containerkandidat prüfen** für den gewünschten Branch oder Tag. Gib die vollständige Commit-ID an und aktiviere **Isolierte Demo einschließlich Wiederanlauf prüfen**. Ohne diese Auswahl läuft die reguläre Container-Abnahme. Die Option startet im selben GitHub-gehosteten Linux-Job die Vorschau mit dem bereits geprüften lokalen Image. Sie verwendet einen freien Demo-Projektnamen, temporäre Zugangsdaten und einen Gateway-Port auf Loopback. Nach HTTP- und Chromium-Prüfung startet sie nur die Demo-Datenbank neu. Anschließend prüft sie den Reset, die Ablehnung der alten Gastsitzung sowie einen frischen Login mit den Musteraufträgen.
+Starte in GitHub **Desk-Containerkandidat prüfen** für den gewünschten Branch oder Tag. Gib die vollständige Commit-ID an und aktiviere **Isolierte Demo einschließlich Wiederanlauf prüfen**. Ohne diese Auswahl läuft die reguläre Container-Abnahme. Die Option startet im selben GitHub-gehosteten Linux-Job die Vorschau mit dem bereits geprüften lokalen Image. Sie erzeugt dafür einen eigenen Compose-Projektnamen und verwendet temporäre Zugangsdaten und einen Gateway-Port auf Loopback. Nach HTTP- und Chromium-Prüfung startet sie nur die Demo-Datenbank neu. Anschließend prüft sie den Reset, die Ablehnung der alten Gastsitzung sowie einen frischen Login mit den Musteraufträgen.
 
 Diese Abnahme prüft den Kandidaten in GitHub. Separater Demo-Host, öffentliche Origin, TLS-Proxy, Zugriffslimits und Ressourcen bleiben Gegenstand der späteren Host-Freigabe. [Container-Abnahme](release-abnahme.md#vorgebaute-images-prüfen)
 ## Abnahme vor einer öffentlichen Freigabe
