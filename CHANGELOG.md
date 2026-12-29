@@ -41,6 +41,10 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 - Öffne die Geräteausgabe, Geräterückgabe oder den Materialverbrauch direkt aus der Projektreservierung. Desk lädt die Reservierung und zeigt die aktuell buchbare Menge. Rückgaben lassen sich auch bei freigegebenen Reservierungen vorbereiten.
 - Springe aus einer Lagerbewegung direkt zur zugehörigen Projektreservierung.
 
+### Installation
+
+- Richte die optionale Zammad-Anbindung für den eigenständigen Compose-Start in `.env.selfhost` ein. Der Desk-Container übernimmt HTTPS-Basisadresse und API-Token. Die optionale Gruppe gilt für neu angelegte Tickets. [Zammad-Anbindung](docs/installation.md#b--bestehende-zammad-instanz-anbinden)
+
 ### Aktualisierung
 
 Sichere die PostgreSQL-Datenbank und die Laufzeitkonfiguration. Wende vor dem Start mit `bun run migrate` im Quellcheckout oder `bun scripts/migrate.ts` im Laufzeit-Image die Migrationen `022_kanban_checklist_requests.sql`, `023_warehouse_transfers.sql`, `024_stock_minimums.sql`, `025_stock_counts.sql`, `026_calculation_copy_requests.sql` und `027_calculation_line_history.sql` an. Vorhandene Kalkulationspositionen bleiben erhalten. Die Verlaufseinträge beginnen mit Änderungen nach dem Update. Vorgangsbelege erkennen einen wiederholten Sendeversuch für bereits gespeicherte Kanban- oder Kalkulationsübernahmen. Für den Rückwechsel zu 0.4.0.0 verwende die passende Vorab-Sicherung. [Installation](docs/installation.md) · [Sicherung und Wiederanlauf](docs/sicherung.md)

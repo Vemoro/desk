@@ -19,6 +19,7 @@ db_volume=
 desk_container=
 network=
 active_pid=
+compose_config=
 run_step() {
   local result=0
   "$@" <&0 &
@@ -41,6 +42,7 @@ cleanup() {
   fi
   if [[ -n "$db_container" ]]; then docker rm -fv "$db_container" >/dev/null || cleanup_failed=1; fi
   if [[ -n "$db_volume" ]]; then docker volume rm "$db_volume" >/dev/null || cleanup_failed=1; fi
+  if [[ -n "$compose_config" ]]; then rm -f "$compose_config" || cleanup_failed=1; fi
   if [[ -n "$network" ]]; then docker network rm "$network" >/dev/null || cleanup_failed=1; fi
   if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]] && docker image inspect "$image" >/dev/null 2>&1; then
     docker image rm "$image" >/dev/null || cleanup_failed=1
@@ -54,6 +56,32 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+compose_config="$(mktemp)"
+cat > "$compose_config" <<'ENV'
+DESK_ORIGIN=http://localhost:3000
+DESK_DB_PASSWORD=synthetisches-db-passwort
+DESK_AUTH_SECRET=synthetisches-auth-secret
+DESK_PROXY_NETWORK=desk-runtime-proxy-config
+ZAMMAD_URL=https://zammad.example.test
+ZAMMAD_TOKEN=synthetischer-testwert
+ZAMMAD_GROUP=Muster-Service
+ENV
+(
+  unset DESK_ORIGIN DESK_PORT DESK_DB_PASSWORD DESK_AUTH_SECRET DESK_PROXY_NETWORK ZAMMAD_URL ZAMMAD_TOKEN ZAMMAD_GROUP
+  files=(-f compose.selfhost.yaml)
+  for access in host proxy; do
+    if [[ "$access" == proxy ]]; then files+=(-f compose.selfhost.proxy.yaml); fi
+    docker compose --env-file "$compose_config" "${files[@]}" -p "$project" config --format json | bun -e '
+      const env=(await Bun.stdin.json()).services.desk.environment;
+      if (env.ZAMMAD_URL!=="https://zammad.example.test" || env.ZAMMAD_TOKEN!=="synthetischer-testwert" ||
+          env.ZAMMAD_GROUP!=="Muster-Service") {
+        console.error("Die Compose-Konfiguration muss die optionalen Zammad-Werte an Desk weitergeben.");
+        process.exit(1);
+      }
+    '
+  done
+)
 
 if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]]; then
   source_path="code.example.test/desk/$commit.tar.gz"
