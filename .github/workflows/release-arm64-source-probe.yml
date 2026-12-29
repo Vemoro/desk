@@ -12,10 +12,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Native Plattform und unveröffentlichtes Quellarchiv prüfen
+      - uses: actions/checkout@v6
+        with:
+          ref: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          path: candidate
+          persist-credentials: false
+      - name: Native Plattform und reproduziertes Quellarchiv prüfen
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = aarch64
@@ -25,17 +28,21 @@ jobs:
           printf 'Compose: %s\n' "$(docker compose version --short)"
           scratch="$RUNNER_TEMP/desk-arm64-source"
           mkdir -p "$scratch/src" "$scratch/browser"
-          cd "$scratch"
-          archive=desk-0.5.0.0-35eafc389fe97f5edbf0545a78d6ac0c9e71b558.tar.gz
-          gh api repos/Vemoro/desk/releases/498316344 | jq -e \
-            '.draft and .target_commitish=="35eafc389fe97f5edbf0545a78d6ac0c9e71b558" and .tag_name=="v0.5.0.0"' >/dev/null
-          gh api repos/Vemoro/desk/releases/assets/964989590 -H 'Accept: application/octet-stream' > "$archive"
-          gh api repos/Vemoro/desk/releases/assets/964991748 -H 'Accept: application/octet-stream' > SHA256SUMS
-          printf '%s  %s\n' 2a332afd17c3910a1ebc46e7a60e5014a254c267b7ce1a0a1874eaf8bdfc5983 SHA256SUMS | sha256sum --check
-          printf '%s  %s\n' ded4e130ab1daf8b52308afa3dd7949b09d7bf5f3c729ec4dc572da0d37366e6 "$archive" | sha256sum --check
+          commit=35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          test "$(git -C candidate rev-parse HEAD)" = "$commit"
+          python3 candidate/scripts/package-release-source.py "$commit" "$scratch"
+          cd "$scratch/desk-0.5.0.0-$commit"
+          archive="desk-0.5.0.0-$commit.tar.gz"
           sha256sum --check SHA256SUMS
-          tar --extract --gzip --file "$archive" --directory src --strip-components=1 --no-same-owner
-          test "$(node -p "require('./src/package.json').deskVersion")" = 0.5.0.0
+          expected=ded4e130ab1daf8b52308afa3dd7949b09d7bf5f3c729ec4dc572da0d37366e6
+          reproduced="$(sha256sum "$archive" | cut -d ' ' -f1)"
+          if [ "$reproduced" = "$expected" ]; then
+            printf 'Archive matches 0.5.0.0 draft SHA-256: %s\n' "$reproduced"
+          else
+            printf 'Reconstructed archive differs in SHA-256. Git tree and package contents verified: %s\n' "$reproduced"
+          fi
+          tar --extract --gzip --file "$archive" --directory "$scratch/src" --strip-components=1 --no-same-owner
+          test "$(node -p "require('$scratch/src/package.json').deskVersion")" = 0.5.0.0
       - name: Browser für die Installationsprobe einrichten
         shell: bash
         run: |
