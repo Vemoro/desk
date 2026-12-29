@@ -1,7 +1,7 @@
 name: Desk-Releasekandidat 0.5.0.0 nativ auf Linux ARM64 installieren
 on:
   push:
-    branches: [test/arm64-release-0500-source]
+    branches: [test/arm64-release-0500-source-recovery]
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          ref: 3e3ae0715b558d35fc743d486ec8c38434a0be87
           path: candidate
           persist-credentials: false
       - name: Native Plattform und reproduziertes Quellarchiv prüfen
@@ -28,19 +28,17 @@ jobs:
           printf 'Compose: %s\n' "$(docker compose version --short)"
           scratch="$RUNNER_TEMP/desk-arm64-source"
           mkdir -p "$scratch/src" "$scratch/browser"
-          commit=35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          commit=3e3ae0715b558d35fc743d486ec8c38434a0be87
           test "$(git -C candidate rev-parse HEAD)" = "$commit"
           python3 candidate/scripts/package-release-source.py "$commit" "$scratch"
           cd "$scratch/desk-0.5.0.0-$commit"
           archive="desk-0.5.0.0-$commit.tar.gz"
           sha256sum --check SHA256SUMS
-          expected=ded4e130ab1daf8b52308afa3dd7949b09d7bf5f3c729ec4dc572da0d37366e6
+          printf '%s  %s\n' 02f2aedd510a1339f04af636f07e8fdc61fb32b25584777b66bccc1b9d862da9 SHA256SUMS | sha256sum --check
+          expected=273f956b9bfe302e331b4ccee364e94b3c2d0242b759d57cb3ff35bfd104807d
           reproduced="$(sha256sum "$archive" | cut -d ' ' -f1)"
-          if [ "$reproduced" = "$expected" ]; then
-            printf 'Archive matches 0.5.0.0 draft SHA-256: %s\n' "$reproduced"
-          else
-            printf 'Reconstructed archive differs in SHA-256. Git tree and package contents verified: %s\n' "$reproduced"
-          fi
+          test "$reproduced" = "$expected"
+          printf 'Archive matches 0.5.0.0 draft SHA-256: %s\n' "$reproduced"
           tar --extract --gzip --file "$archive" --directory "$scratch/src" --strip-components=1 --no-same-owner
           test "$(node -p "require('$scratch/src/package.json').deskVersion")" = 0.5.0.0
       - name: Browser für die Installationsprobe einrichten
@@ -58,7 +56,7 @@ jobs:
           scratch="$RUNNER_TEMP/desk-arm64-source"
           cd "$scratch/src"
           unset DOCKER_DEFAULT_PLATFORM PLATFORM
-          export DESK_BUILD_COMMIT=35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          export DESK_BUILD_COMMIT=3e3ae0715b558d35fc743d486ec8c38434a0be87
           export DESK_SOURCE_URL=https://github.com/Vemoro/desk/tree/$DESK_BUILD_COMMIT
           export DESK_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
           export DESK_ORIGIN="http://127.0.0.1:$DESK_PORT"
