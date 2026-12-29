@@ -15,7 +15,13 @@ if [[ "$env_file" = "$repo"/* ]]; then
   exit 2
 fi
 
-project='desk-public-demo'
+project="${DESK_DEMO_PROBE_PROJECT:-desk-public-demo}"
+if [[ "$project" != desk-public-demo ]]; then
+  if [[ "${DESK_DEMO_RUNNER:-}" != github-hosted || ! "$project" =~ ^desk-public-demo-check-[a-f0-9]{32}$ ]]; then
+    echo 'Ein abweichender Demo-Projektname ist nur für die isolierte Kandidatenprobe vorgesehen.' >&2
+    exit 2
+  fi
+fi
 compose_file="$directory/compose.yaml"
 compose=(docker compose --project-name "$project" --file "$compose_file" --env-file "$env_file")
 exec 9>"$env_file.reset.lock"
