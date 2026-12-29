@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { downloadBlob, euros, type Row } from './client';
 import { csvFile, csvText } from './csv';
+import { CostReference, costSourceLabel } from './haben-cost-details';
 import { Field } from './field';
 import { ListEmpty } from './list-page';
 import type { Data } from './projects';
@@ -49,19 +50,20 @@ export function Controlling({project,data,run}:{project:Row;data:Data;run:Run}) 
           <Field label="Kostenquelle filtern">{props=><select {...props} value={selectedSource}
             onChange={event=>setSource(event.currentTarget.value)}>
             <option value="">Alle Quellen</option>
-            {sources.map(value=><option key={value} value={value}>{value}</option>)}
+            {sources.map(value=><option key={value} value={value}>{value==='haben-api'?costSourceLabel(value):value}</option>)}
           </select>}</Field>
         </div>
         <button className="project-cost-reset" type="button" disabled={!query && !selectedSource}
           onClick={()=>{setSource('');clearSearch();}}>
           Filter zurücksetzen
         </button>
+        {sources.includes('haben-api') && <p className="subtle">Haben liefert gebuchten Aufwand, einschließlich Gegenbuchungen.</p>}
         <ManualCostForm projectId={project.id} run={run}/></div>
       {term && costs.length>0 && !visibleCosts.length
         ? <ListEmpty action={<button type="button" onClick={clearSearch}>Suche leeren</button>}>
           Keine Belege für diese Filter.
         </ListEmpty>
-        : <Table numeric={[3]} headers={['Belegreferenz','Bezeichnung','Quelle','Netto']} rows={visibleCosts.map((row)=>({key:row.id,cells:[row.reference,row.name,row.source,euros(row.cents)]}))}/>}
+        : <Table numeric={[3]} headers={['Belegreferenz','Bezeichnung','Quelle','Netto']} rows={visibleCosts.map((row)=>({key:row.id,cells:[<CostReference row={row} run={run}/>,row.name,row.source==='haben-api'?costSourceLabel(row.source):row.source,euros(row.cents)]}))}/>}
       {filterActive&&visibleCosts.length>0&&<div className="panel-body">
         <output>Summe der sichtbaren Belege <strong className="cost-subtotal">{euros(visibleCosts.reduce((sum,row)=>sum+row.cents,0))}</strong></output>
       </div>}

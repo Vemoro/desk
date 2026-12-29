@@ -10,13 +10,10 @@ import { projectChoices } from './object-choice';
 import { ManualCostForm } from './manual-cost-form';
 import { assignmentLabel, CostAssignmentReview, CostProjectChoice, useCostAssignments } from './cost-assignments';
 
-const costSources=new Map([['manual','Manuell'],['haben-export','Haben-Export'],['demo','Demo']]);
+import { CostReference, costSourceLabel } from './haben-cost-details';
+import { HabenCostImport } from './haben-cost-import';
 
-function costSourceLabel(source:string) {
-  return costSources.get(source)??`„${source}“`;
-}
-
-export function Costs({data,run}:{data:Data;run:Run}) {
+export function Costs({data,run,habenCosts}:{data:Data;run:Run;habenCosts:boolean}) {
   const [query,setQuery]=useState('');
   const [source,setSource]=useState('');
   const [assignment,setAssignment]=useState('');
@@ -51,7 +48,8 @@ export function Costs({data,run}:{data:Data;run:Run}) {
 
   return <Panel title="Belege und Zuordnung" action={<span className="subtle" role="status">
     {visibleCosts.length} von {data.costs.length} {data.costs.length===1?'Beleg':'Belegen'}
-  </span>}><div className="panel-body compact-actions">
+  </span>}><div className={habenCosts?'panel-body compact-actions haben-cost-actions':'panel-body compact-actions'}>
+    {habenCosts && <HabenCostImport projects={choices} run={run}/>}
     <CostImport run={run}/>
     <ManualCostForm projects={choices} run={run}/>
   </div><div className="panel-body form-grid">
@@ -74,7 +72,7 @@ export function Costs({data,run}:{data:Data;run:Run}) {
         }} onDismiss={()=>{dismiss(row.id);assignmentFilter.current?.focus();}}/>
     </div>;
   })}{visibleCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={visibleCosts.map(row=>({key:row.id,cells:[
-    row.reference,row.name,costSourceLabel(row.source),euros(row.cents),
+    <CostReference row={row} run={run}/>,row.name,costSourceLabel(row.source),euros(row.cents),
     <span className="cost-center-value">{row.cost_center?.trim() ? row.cost_center : '–'}</span>,
     hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
       onFocus={event=>{focusedAssignment.current=event.currentTarget;}}
