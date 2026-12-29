@@ -25,3 +25,22 @@
     grid-template-columns:repeat(3,minmax(0,1fr));
   }
 }
+
+.haben-cost-pages {
+  position:sticky;
+  inset-block-start:0;
+  z-index:1;
+  padding-block:4px;
+  background:var(--paper);
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 16px;
+  margin-block:8px;
+}
+.haben-cost-pages .actions {
+  margin:0;
+}
+.haben-cost-progress p {
+  margin-block:8px;
+}
