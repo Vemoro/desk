@@ -94,11 +94,11 @@ async function advanceDay(session:AdminSession, id:string, signal:AbortSignal) {
         [id,page.nextCursor,JSON.stringify(costs)]);
       return summary(current,costs.length);
     }
-    return finishDay(query,session,current,costs);
+    return finishDay(query,session,current,costs,signal);
   });
 }
 
-async function finishDay(query:Query, session:AdminSession, day:Day, costs:z.infer<typeof habenCostLine>[]) {
+async function finishDay(query:Query, session:AdminSession, day:Day, costs:z.infer<typeof habenCostLine>[], signal:AbortSignal) {
   const range = {from:day.day_text,to:day.day_text};
   const feed = {origin:day.origin,dimension:day.dimension,costs};
   if (day.phase === 'prepare') {
@@ -111,9 +111,12 @@ async function finishDay(query:Query, session:AdminSession, day:Day, costs:z.inf
   }
   if (!day.revision) throw staleDay();
   const {imported} = await confirmLockedHabenCostFeed(query,{...range,revision:day.revision},session.accountId,session.sessionId,feed);
-  await query.unsafe(`
+  signal.throwIfAborted();
+  const completed = await first(query,`
     UPDATE haben_cost_day_previews SET phase='done',cursor=NULL,lines='[]',revision=NULL,imported=$2 WHERE id=$1
+      AND expires_at>clock_timestamp() RETURNING id
   `,[day.id,imported]);
+  if (!completed) throw staleDay();
   return summary({...day,phase:'done',imported},imported);
 }
 

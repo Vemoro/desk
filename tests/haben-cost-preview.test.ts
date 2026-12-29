@@ -490,24 +490,33 @@ test.each([1500,1501])('Tagesvorschau prüft die Grenze bei %i Zeilen ohne Koste
   });
 },20_000);
 
-test('Eine während der Importsperre abgelaufene Tagesvorschau schreibt keine Kosten',async()=>{
+test.each(['Importsperre','Projektzeilensperre'])('Eine während der %s abgelaufene Tagesvorschau schreibt keine Kosten',async lock=>{
   const admin = await session((await account('admin')).email);
+  const center = crypto.randomUUID();
+  const contact = await saveCore('contacts',{name:'Muster Auftragsservice'}) as {id:string};
+  const project = await saveCore('projects',{name:'Muster Büroinstallation',contact_id:contact.id,cost_center:center}) as {id:string};
   const lines = numberedLines(1);
+  lines[0].costCenters.kost2 = center;
+  const importLock = lock === 'Importsperre';
   await withHaben(request=>serveDay(lines,request),async()=>{
     const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
     await finishDaySteps(admin,start,1);
     await dayStep(admin,{action:'confirm',id:start.id});
     let pending:Promise<Response>|undefined;
     await db.begin(async blocker=>{
-      await blocker.unsafe('SELECT pg_advisory_xact_lock(61714,1)');
-      await db.unsafe(`UPDATE haben_cost_day_previews SET expires_at=clock_timestamp()+interval '3 seconds' WHERE id=$1`,[start.id]);
+      if (importLock) await blocker.unsafe('SELECT pg_advisory_xact_lock(61714,1)');
+      else await blocker.unsafe('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[project.id]);
+      await db.unsafe(`UPDATE haben_cost_day_previews SET expires_at=clock_timestamp()+interval '5 seconds' WHERE id=$1`,[start.id]);
       pending = call('/integrations/haben/costs/day',{action:'advance',id:start.id},admin);
-      const deadline = Date.now()+2500;
+      const deadline = Date.now()+4500;
       do {
-        const waiter = await first(db,`SELECT 1 FROM pg_locks WHERE locktype='advisory'
-          AND classid=61714 AND objid=1 AND objsubid=2 AND NOT granted`);
+        const waiter = importLock
+          ? await first(db,`SELECT 1 FROM pg_locks WHERE locktype='advisory'
+            AND classid=61714 AND objid=1 AND objsubid=2 AND NOT granted`)
+          : await first(db,`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+            AND query LIKE 'SELECT id,cost_center FROM projects WHERE cost_center IN%'`);
         if (waiter) break;
-        if (Date.now()>=deadline) throw new Error('Bestätigung wartete nicht auf die gehaltene Importsperre.');
+        if (Date.now()>=deadline) throw new Error('Bestätigung wartete nicht auf die gehaltene Sperre.');
         await Bun.sleep(20);
       } while (true);
       await blocker.unsafe(`SELECT pg_sleep(GREATEST(0,EXTRACT(EPOCH FROM expires_at-clock_timestamp()))+0.01)
