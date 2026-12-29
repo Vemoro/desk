@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { HabenCostLine } from '../server/haben-cost-preview-contract';
 import { api, calendarDate, euros, type Row } from './client';
-import { FormDialog, noWrite, type Run } from './widgets';
+import { FormDialog, noWrite, Table, type Run } from './widgets';
 
 const sourceLabels=new Map([['manual','Manuell'],['haben-export','Haben-Export'],['haben-api','Haben-Aufwand'],['demo','Demo']]);
 
