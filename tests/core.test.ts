@@ -667,7 +667,10 @@ describe('API und Integrationen',()=>{
   test('Unklaren Zammad-Versand im Verlauf wiederfinden, ohne erneut zu senden',async()=>{
     const { send,reviewOutgoing }=await import('../src/server/zammad');
     const data=await fixture(saveCore,'Zammad-Verlauf');
-    let article: {id:number;body:string}|undefined;
+    const ticketId=Math.floor(Math.random()*1_000_000)+100;
+    let article: {id:number;ticket_id:number;type:string;sender:string;internal:boolean;body:string}|undefined;
+    let includeSentArticle=false;
+    let sentArticleInternal=false;
     let sends=0;
     let remoteMode:'unknown'|'reject'|'accept'='unknown';
     const service=Bun.serve({port:0,hostname:'127.0.0.1', async fetch(request){
@@ -677,10 +680,15 @@ describe('API und Integrationen',()=>{
         expect(incoming.attachments).toHaveLength(1);
         if(remoteMode==='reject') return new Response('Rejected',{status:422});
         if(remoteMode==='accept') return Response.json({id:43},{status:201});
-        article={id:42,body:incoming.body};
+        article={id:42,ticket_id:ticketId,type:'email',sender:'Agent',internal:false,body:incoming.body};
         return new Response('Gateway timeout',{status:504});
       }
-      return Response.json(article?[article]:[]);
+      if (!article) return Response.json([]);
+      const quoted=[
+        {...article,id:44,sender:'Customer'},
+        {...article,id:45,type:'note',internal:true},
+      ];
+      return Response.json(includeSentArticle ? [...quoted,{...article,internal:sentArticleInternal}] : quoted);
     }});
     const priorUrl=process.env.ZAMMAD_URL;
     const priorToken=process.env.ZAMMAD_TOKEN;
@@ -689,16 +697,27 @@ describe('API und Integrationen',()=>{
       const revision=crypto.randomUUID();
       await db.unsafe(`UPDATE projects SET zammad_ticket_id=$1,zammad_ticket_origin=$3,
         zammad_ticket_revision=$4 WHERE id=$2`,
-        [Math.floor(Math.random()*1_000_000)+100,data.project,service.url.origin,revision]);
-      const id=crypto.randomUUID();
-      const message={id,revision,recipient:'muster@example.test',subject:'Musterangebot',body:'Angebot anbei',
+        [ticketId,data.project,service.url.origin,revision]);
+      const message={revision,recipient:'muster@example.test',subject:'Musterangebot',body:'Angebot anbei',
         attachment:{name:'angebot.pdf',data:Buffer.from('%PDF-1.7').toString('base64')}};
       const attemptedAt=(id:string)=>first<{value:string}>(db,'SELECT attempted_at::text AS value FROM outgoing WHERE id=$1',[id]);
-      expect(await send(data.project,message)).toMatchObject({status:'unknown'});
-      const originalTime=required(await attemptedAt(id));
-      expect(await reviewOutgoing(data.project,id,true,revision)).toMatchObject({status:'sent'});
-      expect(sends).toBe(1);
-      expect(await attemptedAt(id)).toEqual(originalTime);
+      for (const internal of [false,true]) {
+        const id=crypto.randomUUID();
+        const expectedSends=sends+1;
+        includeSentArticle=false;
+        expect(await send(data.project,{...message,id})).toMatchObject({status:'unknown'});
+        expect(await reviewOutgoing(data.project,id,false,revision)).toMatchObject({status:'unknown'});
+        await expect(reviewOutgoing(data.project,id,true,revision)).rejects.toMatchObject({status:409});
+        expect(sends).toBe(expectedSends);
+        if (internal) await db.unsafe("UPDATE outgoing SET attempted_at=now()-interval '2 minutes' WHERE id=$1",[id]);
+        const originalTime=required(await attemptedAt(id));
+        sentArticleInternal=internal;
+        includeSentArticle=true;
+        expect(await reviewOutgoing(data.project,id,true,revision)).toMatchObject({status:'sent'});
+        expect(await first(db,'SELECT article_id FROM outgoing WHERE id=$1',[id])).toEqual({article_id:42});
+        expect(sends).toBe(expectedSends);
+        expect(await attemptedAt(id)).toEqual(originalTime);
+      }
       remoteMode='reject';
       const rejected={...message,id:crypto.randomUUID()};
       expect(await send(data.project,rejected)).toMatchObject({status:'failed'});
@@ -706,7 +725,7 @@ describe('API und Integrationen',()=>{
       const failedTime=required(await attemptedAt(rejected.id));
       remoteMode='accept';
       expect(await reviewOutgoing(data.project,rejected.id,true,revision)).toMatchObject({status:'sent'});
-      expect(sends).toBe(3);
+      expect(sends).toBe(4);
       expect(required(await attemptedAt(rejected.id)).value).not.toBe(failedTime.value);
     } finally {
       if(priorUrl===undefined)delete process.env.ZAMMAD_URL; else process.env.ZAMMAD_URL=priorUrl;
