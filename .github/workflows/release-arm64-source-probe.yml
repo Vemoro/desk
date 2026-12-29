@@ -1,7 +1,7 @@
-name: Desk-Releasekandidat 0.5.0.0 nativ auf Linux ARM64 installieren
+name: Desk-Upgrade und Wiederanlauf nativ auf Linux ARM64 prüfen
 on:
   push:
-    branches: [test/arm64-release-0500-source]
+    branches: [test/arm64-release-0500-upgrade]
 permissions:
   contents: read
 jobs:
@@ -27,22 +27,24 @@ jobs:
           printf 'Docker Engine: %s\n' "$(docker version --format '{{.Server.Version}}')"
           printf 'Compose: %s\n' "$(docker compose version --short)"
           scratch="$RUNNER_TEMP/desk-arm64-source"
-          mkdir -p "$scratch/src" "$scratch/browser"
+          mkdir -p "$scratch/src" "$scratch/old" "$scratch/browser"
           commit=35eafc389fe97f5edbf0545a78d6ac0c9e71b558
           test "$(git -C candidate rev-parse HEAD)" = "$commit"
           python3 candidate/scripts/package-release-source.py "$commit" "$scratch"
           cd "$scratch/desk-0.5.0.0-$commit"
           archive="desk-0.5.0.0-$commit.tar.gz"
           sha256sum --check SHA256SUMS
-          expected=ded4e130ab1daf8b52308afa3dd7949b09d7bf5f3c729ec4dc572da0d37366e6
-          reproduced="$(sha256sum "$archive" | cut -d ' ' -f1)"
-          if [ "$reproduced" = "$expected" ]; then
-            printf 'Archive matches 0.5.0.0 draft SHA-256: %s\n' "$reproduced"
-          else
-            printf 'Reconstructed archive differs in SHA-256. Git tree and package contents verified: %s\n' "$reproduced"
-          fi
+          printf '%s  %s\n' ded4e130ab1daf8b52308afa3dd7949b09d7bf5f3c729ec4dc572da0d37366e6 "$archive" | sha256sum --check
           tar --extract --gzip --file "$archive" --directory "$scratch/src" --strip-components=1 --no-same-owner
           test "$(node -p "require('$scratch/src/package.json').deskVersion")" = 0.5.0.0
+          cd "$scratch/old"
+          old_archive=desk-0.4.0.0-4346629ae39734bd92fb2bdc68805db318cab15c.tar.gz
+          base=https://github.com/Vemoro/desk/releases/download/v0.4.0.0
+          curl --fail --silent --show-error --location --retry 2 "$base/$old_archive" -o "$old_archive"
+          printf '%s  %s\n' edc691652c75a60236b09b891853428c60124328cb634ac73423d74a2a4f4730 "$old_archive" | sha256sum --check
+          tar --extract --gzip --file "$old_archive" --strip-components=1 --no-same-owner
+          rm "$old_archive"
+          test "$(node -p "require('./package.json').deskVersion")" = 0.4.0.0
       - name: Browser für die Installationsprobe einrichten
         shell: bash
         run: |
@@ -51,66 +53,5 @@ jobs:
           npm --prefix "$browser" install --ignore-scripts --no-audit --no-fund @playwright/test@1.59.0
           "$browser/node_modules/.bin/playwright" install --with-deps chromium
           cp .github/desk-arm64-browser.mjs "$browser/check.mjs"
-      - name: Compose-Installation, Browseranmeldung und Wiederanlauf
-        shell: bash
-        run: |
-          set -euo pipefail
-          scratch="$RUNNER_TEMP/desk-arm64-source"
-          cd "$scratch/src"
-          unset DOCKER_DEFAULT_PLATFORM PLATFORM
-          export DESK_BUILD_COMMIT=35eafc389fe97f5edbf0545a78d6ac0c9e71b558
-          export DESK_SOURCE_URL=https://github.com/Vemoro/desk/tree/$DESK_BUILD_COMMIT
-          export DESK_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
-          export DESK_ORIGIN="http://127.0.0.1:$DESK_PORT"
-          export DESK_PROBE_PROJECT_FILE="$scratch/project.json"
-          DESK_DB_PASSWORD="$(openssl rand -hex 24)"
-          DESK_AUTH_SECRET="$(openssl rand -hex 32)"
-          export DESK_ADMIN_PASSWORD="$(openssl rand -hex 24)"
-          for secret in "$DESK_DB_PASSWORD" "$DESK_AUTH_SECRET" "$DESK_ADMIN_PASSWORD"; do
-            echo "::add-mask::$secret"
-          done
-          umask 077
-          sed -e "s|^DESK_ORIGIN=.*|DESK_ORIGIN=$DESK_ORIGIN|" \
-              -e "s/^DESK_PORT=.*/DESK_PORT=$DESK_PORT/" \
-              -e "s/^DESK_DB_PASSWORD=.*/DESK_DB_PASSWORD=$DESK_DB_PASSWORD/" \
-              -e "s/^DESK_AUTH_SECRET=.*/DESK_AUTH_SECRET=$DESK_AUTH_SECRET/" \
-              .env.selfhost.example > .env.selfhost
-          project="desk-arm0500-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          desk_compose() {
-            docker compose --env-file .env.selfhost -f compose.selfhost.yaml -p "$project" "$@"
-          }
-          teardown() {
-            status=$?
-            if [ "$status" -ne 0 ]; then
-              desk_compose ps -a || true
-              desk_compose logs --no-color --tail 20 desk db || true
-            fi
-            desk_compose down --volumes --remove-orphans || status=1
-            if [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$project")" ]; then status=1; fi
-            exit "$status"
-          }
-          trap teardown EXIT
-          desk_compose config --quiet
-          desk_compose build desk
-          desk_compose up -d --wait db
-          desk_compose run --rm desk bun scripts/migrate.ts
-          desk_compose run --rm -e DESK_ADMIN_PASSWORD desk bun scripts/admin.ts admin@example.test 'Muster Auftragsservice'
-          desk_compose up -d --wait --wait-timeout 60 desk
-          for service in db desk; do
-            container=$(desk_compose ps -q "$service")
-            image=$(docker inspect --format '{{.Image}}' "$container")
-            platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")
-            printf '%s: %s (%s)\n' "$service" "$platform" "$image"
-            test "$platform" = linux/arm64
-          done
-          db_id=$(desk_compose ps -q db)
-          volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$db_id")
-          test "$volume" = "${project}_postgres"
-          node "$scratch/browser/check.mjs" create
-          desk_compose stop desk db
-          desk_compose up -d --wait db
-          desk_compose up -d --wait --wait-timeout 60 --no-build desk
-          new_volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' "$(desk_compose ps -q db)")
-          test "$new_volume" = "$volume"
-          node "$scratch/browser/check.mjs" restart
-          printf 'Desk %s source archive: native installation and persistence passed.\n' 0.5.0.0
+      - name: Upgrade und Wiederanlauf mit getrennten Testvolumes
+        run: bash .github/desk-arm64-upgrade.sh "$RUNNER_TEMP/desk-arm64-source"

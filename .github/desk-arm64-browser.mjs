@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
 
 const action = process.argv[2];
-assert.ok(action === 'create' || action === 'restart');
+assert.ok(['create', 'upgrade', 'rollback'].includes(action));
 const baseURL = process.env.DESK_ORIGIN;
 const password = process.env.DESK_ADMIN_PASSWORD;
 const projectFile = process.env.DESK_PROBE_PROJECT_FILE;
@@ -43,18 +43,41 @@ try {
     const contact = contacts.find(row => row.name === contactName);
     assert.ok(contact?.id);
     const project = { id: page.url().split('/').at(-1), contact_id: contact.id, name: title };
-    await writeFile(projectFile, JSON.stringify(project), { mode: 0o600, flag: 'wx' });
-    console.log('Browser sign-in, contact and project creation passed.');
+    async function create(path, data) {
+      const response = await context.request.post('/api/v1/' + path, { data, headers: { Origin: baseURL } });
+      assert.equal(response.status(), 201, path);
+      return response.json();
+    }
+    const location = await create('locations', { name: 'Musterlager ARM64' });
+    const item = await create('items', { name: 'Musterband ARM64', code: 'ARM-BAND', kind: 'consumable' });
+    const movement = await create('movements', {
+      action: 'receive', item_id: item.id, location_id: location.id, project_id: project.id,
+      quantity: 12, delivery_reference: 'ARM64-MUSTER-01',
+    });
+    const stock = await context.request.get('/api/v1/stock').then(response => response.json());
+    const balance = stock.find(row => row.item_id === item.id && row.location_id === location.id);
+    assert.deepEqual(balance, { item_id: item.id, location_id: location.id, physical: 12, reserved: 0, free: 12 });
+    await writeFile(projectFile, JSON.stringify({ project, balance, movementId: movement.id }), { mode: 0o600, flag: 'wx' });
+    console.log('0.4.0.0 initial browser sign-in, synthetic project and warehouse receipt passed.');
   } else {
     const expected = JSON.parse(await readFile(projectFile, 'utf8'));
     await page.getByRole('button', { name: 'Projekte', exact: true }).first().click();
     await page.getByRole('button', { name: title, exact: true }).click();
     await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-    const response = await context.request.get('/api/v1/projects/' + expected.id);
+    const response = await context.request.get('/api/v1/projects/' + expected.project.id);
     assert.equal(response.status(), 200);
     const saved = await response.json();
-    assert.deepEqual({ id: saved.id, contact_id: saved.contact_id, name: saved.name }, expected);
-    console.log('Fresh browser sign-in and persisted contact/project association passed.');
+    assert.deepEqual({ id: saved.id, contact_id: saved.contact_id, name: saved.name }, expected.project);
+    const stock = await context.request.get('/api/v1/stock').then(response => response.json());
+    const balance = stock.find(row => row.item_id === expected.balance.item_id && row.location_id === expected.balance.location_id);
+    assert.deepEqual(balance, expected.balance);
+    const movements = await context.request.get('/api/v1/movements').then(response => response.json());
+    const receipt = movements.find(row => row.id === expected.movementId);
+    assert.equal(receipt.action, 'receive');
+    assert.equal(receipt.project_id, expected.project.id);
+    assert.equal(receipt.quantity, 12);
+    assert.equal(receipt.delivery_reference, 'ARM64-MUSTER-01');
+    console.log(action + ': browser sign-in, project, contact, warehouse receipt and stock passed.');
   }
 } finally {
   await browser.close();
