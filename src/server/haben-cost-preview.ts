@@ -61,7 +61,9 @@ async function readHabenCosts(client: CostClient, range: HabenCostPreviewInput, 
       result.push(row);
     }
     if (result.length > costBatchLimit) {
-      throw new DeskError(400, 'Der Zeitraum umfasst mehr als 500 Ist-Kosten-Zeilen. Wähle einen kürzeren Zeitraum.');
+      throw new DeskError(400, range.from === range.to
+        ? 'Der Buchungstag umfasst mehr als 500 Ist-Kosten-Zeilen. Verwende den schrittweisen Tagesabruf.'
+        : 'Der Zeitraum umfasst mehr als 500 Ist-Kosten-Zeilen. Wähle einen kürzeren Zeitraum oder einen einzelnen Buchungstag für den schrittweisen Abruf.');
     }
     if (page.nextCursor === null) return result;
     after = page.nextCursor;

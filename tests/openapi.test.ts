@@ -488,6 +488,7 @@ test('Der API-Vertrag unterscheidet Sitzungen, Token und die Administrationsroll
     '/paths/~1integrations~1zammad~1check/post',
     '/paths/~1integrations~1haben~1costs~1preview/post',
     '/paths/~1integrations~1haben~1costs~1confirm/post',
+    '/paths/~1integrations~1haben~1costs~1day/post',
   ]);
   const sessions=[{secureSession:[]},{session:[]}];
   const passwordPath='/paths/~1me~1password/patch';

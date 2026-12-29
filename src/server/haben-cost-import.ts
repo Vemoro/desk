@@ -106,8 +106,7 @@ async function insertHabenCosts(query: Query, feed: HabenCostFeed, additions: Pl
   }
 }
 
-export async function confirmHabenCostFeed(transaction: Query, input: HabenCostConfirmInput, accountId: string, sessionId: string, feed: HabenCostFeed) {
-  await lockHabenCostImports(transaction);
+export async function confirmLockedHabenCostFeed(transaction: Query, input: HabenCostConfirmInput, accountId: string, sessionId: string, feed: HabenCostFeed) {
   await requireCurrentAdminSession(transaction,accountId,sessionId);
   const { known, planned } = await resolveImport(transaction,feed,true);
   const revision = revisionFor(sessionId,input,feed,planned);
@@ -122,5 +121,8 @@ export async function confirmHabenCostFeed(transaction: Query, input: HabenCostC
 
 export async function confirmHabenCosts(input: HabenCostConfirmInput, accountId: string, sessionId: string, signal: AbortSignal) {
   const feed = await fetchHabenCosts({from:input.from,to:input.to},signal);
-  return withAccountAccess('shared',transaction=>confirmHabenCostFeed(transaction,input,accountId,sessionId,feed));
+  return withAccountAccess('shared',async transaction=>{
+    await lockHabenCostImports(transaction);
+    return confirmLockedHabenCostFeed(transaction,input,accountId,sessionId,feed);
+  });
 }

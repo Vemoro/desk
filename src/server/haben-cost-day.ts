@@ -3,7 +3,8 @@ import { withAccountAccess } from './accounts';
 import { first, type Query } from './db';
 import { DeskError } from './errors';
 import { habenCostDayLimit, type HabenCostDayInput, type HabenCostDayResponse } from './haben-cost-day-contract';
-import { confirmHabenCostFeed, previewHabenCostFeed, requireCurrentAdminSession } from './haben-cost-import';
+import { confirmLockedHabenCostFeed, previewHabenCostFeed, requireCurrentAdminSession } from './haben-cost-import';
+import { lockHabenCostImports } from './haben-cost-mode';
 import { habenCostLine, habenCostPageSize, habenCostPreviewRow } from './haben-cost-preview-contract';
 import { fetchHabenCostDayPage, habenCostSource } from './haben-cost-preview';
 
@@ -80,6 +81,8 @@ async function advanceDay(session:AdminSession, id:string, signal:AbortSignal) {
   const page = await fetchHabenCostDayPage(source,before.day_text,before.cursor,signal);
   signal.throwIfAborted();
   return withDayAccess(session,async query=>{
+    if (before.phase === 'verify' && page.nextCursor === null) await lockHabenCostImports(query);
+    signal.throwIfAborted();
     const current = await readDay(query,session.sessionId,id,true);
     if (current.phase !== before.phase || current.cursor !== before.cursor) return daySummary(current);
     const costs = [...z.array(habenCostLine).parse(current.lines),...page.data];
@@ -107,7 +110,7 @@ async function finishDay(query:Query, session:AdminSession, day:Day, costs:z.inf
     return summary({...day,phase:'ready',blocked_reason:preview.blockedReason},costs.length,preview.rows.slice(0,habenCostPageSize));
   }
   if (!day.revision) throw staleDay();
-  const {imported} = await confirmHabenCostFeed(query,{...range,revision:day.revision},session.accountId,session.sessionId,feed);
+  const {imported} = await confirmLockedHabenCostFeed(query,{...range,revision:day.revision},session.accountId,session.sessionId,feed);
   await query.unsafe(`
     UPDATE haben_cost_day_previews SET phase='done',cursor=NULL,lines='[]',revision=NULL,imported=$2 WHERE id=$1
   `,[day.id,imported]);

@@ -208,6 +208,7 @@ test('Die Vorschau weist unvollständige oder zu große Lieferungen und fehlende
       const response = await preview(adminCookie);
       expect(response.status).toBe(quantity === 500 ? 200 : 400);
       if (quantity === 500) expect((await response.json()).rows).toHaveLength(500);
+      else expect(await response.text()).toContain('einen einzelnen Buchungstag für den schrittweisen Abruf');
     }
   });
 });
@@ -447,6 +448,73 @@ test('Eine rückdatierte Zeile vor dem Cursor macht die Tagesvorschau ungültig'
     expect(failed.status).toBe(409);
     expect(await failed.text()).toContain('nicht mehr aktuell');
     expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[ready.origin])).toBeUndefined();
+  });
+},20_000);
+
+test('Eine während der Prüfung vor dessen Cursor eingefügte Buchung wird beim nächsten Tagesabruf genau einmal ergänzt',async()=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(501,2);
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    try {
+      const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+      await finishDaySteps(admin,start,6);
+      await dayStep(admin,{action:'confirm',id:start.id});
+      const partial = await dayStep(admin,{action:'advance',id:start.id});
+      expect(partial.count).toBe(100);
+      lines.unshift(numberedLines(1)[0]);
+      expect(await finishDaySteps(admin,partial,5)).toMatchObject({phase:'done',imported:501});
+      const retry = await dayStep(admin,{action:'start',day:'2026-02-01'});
+      await finishDaySteps(admin,retry,6);
+      const second = await dayStep(admin,{action:'confirm',id:retry.id});
+      expect(await finishDaySteps(admin,second,6)).toMatchObject({phase:'done',imported:1});
+      const stored = await first<{count:number}>(db,'SELECT count(*)::int AS count FROM haben_cost_entries WHERE origin=$1',[retry.origin]);
+      expect(stored?.count).toBe(502);
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+},30_000);
+
+test.each([1500,1501])('Tagesvorschau prüft die Grenze bei %i Zeilen ohne Kostenbuchung',async quantity=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(quantity);
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+    const partial = await finishDaySteps(admin,start,14);
+    expect(partial.count).toBe(1400);
+    const response = await call('/integrations/haben/costs/day',{action:'advance',id:start.id},admin);
+    expect(response.status).toBe(quantity===1500 ? 200 : 400);
+    if (quantity===1500) expect(await response.json()).toMatchObject({phase:'ready',count:1500});
+    else expect(await response.text()).toContain('1.500 Ist-Kosten-Zeilen');
+    expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[start.origin])).toBeUndefined();
+  });
+},20_000);
+
+test('Eine während der Importsperre abgelaufene Tagesvorschau schreibt keine Kosten',async()=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(1);
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+    await finishDaySteps(admin,start,1);
+    await dayStep(admin,{action:'confirm',id:start.id});
+    let pending:Promise<Response>|undefined;
+    await db.begin(async blocker=>{
+      await blocker.unsafe('SELECT pg_advisory_xact_lock(61714,1)');
+      await db.unsafe(`UPDATE haben_cost_day_previews SET expires_at=clock_timestamp()+interval '3 seconds' WHERE id=$1`,[start.id]);
+      pending = call('/integrations/haben/costs/day',{action:'advance',id:start.id},admin);
+      const deadline = Date.now()+2500;
+      do {
+        const waiter = await first(db,`SELECT 1 FROM pg_locks WHERE locktype='advisory'
+          AND classid=61714 AND objid=1 AND objsubid=2 AND NOT granted`);
+        if (waiter) break;
+        if (Date.now()>=deadline) throw new Error('Bestätigung wartete nicht auf die gehaltene Importsperre.');
+        await Bun.sleep(20);
+      } while (true);
+      await blocker.unsafe(`SELECT pg_sleep(GREATEST(0,EXTRACT(EPOCH FROM expires_at-clock_timestamp()))+0.01)
+        FROM haben_cost_day_previews WHERE id=$1`,[start.id]);
+    });
+    expect((await required(pending)).status).toBe(409);
+    expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[start.origin])).toBeUndefined();
   });
 },20_000);
 
