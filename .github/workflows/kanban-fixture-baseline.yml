@@ -1,0 +1,56 @@
+name: Kanban-Zuständigkeit in isolierten Testdaten prüfen
+on:
+  push:
+    branches: [test/kanban-assignee-fixture-baseline]
+permissions:
+  contents: read
+jobs:
+  blocked-assignee-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: desk
+          POSTGRES_PASSWORD: desk
+          POSTGRES_DB: desk_test
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U desk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://desk:desk@127.0.0.1:5438/desk_test
+      DESK_ORIGIN: http://localhost:4173
+      DESK_AUTH_SECRET: synthetischer-kanban-ci-testwert-kein-geheimnis
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 023afb1f120268919ad687ec60f2a0f2d06fae2b
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run migrate
+      - name: Erwarteten 409 mit fremdem gesperrtem Konto reproduzieren
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 023afb1f120268919ad687ec60f2a0f2d06fae2b
+          docker exec $(docker ps --filter ancestor=postgres:17 --format '{{.ID}}') psql -v ON_ERROR_STOP=1 -U desk -d desk_test <<'SQL'
+          INSERT INTO users (email, name, password_hash, role, blocked)
+          VALUES ('fremde-fixture@example.test', '000 Gesperrte Prüfperson', 'synthetischer-testwert', 'member', true);
+          SQL
+          log="$RUNNER_TEMP/kanban-baseline.log"
+          if bun test tests/kanban-order.test.ts --test-name-pattern 'Kartenfeld-Voraussetzungen' >"$log" 2>&1; then
+            echo "Der bisherige Test hat den erwarteten Fehler nicht reproduziert."
+            exit 1
+          fi
+          grep -E 'Expected: 200|Received: 409|kanban-order\.test\.ts:186|Kartenfeld-Voraussetzungen' "$log"
+          grep -q 'Expected: 200' "$log"
+          grep -q 'Received: 409' "$log"
+          grep -q 'kanban-order.test.ts:186' "$log"
