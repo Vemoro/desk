@@ -31,6 +31,11 @@ jobs:
         with:
           ref: 023afb1f120268919ad687ec60f2a0f2d06fae2b
           persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 846512b5e1bba349c73a1fa8c7d8c56af32e4eaf
+          path: candidate
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
@@ -47,6 +52,21 @@ jobs:
           VALUES ('fremde-fixture@example.test', '000 Gesperrte Prüfperson', 'synthetischer-testwert', 'member', true);
           SQL
           test "$(docker exec "$db_container" psql -At -U desk -d desk_test -c "SELECT blocked FROM users ORDER BY name,id LIMIT 1")" = t
+          python3 - <<'PY'
+          from pathlib import Path
+          test = Path("tests/kanban-order.test.ts")
+          text = test.read_text()
+          old = "  expect((await request(endpoint,'PATCH',{...first,expected_fields:baseline})).status).toBe(200);"
+          new = """  const firstPatch=await request(endpoint,'PATCH',{...first,expected_fields:baseline});
+            if (firstPatch.status === 409) {
+              const {error}=await firstPatch.json() as {error:string};
+              expect(error).toBe('Diese Person ist für neue Zuordnungen gesperrt oder nicht vorhanden.');
+              console.log('Sperrregel als Ursache des 409 bestätigt');
+            }
+            expect(firstPatch.status).toBe(200);"""
+          assert text.count(old) == 1
+          test.write_text(text.replace(old, new))
+          PY
           log="$RUNNER_TEMP/kanban-baseline.log"
           if bun test tests/kanban-order.test.ts --test-name-pattern 'Kartenfeld-Voraussetzungen' >"$log" 2>&1; then
             echo "Der bisherige Test hat den erwarteten Fehler nicht reproduziert."
@@ -55,4 +75,11 @@ jobs:
           grep -E 'Expected: 200|Received: 409|kanban-order\.test\.ts:186|Kartenfeld-Voraussetzungen' "$log"
           grep -q 'Expected: 200' "$log"
           grep -q 'Received: 409' "$log"
-          grep -q 'kanban-order.test.ts:186' "$log"
+          grep -q 'Sperrregel als Ursache des 409 bestätigt' "$log"
+      - name: Geprüften Kandidaten mit denselben Testdaten ausführen
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = 846512b5e1bba349c73a1fa8c7d8c56af32e4eaf
+          cp candidate/tests/kanban-order.test.ts tests/kanban-order.test.ts
+          bun test tests/kanban-order.test.ts --test-name-pattern 'Kartenfeld-Voraussetzungen'
