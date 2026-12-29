@@ -44,7 +44,7 @@ In Desk 0.4.0.0 and the source for 0.5.0.0, import actual project costs from CSV
 ## Get started
 
 - **Prebuilt image for Linux/amd64.** Use the [verified Desk 0.5.0.0 Compose installer](docs/installation.en.md#prebuilt-image-for-linuxamd64) to start Desk without a source build.
-- **Build from source.** Download the archive and `SHA256SUMS` from the [latest stable release](https://github.com/Vemoro/desk/releases/latest) and follow the [source quickstart](docs/installation.en.md#1-download-and-verify-the-source-archive).
+- **Build from source.** Download the archive and `SHA256SUMS` from the [latest stable release](https://github.com/Vemoro/desk/releases/latest) and follow the [source quickstart](docs/installation.en.md#prerequisites).
 
 After signing in, create a contact and a project. Use the Kanban board and add staff or stock reservations as needed.
 

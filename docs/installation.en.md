@@ -2,7 +2,7 @@
 
 [Deutsche Installationsanleitung](installation.md)
 
-Install Desk and its own PostgreSQL database with Docker Compose. Choose the [prebuilt image](#prebuilt-image-for-linuxamd64) on Linux/amd64 or [build from the published source archive](#1-download-and-verify-the-source-archive). The [full German guide](installation.md#eigenständiger-start-mit-docker-compose) covers reverse-proxy variants and integrations.
+Install Desk and its own PostgreSQL database with Docker Compose. Choose the [prebuilt image](#prebuilt-image-for-linuxamd64) on Linux/amd64 or [build from the published source archive](#prerequisites). The [full German guide](installation.md#eigenständiger-start-mit-docker-compose) covers reverse-proxy variants and integrations.
 
 ## Prebuilt image for Linux/amd64
 
