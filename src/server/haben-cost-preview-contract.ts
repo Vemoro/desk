@@ -1,0 +1,36 @@
+import { z } from 'zod';
+
+const bookingDate = z.iso.date().refine(value => !value.startsWith('0000'), 'Das Jahr muss mindestens 0001 sein.');
+
+export const habenCostPreviewInput = z.strictObject({
+  from: bookingDate,
+  to: bookingDate,
+}).refine(({ from, to }) => from <= to, { path: ['to'], message: 'Bis darf nicht vor Von liegen.' });
+
+export const habenCostDimension = z.enum(['kost1', 'kost2']);
+const costLine = z.object({
+  id: z.uuid(),
+  entryId: z.uuid(),
+  bookingDate,
+  costCenters: z.object({ kost1: z.string().nullable(), kost2: z.string().nullable() }),
+  amount: z.number().int(),
+  currency: z.literal('EUR'),
+  documentId: z.uuid().nullable(),
+  reversesEntryId: z.uuid().nullable(),
+  replacesDocumentId: z.uuid().nullable(),
+});
+
+export const habenCostPageSize = 100;
+export const habenCostPage = z.object({
+  data: z.array(costLine).max(habenCostPageSize),
+  nextCursor: z.string().regex(/^\d{4}-\d{2}-\d{2}_[0-9a-f-]{36}$/i).nullable(),
+});
+
+export const habenCostPreviewResponse = z.object({
+  origin: z.url(),
+  dimension: habenCostDimension,
+  rows: z.array(costLine.extend({ suggestedProjectId: z.uuid().nullable() })),
+});
+
+export type HabenCostPreviewInput = z.infer<typeof habenCostPreviewInput>;
+export type HabenCostPreview = z.infer<typeof habenCostPreviewResponse>;

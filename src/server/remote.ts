@@ -19,6 +19,16 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
   const base = process.env[`${service}_URL`];
   const token = process.env[`${service}_TOKEN`];
   if (!base || !token) throw new DeskError(503, `${service} ist nicht eingerichtet.`);
+  return remoteClient(service, base, token);
+}
+
+export function habenCostIntegration() {
+  const { HABEN_URL: base, HABEN_COSTS_TOKEN: token } = process.env;
+  if (!base || !token) throw new DeskError(503, 'Haben-Ist-Kosten sind nicht eingerichtet.');
+  return remoteClient('HABEN', base, token);
+}
+
+function remoteClient(service: 'HABEN' | 'ZAMMAD', base: string, token: string) {
   const origin=integrationOrigin(base,service);
   const authorization = service === 'HABEN' ? `Bearer ${token}` : `Token token=${token}`;
   async function requestResponse(path:string,method:string,accept:string,body?:unknown,signal=AbortSignal.timeout(12_000),inspectRejection?:RejectionHandler) {
@@ -39,8 +49,8 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
     }
     return result;
   }
-  async function requestJson(path:string,method='GET',body?:unknown,inspectRejection?:RejectionHandler) {
-    const result=await requestResponse(path,method,'application/json',body,undefined,inspectRejection);
+  async function requestJson(path:string,method='GET',body?:unknown,inspectRejection?:RejectionHandler,signal?:AbortSignal) {
+    const result=await requestResponse(path,method,'application/json',body,signal,inspectRejection);
     try {
       return { data:await result.json() as unknown, status:result.status, location:result.headers.get('Location') };
     } catch {
@@ -60,8 +70,8 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
       }
     },
     requestJson,
-    async request(path: string, method = 'GET', body?: unknown): Promise<unknown> {
-      return (await requestJson(path,method,body)).data;
+    async request(path: string, method = 'GET', body?: unknown, signal?: AbortSignal): Promise<unknown> {
+      return (await requestJson(path,method,body,undefined,signal)).data;
     },
   };
 }

@@ -297,7 +297,7 @@ Beim Bestätigen prüft Desk jeden gültigen Beleg gegen den Stand der Vorschau.
 
 ## Haben
 
-`HABEN_URL` und `HABEN_TOKEN` auf dem Desk-Server setzen. Angebote benötigen Leserechte für Angebote. Für Kontakte stehen die benötigten Rechte, der erste Import, das Verknüpfen und die Wiederholung nach Fehlern im [Kontaktabgleich zwischen Desk und Haben](haben-kontaktabgleich.md).
+Für Angebote und Kontakte setzt du `HABEN_URL` und `HABEN_TOKEN` auf dem Desk-Server. Angebote benötigen Leserechte für Angebote. Für Kontakte stehen die benötigten Rechte, der erste Import, das Verknüpfen und die Wiederholung nach Fehlern im [Kontaktabgleich zwischen Desk und Haben](haben-kontaktabgleich.md).
 
 Im Projektüberblick unter **Auftrag und Abrechnung → Haben-Angebot** gehört die gespeicherte Angebots-ID zu der Adresse, an der sie verknüpft wurde. Meldet **Angebot abgleichen** am Formular, dass das Angebot zu einer anderen Haben-Adresse gehört, bitte die Administration, die ursprüngliche Verbindung wiederherzustellen. Gleiche es anschließend erneut ab. Meldet Desk eine nicht eindeutig gespeicherte Herkunft, kläre die Angebotszuordnung zuerst mit der Administration. Ein Tokenwechsel unter derselben Adresse lässt die Zuordnung bestehen.
 
@@ -312,6 +312,12 @@ Wenn die Antwort ausbleibt, zeigt die Vorschau weiterhin die bestätigten Positi
 Fehlen die Haben-Adresse oder der Token oder ist inzwischen eine andere Haben-Adresse eingetragen, bleiben der gespeicherte Übergabestand und die bestätigten Positionen in der Vorschau sichtbar. Wenn die ursprüngliche Verbindung wieder eingerichtet ist, öffne die Vorschau erneut, um die Übergabe abzugleichen.
 
 Für den ersten und jeden weiteren Schreibversuch muss die Haben-Adresse der Kundenverknüpfung zur Übergabe passen. Beim Statusabgleich einer Angebots-ID aus einer gespeicherten Übergabe prüft Desk auch im Projektüberblick deren ursprüngliche Haben-Adresse.
+
+### Gebuchte Ist-Kosten prüfen
+
+Setze auf dem Desk-Server `HABEN_URL` auf die Haben-Basisadresse und `HABEN_COSTS_TOKEN` auf einen eigenen Haben-Token mit dem Recht `ist-kosten:lesen`. Wähle unter `HABEN_COSTS_DIMENSION` die Kostenstellendimension deiner Desk-Projekte, `kost1` oder `kost2`. Der Abruf setzt eine Haben-Version mit dem [Ist-Kosten-Endpunkt](https://haben.app/api-leistungen.html#gebuchte-ist-kosten) voraus. In Haben v0.19.1 ist der Endpunkt noch nicht enthalten.
+
+Mit einer Desk-Administratorsitzung liefert `POST /api/v1/integrations/haben/costs/preview` die gebuchten Aufwandszeilen. Sende den Zeitraum als JSON, etwa `{"from":"2026-01-01","to":"2026-01-31"}`. Beide Tage sind eingeschlossen. Die Vorschau zeigt bis zu 500 Zeilen mit Betrag in Cent, Buchungstag, Beleg- und Stornobezug sowie dem Projektvorschlag aus der gewählten Kostenstellendimension. Wähle bei mehr Zeilen einen kürzeren Zeitraum. Die Vorschau speichert keine Kosten. Für die Übernahme steht der vorhandene CSV-Ablauf zur Verfügung.
 
 ## Zammad
 

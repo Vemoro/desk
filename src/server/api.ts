@@ -5,7 +5,7 @@ import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
-import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadLinkInput, zammadCreateInput, zammadMessage } from './contracts';
+import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
 import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
@@ -24,9 +24,9 @@ import { registerStockRoutes } from './api-stock-routes';
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchPreviewResponse, reservationBatchResponse } from './reservation-batch-contract';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
-import { checkZammadConnection, conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
+import { conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
 import { createTicket, ticketCreationStatus } from './zammad-ticket-creation';
-import { integrationStatus } from './remote';
+import { registerIntegrationRoutes } from './api-integration-routes';
 import { readJson } from './request-body';
 import { activityCategory,activityCursor,listProjectActivity,listProjectHistory,timelineCursor } from './project-history';
 import { deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
@@ -126,12 +126,8 @@ action('PATCH','/me/password','Eigenes Passwort ändern',passwordChangeInput,
     if (!sessionId) throw new DeskError(403,'Eine Browsersitzung ist erforderlich.');
     return changePassword(query,actor.id,sessionId,input);
   },{browserSession:true,accountAccess:'exclusive'});
-get('/integrations','Konfigurierte Integrationen',async()=>integrationStatus());
-action('POST','/integrations/zammad/check','Zammad-Verbindung mit einem bestehenden Ticket prüfen (Administratorsitzung)',
-  zammadLinkInput,({actor},input)=>{
-    requireAdmin(actor);
-    return checkZammadConnection(input.id);
-  },{adminSession:true});
+export type IntegrationRouteRegistration = { get: typeof get; action: typeof action };
+registerIntegrationRoutes({ get, action });
 get('/users','Team auflisten',()=>rows(db,'SELECT id,name,role,blocked FROM users ORDER BY name,id'));
 action('POST','/users','Teamkonto anlegen',accountInput,({actor},input)=>{
   requireAdmin(actor);
