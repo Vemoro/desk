@@ -12,6 +12,8 @@ export class HabenCostPlanConflict extends DeskError {
 const lineId = (row: HabenCostLine) => row.id.toLowerCase();
 const matchKey = (row: HabenCostLine, amount: number) => JSON.stringify([row.costCenters.kost1,row.costCenters.kost2,amount]);
 
+export const habenCostPairKey = (row: HabenCostLine) => matchKey(row,row.reversesEntryId ? -row.amount : row.amount);
+
 function groupBy<T>(items: readonly T[], keyOf: (item: T) => string) {
   const groups = new Map<string,T[]>();
   for (const item of items) {

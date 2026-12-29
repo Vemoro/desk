@@ -5,6 +5,8 @@ import { first } from './db';
 import { DeskError, required } from './errors';
 import { confirmHabenCosts, previewHabenCosts } from './haben-cost-import';
 import { habenCostConfirmInput, habenCostConfirmResponse, habenCostLine, habenCostPreviewInput, habenCostPreviewResponse } from './haben-cost-preview-contract';
+import { assignHabenCostGroup, readHabenCostAssignmentGroup } from './haben-cost-group-assignment';
+import { habenCostAssignmentGroup, habenCostGroupAssignment, habenCostGroupAssignmentConflict } from './haben-cost-group-contract';
 import { integrationStatus } from './remote';
 import { checkZammadConnection } from './zammad';
 
@@ -27,6 +29,14 @@ export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegis
       if (!sessionId) throw new DeskError(403,'Eine Administratorsitzung ist erforderlich.');
       return confirmHabenCosts(input,actor.id,sessionId,signal);
     },{adminSession:true,response:habenCostConfirmResponse,successStatus:200});
+  const groupPath = '/integrations/haben/costs/{id}/assignment';
+  const unavailableGroup = 'Zu dieser Zeile ist keine gemeinsame Haben-Zuordnung verfügbar.';
+  get(groupPath,'Gespeicherte Haben-Aufwands- und Gegenzeilen für die Zuordnung lesen',
+    async ({query,path})=>readHabenCostAssignmentGroup(query,path[3]),{response:habenCostAssignmentGroup,notFound:unavailableGroup});
+  action('PATCH',groupPath,'Geprüfte Haben-Aufwands- und Gegenzeilen gemeinsam zuordnen',habenCostGroupAssignment,
+    ({query,path},input)=>assignHabenCostGroup(query,path[3],input),
+    {accountAccess:'shared',expectAccount:true,response:habenCostAssignmentGroup,conflictResponse:habenCostGroupAssignmentConflict,
+      notFound:unavailableGroup});
   const missingCost = 'Für diese Ist-Kosten-Zeile sind keine Haben-Buchungsdaten gespeichert.';
   get('/integrations/haben/costs/{id}','Gespeicherte Haben-Buchungsdaten lesen',async ({query,path})=>{
     const cost=required(await first<{booked_line:unknown}>(query,
