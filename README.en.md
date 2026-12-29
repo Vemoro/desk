@@ -37,7 +37,9 @@ The [34-second office installation walkthrough (MP4)](docs/media/desk-kurzdemo.m
 
 Desk runs independently. With a supported [Haben](https://haben.app/) connection, Desk can prepare quote drafts, read quote status and sync individually linked contacts when requested. Send quotes and issue invoices in Haben or your chosen billing system. Desk stores their references on the project.
 
-Connect [Zammad](https://zammad.com/) to create or link tickets, read conversations, add internal notes and send replies with PDF attachments. Project costs can be imported from CSV or recorded manually. Direct import of actual costs from Haben awaits its read API. [Cost integration status](https://github.com/Vemoro/desk/issues/6)
+Connect [Zammad](https://zammad.com/) to create or link tickets, read conversations, add internal notes and send replies with PDF attachments.
+
+In Desk 0.5.0.0 and earlier, import actual project costs from CSV or assign receipts manually. Direct import has been tested in the Desk development branch against Haben's API for posted actual costs. For production use, install released versions of both applications that support the import. [Cost integration status](https://github.com/Vemoro/desk/issues/6)
 
 ## Get started
 

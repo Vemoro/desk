@@ -75,7 +75,7 @@ Der [34-Sekunden-Rundgang durch eine Büroinstallation (MP4)](docs/media/desk-ku
 
 [Haben](https://haben.app/) · [Haben-Anbindung in Desk](docs/desk.md#haben) · [Zammad-Anbindung in Desk](docs/desk.md#zammad)
 
-Projektbezogene Ist-Kosten kannst du per CSV übernehmen oder Belegen manuell zuordnen. Der direkte Abruf aus Haben hängt noch von dessen lesender Schnittstelle ab. [Stand der Haben-Kostenanbindung](https://github.com/Vemoro/desk/issues/6)
+Bis einschließlich Desk 0.5.0.0 kannst du projektbezogene Ist-Kosten per CSV übernehmen oder Belege manuell zuordnen. Der direkte Abruf ist im Desk-Entwicklungsstand mit der Haben-Schnittstelle für gebuchte Ist-Kosten geprüft. Für den produktiven Einsatz brauchst du veröffentlichte Versionen beider Anwendungen, die diesen Abruf unterstützen. [Stand der Haben-Kostenanbindung](https://github.com/Vemoro/desk/issues/6)
 
 ## Schnellstart
 
