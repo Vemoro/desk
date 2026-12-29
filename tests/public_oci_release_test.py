@@ -1,5 +1,6 @@
+from contextlib import redirect_stderr
 import importlib.util
-from io import BytesIO
+from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import sys
@@ -66,6 +67,21 @@ class PublicOciReleaseTest(unittest.TestCase):
               self.assertRaisesRegex(ValueError, "weicht von der Freigabe ab")):
             check.verify_release(args)
         fetch_payload.assert_not_called()
+
+    def test_cli_rejects_reusing_a_checksum_list_before_network_access(self):
+        for overview, sums in ((OVERVIEW, "SHA256SUMS"), ("SHA256SUMS", CHECKSUMS), (OVERVIEW, OVERVIEW)):
+            with self.subTest(overview=overview, sums=sums):
+                argv = [
+                    "check-public-oci-release.py", "--version", VERSION, "--commit", COMMIT, "--digest", DIGEST,
+                    "--distribution", overview, "--distribution-sha256", "a" * 64, "--checksums", sums,
+                ]
+                with (patch.object(sys, "argv", argv),
+                      patch.object(check, "release_assets", side_effect=AssertionError("unexpected network check")),
+                      redirect_stderr(StringIO()) as stderr,
+                      self.assertRaises(SystemExit) as result):
+                    check.main()
+                self.assertEqual(result.exception.code, 2)
+                self.assertIn("drei getrennte Anhänge", stderr.getvalue())
 
     def test_checksum_list_rejects_duplicate_or_bad_rows(self):
         entry = b"a" * 64 + b"  desk.tar.gz\n"

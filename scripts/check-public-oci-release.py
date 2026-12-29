@@ -220,6 +220,7 @@ def verify_release(args):
             continue
         try:
             if args.full:
+                print(f"{asset.name}: Übertragung wird geprüft.", flush=True)
                 verify_download(asset)
                 print(f"{asset.name}: Download und SHA-256 geprüft.", flush=True)
             else:
@@ -253,6 +254,8 @@ def main():
     )
     if any(not re.fullmatch(pattern, value) for value, pattern in patterns):
         parser.error("Version, Commit, Digest, SHA-256 und Anhangsnamen müssen vollständig und eindeutig sein.")
+    if len({args.distribution, args.checksums, "SHA256SUMS"}) != 3:
+        parser.error("Die Auslieferungsübersicht und beide Prüfsummenlisten müssen drei getrennte Anhänge sein.")
     try:
         verify_release(args)
     except ValueError as error:
