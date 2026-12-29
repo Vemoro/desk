@@ -17,6 +17,7 @@ jobs:
   image:
     name: Compose-Installation und Trivy-Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
         with:
@@ -35,7 +36,9 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bunx playwright install --with-deps chromium
+      - name: Gebundenen Chromium-Browser ohne Systeminstallation laden
+        timeout-minutes: 3
+        run: bunx playwright install chromium --only-shell
       - name: Trivy 0.77.0 installieren
         run: |
           archive="$RUNNER_TEMP/trivy.tar.gz"
