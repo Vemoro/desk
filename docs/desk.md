@@ -299,6 +299,12 @@ Beim Bestätigen prüft Desk jeden gültigen Beleg gegen den Stand der Vorschau.
 
 `HABEN_URL` und `HABEN_TOKEN` auf dem Desk-Server setzen. Angebote benötigen Leserechte für Angebote. Für Kontakte stehen die benötigten Rechte, der erste Import, das Verknüpfen und die Wiederholung nach Fehlern im [Kontaktabgleich zwischen Desk und Haben](haben-kontaktabgleich.md).
 
+### Gebuchte Ist-Kosten prüfen
+
+Für die Vorschau braucht Desk unter `HABEN_COSTS_TOKEN` einen eigenen Haben-Token mit dem Recht `ist-kosten:lesen`. Setze `HABEN_COSTS_DIMENSION` auf `kost1` oder `kost2`, je nachdem, welche Haben-Kostenstelle deinen Desk-Projekten entspricht. Der Abruf setzt eine Haben-Version mit dem [Ist-Kosten-Endpunkt](https://haben.app/api-leistungen.html) voraus.
+
+Mit einer Desk-Administratorsitzung liefert `POST /api/v1/integrations/haben/costs/preview` die Zeilen für `from` und `to` im Format `YYYY-MM-DD`. Beide Tage sind eingeschlossen. Die Vorschau zeigt bis zu 500 gebuchte Aufwandszeilen mit Beträgen in Cent, Buchungstag, Beleg- und Stornobezug sowie dem Projektvorschlag aus der gewählten Kostenstellendimension. Wähle bei mehr Zeilen einen kürzeren Zeitraum. Die Vorschau speichert keine Kosten und ist über die API verfügbar. Für die Übernahme bleibt der vorhandene CSV-Ablauf verfügbar.
+
 Im Projektüberblick unter **Auftrag und Abrechnung → Haben-Angebot** gehört die gespeicherte Angebots-ID zu der Adresse, an der sie verknüpft wurde. Meldet **Angebot abgleichen** am Formular, dass das Angebot zu einer anderen Haben-Adresse gehört, bitte die Administration, die ursprüngliche Verbindung wiederherzustellen. Gleiche es anschließend erneut ab. Meldet Desk eine nicht eindeutig gespeicherte Herkunft, kläre die Angebotszuordnung zuerst mit der Administration. Ein Tokenwechsel unter derselben Adresse lässt die Zuordnung bestehen.
 
 Um bewusst ein anderes Angebot zu verknüpfen, prüfe es in der konfigurierten Haben-Instanz. Trage unter **Auftrag und Abrechnung → Haben-Angebot** dessen andere ID ein und wähle **Angebot abgleichen**.
