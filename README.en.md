@@ -39,7 +39,7 @@ Desk runs independently. With a supported [Haben](https://haben.app/) connection
 
 Connect [Zammad](https://zammad.com/) to create or link tickets, read conversations, add internal notes and send replies with PDF attachments.
 
-In Desk 0.5.0.0 and earlier, import actual project costs from CSV or assign receipts manually. Direct import has been tested in the Desk development branch against Haben's API for posted actual costs. For production use, install released versions of both applications that support the import. [Cost integration status](https://github.com/Vemoro/desk/issues/6)
+In Desk 0.4.0.0 and the source for 0.5.0.0, import actual project costs from CSV or assign receipts manually. Check the [latest release](https://github.com/Vemoro/desk/releases/latest) for the version currently available. Direct import has been tested in the Desk development branch against Haben's API for posted actual costs. For production use, install released versions of both applications that support the import. [Cost integration status](https://github.com/Vemoro/desk/issues/6)
 
 ## Get started
 
