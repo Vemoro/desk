@@ -1,0 +1,76 @@
+name: Zammad-PDF-Versand fuer Desk 0.5.0.0 pruefen
+on:
+  push:
+    branches: [test/release-0500-zammad-mail]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      desk-db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: desk
+          POSTGRES_PASSWORD: synthetic-desk-probe
+          POSTGRES_DB: desk_test
+        ports:
+          - 5438:5432
+        options: >-
+          --health-cmd "pg_isready -U desk"
+          --health-interval 2s
+          --health-timeout 4s
+          --health-retries 12
+    env:
+      DESK_COMMIT: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+      DATABASE_URL: postgres://desk:synthetic-desk-probe@127.0.0.1:5438/desk_test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: zammad/zammad-docker-compose
+          ref: 7a39f1d4ad5ded3f80d9a40e698e97e32bb832ef
+          path: upstream-zammad
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: candidate/package.json
+      - name: Exakten Desk-Quellstand bauen
+        working-directory: candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "$DESK_COMMIT"
+          bun install --frozen-lockfile
+          DESK_BUILD_COMMIT="$DESK_COMMIT" bun run build
+          bun run migrate
+      - name: Zammad und lokales SMTP-Postfach abnehmen
+        shell: bash
+        env:
+          ELASTICSEARCH_ENABLED: "false"
+          RESTART: "no"
+          ZAMMAD_HTTP_TYPE: http
+          ZAMMAD_FQDN: 127.0.0.1:4330
+          ZAMMAD_WEB_CONCURRENCY: "1"
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASS="$(openssl rand -hex 24)"
+          echo "::add-mask::$POSTGRES_PASS"
+          compose=(docker compose --project-name "desk-zammad-${GITHUB_RUN_ID}" -f upstream-zammad/docker-compose.yml -f .github/zammad-probe.compose.yml)
+          trap '"${compose[@]}" down -v --remove-orphans' EXIT
+          "${compose[@]}" run --rm zammad-init
+          "${compose[@]}" up -d zammad-nginx zammad-scheduler capture
+          timeout 90 bash -c 'until curl -fsS http://127.0.0.1:4330/ >/dev/null 2>&1; do sleep 2; done'
+          bootstrap=$("${compose[@]}" exec -T zammad-railsserver bundle exec rails runner - < .github/zammad-probe.rb)
+          read -r ZAMMAD_TOKEN ZAMMAD_GROUP ZAMMAD_CUSTOMER < <(sed -n 's/^DESK_PROBE //p' <<< "$bootstrap")
+          test -n "$ZAMMAD_TOKEN" && test -n "$ZAMMAD_GROUP" && test -n "$ZAMMAD_CUSTOMER"
+          echo "::add-mask::$ZAMMAD_TOKEN"
+          export ZAMMAD_TOKEN ZAMMAD_GROUP ZAMMAD_CUSTOMER
+          cp .github/zammad-probe.ts candidate/zammad-probe.ts
+          (cd candidate && bun run ./zammad-probe.ts)
