@@ -23,47 +23,68 @@ async function readPage(client: CostClient, params: URLSearchParams, signal: Abo
   return parsed.data;
 }
 
-async function readHabenCosts(client: CostClient, range: HabenCostPreviewInput, signal: AbortSignal) {
+async function validateHabenCostPage(client: CostClient, range: HabenCostPreviewInput, after: string | null, signal: AbortSignal) {
   const params = new URLSearchParams({ ...range, limit: String(habenCostPageSize) });
+  if (after !== null) params.set('after',after);
+  const page = await readPage(client,params,signal);
+  if ((page.nextCursor !== null && page.data.length !== habenCostPageSize) || (after !== null && !page.data.length)) {
+    throw new RemoteError('Haben hat eine unvollständige Ist-Kosten-Seite geliefert.');
+  }
+  let previousKey = after?.toLowerCase() ?? '';
+  for (const row of page.data) {
+    const key = row.bookingDate + '_' + row.id.toLowerCase();
+    if (row.bookingDate < range.from || row.bookingDate > range.to) {
+      throw new RemoteError('Haben hat wiederholte oder außerhalb des Zeitraums liegende Ist-Kosten geliefert.');
+    }
+    if (key <= previousKey) throw new RemoteError('Haben hat die Ist-Kosten nicht aufsteigend geliefert.');
+    previousKey = key;
+  }
+  const last = page.data.at(-1);
+  if (page.nextCursor !== null && (!last || page.nextCursor !== last.bookingDate + '_' + last.id)) {
+    throw new RemoteError('Haben hat einen ungültigen Ist-Kosten-Cursor geliefert.');
+  }
+  return page;
+}
+
+async function readHabenCosts(client: CostClient, range: HabenCostPreviewInput, signal: AbortSignal) {
   const result: CostPage['data'] = [];
   const ids = new Set<string>();
-  let previousKey = '';
+  let after: string | null = null;
   for (;;) {
-    const page = await readPage(client, params, signal);
-    if ((page.nextCursor !== null && page.data.length !== habenCostPageSize)
-      || (params.has('after') && page.data.length === 0)) {
-      throw new RemoteError('Haben hat eine unvollständige Ist-Kosten-Seite geliefert.');
-    }
+    const page = await validateHabenCostPage(client,range,after,signal);
     for (const row of page.data) {
       const id = row.id.toLowerCase();
-      const key = row.bookingDate + '_' + id;
-      if (ids.has(id) || row.bookingDate < range.from || row.bookingDate > range.to) {
+      if (ids.has(id)) {
         throw new RemoteError('Haben hat wiederholte oder außerhalb des Zeitraums liegende Ist-Kosten geliefert.');
       }
-      if (key <= previousKey) throw new RemoteError('Haben hat die Ist-Kosten nicht aufsteigend geliefert.');
-      previousKey = key;
       ids.add(id);
       result.push(row);
     }
     if (result.length > costBatchLimit) {
-      throw new DeskError(400, 'Der Zeitraum umfasst mehr als 500 Ist-Kosten-Zeilen. Wähle einen kürzeren Zeitraum.');
+      throw new DeskError(400, range.from === range.to
+        ? 'Der Buchungstag umfasst mehr als 500 Ist-Kosten-Zeilen. Verwende den schrittweisen Tagesabruf über die REST-API.'
+        : 'Der Zeitraum umfasst mehr als 500 Ist-Kosten-Zeilen. Wähle einen kürzeren Zeitraum oder einen einzelnen Buchungstag für den schrittweisen Abruf über die REST-API.');
     }
     if (page.nextCursor === null) return result;
-    const last = page.data.at(-1);
-    const expectedCursor = last && last.bookingDate + '_' + last.id;
-    if (page.nextCursor !== expectedCursor) {
-      throw new RemoteError('Haben hat einen ungültigen Ist-Kosten-Cursor geliefert.');
-    }
-    params.set('after', page.nextCursor);
+    after = page.nextCursor;
   }
 }
 
-export async function fetchHabenCosts(range: HabenCostPreviewInput, signal: AbortSignal) {
+export function habenCostSource() {
   const client = habenCostIntegration();
   const dimension = habenCostDimension.safeParse(process.env.HABEN_COSTS_DIMENSION);
   if (!dimension.success) throw new DeskError(503, 'Setze HABEN_COSTS_DIMENSION auf kost1 oder kost2.');
-  const costs = await readHabenCosts(client, range, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
-  return { origin:client.origin, dimension:dimension.data, costs };
+  return { client, origin:client.origin, dimension:dimension.data };
+}
+
+export async function fetchHabenCostDayPage(source: ReturnType<typeof habenCostSource>, day: string, after: string | null, signal: AbortSignal) {
+  return validateHabenCostPage(source.client,{from:day,to:day},after,AbortSignal.any([signal,AbortSignal.timeout(12_000)]));
+}
+
+export async function fetchHabenCosts(range: HabenCostPreviewInput, signal: AbortSignal) {
+  const {client,origin,dimension} = habenCostSource();
+  const costs = await readHabenCosts(client,range,AbortSignal.any([signal,AbortSignal.timeout(12_000)]));
+  return { origin,dimension,costs };
 }
 
 export type HabenCostFeed = Awaited<ReturnType<typeof fetchHabenCosts>>;

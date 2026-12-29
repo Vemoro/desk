@@ -4,6 +4,7 @@ import { createAccount, createToken } from '../src/server/auth';
 import { saveCore } from '../src/server/core';
 import { db, first } from '../src/server/db';
 import { required } from '../src/server/errors';
+import type { HabenCostDayInput, HabenCostDayResponse } from '../src/server/haben-cost-day-contract';
 import type { HabenCostLine } from '../src/server/haben-cost-preview-contract';
 
 const database = process.env.DATABASE_URL;
@@ -207,6 +208,7 @@ test('Die Vorschau weist unvollständige oder zu große Lieferungen und fehlende
       const response = await preview(adminCookie);
       expect(response.status).toBe(quantity === 500 ? 200 : 400);
       if (quantity === 500) expect((await response.json()).rows).toHaveLength(500);
+      else expect(await response.text()).toContain('einen einzelnen Buchungstag für den schrittweisen Abruf');
     }
   });
 });
@@ -368,6 +370,162 @@ test('Eine belegte Haben-Referenz rollt auch die übrigen Kostenzeilen der Best�
     }
   });
 });
+
+async function dayStep(cookie:Record<string,string>, input:HabenCostDayInput):Promise<HabenCostDayResponse> {
+  const response = await call('/integrations/haben/costs/day',input,cookie);
+  expect(response.status).toBe(200);
+  return response.json();
+}
+
+function serveDay(lines:HabenCostLine[], request:Request) {
+  const params = new URL(request.url).searchParams;
+  expect(params.get('from')).toBe('2026-02-01');
+  expect(params.get('to')).toBe('2026-02-01');
+  expect(params.get('limit')).toBe('100');
+  const after = params.get('after')?.slice(11) ?? '';
+  const remaining = lines.filter(line=>line.id>after);
+  const data = remaining.slice(0,100);
+  const last = data.at(-1);
+  return Response.json({data,nextCursor:remaining.length>100 && last ? last.bookingDate+'_'+last.id : null});
+}
+
+async function finishDaySteps(cookie:Record<string,string>, start:HabenCostDayResponse, pages:number) {
+  let current = start;
+  for (let page=0;page<pages;page++) {
+    expect(current.phase).toBe(start.phase);
+    current = await dayStep(cookie,{action:'advance',id:start.id});
+    expect(current.rows.length).toBeLessThanOrEqual(100);
+  }
+  return current;
+}
+
+test.each([501,1200])('Ein Buchungstag mit %i Zeilen wird abschnittsweise geprüft und atomar bestätigt',async quantity=>{
+  const admin = await session((await account('admin')).email);
+  const other = await session((await account('admin')).email);
+  const center = crypto.randomUUID();
+  const contact = await saveCore('contacts',{name:'Muster Auftragsservice'}) as {id:string};
+  const project = await saveCore('projects',{name:'Muster Büroinstallation',contact_id:contact.id,cost_center:center}) as {id:string};
+  const lines = numberedLines(quantity);
+  const original = {...lines[500],amount:6400,costCenters:{kost1:null,kost2:center}};
+  lines[500] = original;
+  lines[0] = {...lines[0],amount:-6400,costCenters:original.costCenters,reversesEntryId:original.entryId};
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    try {
+      const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+      const foreign = await call('/integrations/haben/costs/day',{action:'advance',id:start.id},other);
+      expect(foreign.status).toBe(409);
+      const pages = Math.ceil(quantity/100);
+      const ready = await finishDaySteps(admin,start,pages);
+      expect(ready).toMatchObject({phase:'ready',count:quantity,blockedReason:null});
+      expect(ready.rows[0]).toMatchObject({id:lines[0].id,suggestedProjectId:project.id});
+      const page = await dayStep(admin,{action:'preview',id:start.id,offset:500});
+      expect(page.rows[0]).toMatchObject({id:original.id,suggestedProjectId:project.id});
+      expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[ready.origin])).toBeUndefined();
+      const checking = await dayStep(admin,{action:'confirm',id:start.id});
+      const complete = await finishDaySteps(admin,checking,pages);
+      expect(complete).toMatchObject({phase:'done',imported:quantity});
+      expect(await projectAmount(project.id)).toBe(0);
+      expect(await dayStep(admin,{action:'advance',id:start.id})).toMatchObject({phase:'done',imported:quantity});
+      const stored = await first<{count:number}>(db,'SELECT count(*)::int AS count FROM haben_cost_entries WHERE origin=$1',[ready.origin]);
+      expect(stored?.count).toBe(quantity);
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+},30_000);
+
+test('Eine rückdatierte Zeile vor dem Cursor macht die Tagesvorschau ungültig',async()=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(501,2);
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+    const ready = await finishDaySteps(admin,start,6);
+    expect(ready.count).toBe(501);
+    lines.unshift(numberedLines(1)[0]);
+    const checking = await dayStep(admin,{action:'confirm',id:start.id});
+    await finishDaySteps(admin,checking,5);
+    const failed = await call('/integrations/haben/costs/day',{action:'advance',id:start.id},admin);
+    expect(failed.status).toBe(409);
+    expect(await failed.text()).toContain('nicht mehr aktuell');
+    expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[ready.origin])).toBeUndefined();
+  });
+},20_000);
+
+test('Eine während der Prüfung vor dessen Cursor eingefügte Buchung wird beim nächsten Tagesabruf genau einmal ergänzt',async()=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(501,2);
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    try {
+      const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+      await finishDaySteps(admin,start,6);
+      await dayStep(admin,{action:'confirm',id:start.id});
+      const partial = await dayStep(admin,{action:'advance',id:start.id});
+      expect(partial.count).toBe(100);
+      lines.unshift(numberedLines(1)[0]);
+      expect(await finishDaySteps(admin,partial,5)).toMatchObject({phase:'done',imported:501});
+      const retry = await dayStep(admin,{action:'start',day:'2026-02-01'});
+      await finishDaySteps(admin,retry,6);
+      const second = await dayStep(admin,{action:'confirm',id:retry.id});
+      expect(await finishDaySteps(admin,second,6)).toMatchObject({phase:'done',imported:1});
+      const stored = await first<{count:number}>(db,'SELECT count(*)::int AS count FROM haben_cost_entries WHERE origin=$1',[retry.origin]);
+      expect(stored?.count).toBe(502);
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+},30_000);
+
+test.each([1500,1501])('Tagesvorschau prüft die Grenze bei %i Zeilen ohne Kostenbuchung',async quantity=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(quantity);
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+    const partial = await finishDaySteps(admin,start,14);
+    expect(partial.count).toBe(1400);
+    const response = await call('/integrations/haben/costs/day',{action:'advance',id:start.id},admin);
+    expect(response.status).toBe(quantity===1500 ? 200 : 400);
+    if (quantity===1500) expect(await response.json()).toMatchObject({phase:'ready',count:1500});
+    else expect(await response.text()).toContain('1.500 Ist-Kosten-Zeilen');
+    expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[start.origin])).toBeUndefined();
+  });
+},20_000);
+
+test.each(['Importsperre','Projektzeilensperre'])('Eine während der %s abgelaufene Tagesvorschau schreibt keine Kosten',async lock=>{
+  const admin = await session((await account('admin')).email);
+  const center = crypto.randomUUID();
+  const contact = await saveCore('contacts',{name:'Muster Auftragsservice'}) as {id:string};
+  const project = await saveCore('projects',{name:'Muster Büroinstallation',contact_id:contact.id,cost_center:center}) as {id:string};
+  const lines = numberedLines(1);
+  lines[0].costCenters.kost2 = center;
+  const importLock = lock === 'Importsperre';
+  await withHaben(request=>serveDay(lines,request),async()=>{
+    const start = await dayStep(admin,{action:'start',day:'2026-02-01'});
+    await finishDaySteps(admin,start,1);
+    await dayStep(admin,{action:'confirm',id:start.id});
+    let pending:Promise<Response>|undefined;
+    await db.begin(async blocker=>{
+      if (importLock) await blocker.unsafe('SELECT pg_advisory_xact_lock(61714,1)');
+      else await blocker.unsafe('SELECT id FROM projects WHERE id=$1 FOR UPDATE',[project.id]);
+      await db.unsafe(`UPDATE haben_cost_day_previews SET expires_at=clock_timestamp()+interval '5 seconds' WHERE id=$1`,[start.id]);
+      pending = call('/integrations/haben/costs/day',{action:'advance',id:start.id},admin);
+      const deadline = Date.now()+4500;
+      do {
+        const waiter = importLock
+          ? await first(db,`SELECT 1 FROM pg_locks WHERE locktype='advisory'
+            AND classid=61714 AND objid=1 AND objsubid=2 AND NOT granted`)
+          : await first(db,`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+            AND query LIKE 'SELECT id,cost_center FROM projects WHERE cost_center IN%'`);
+        if (waiter) break;
+        if (Date.now()>=deadline) throw new Error('Bestätigung wartete nicht auf die gehaltene Sperre.');
+        await Bun.sleep(20);
+      } while (true);
+      await blocker.unsafe(`SELECT pg_sleep(GREATEST(0,EXTRACT(EPOCH FROM expires_at-clock_timestamp()))+0.01)
+        FROM haben_cost_day_previews WHERE id=$1`,[start.id]);
+    });
+    expect((await required(pending)).status).toBe(409);
+    expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE origin=$1',[start.origin])).toBeUndefined();
+  });
+},20_000);
 
 test('Ein während des Haben-Abrufs gesperrtes Administratorkonto kann nicht mehr bestätigen', async()=>{
   const person = await account('admin');

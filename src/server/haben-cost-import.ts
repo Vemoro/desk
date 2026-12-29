@@ -10,7 +10,7 @@ import { fetchHabenCosts, suggestHabenCostProjects, type HabenCostFeed } from '.
 
 const csvConflict = 'Haben-CSV-Kosten sind vorhanden. Kläre zuerst den Übergang zum API-Import.';
 
-async function requireCurrentAdminSession(query: Query, accountId: string, sessionId: string) {
+export async function requireCurrentAdminSession(query: Query, accountId: string, sessionId: string) {
   const session = await first(query,`
     SELECT s.id FROM auth_sessions s JOIN users u ON u.id=s."userId"
     WHERE s.id=$1 AND u.id=$2 AND s."expiresAt">clock_timestamp() AND u.role='admin' AND NOT u.blocked
@@ -51,22 +51,26 @@ function revisionFor(sessionId: string, range: HabenCostPreviewInput, feed: Habe
   return createHmac('sha256',secret).update(JSON.stringify(snapshot)).digest('hex');
 }
 
-export async function previewHabenCosts(range: HabenCostPreviewInput, accountId: string, sessionId: string, signal: AbortSignal): Promise<HabenCostPreview> {
+export async function previewHabenCostFeed(query: Query, range: HabenCostPreviewInput, sessionId: string, feed: HabenCostFeed): Promise<HabenCostPreview> {
+  const projects = await suggestHabenCostProjects(query,feed.costs,feed.dimension);
+  const identity = { origin:feed.origin, dimension:feed.dimension };
+  try {
+    const { planned } = await resolveImport(query,feed,false,projects);
+    return {...identity,rows:planned,blockedReason:null,revision:revisionFor(sessionId,range,feed,planned)};
+  } catch (error) {
+    if (!(error instanceof HabenCostPlanConflict)) throw error;
+    return {
+      ...identity, blockedReason:error.message, revision:null,
+      rows:feed.costs.map(row=>({...row,suggestedProjectId:projects.get(row.costCenters[feed.dimension] ?? '') ?? null})),
+    };
+  }
+}
+
+export async function previewHabenCosts(range: HabenCostPreviewInput, accountId: string, sessionId: string, signal: AbortSignal) {
   const feed = await fetchHabenCosts(range,signal);
   return withAccountAccess('shared',async query=>{
     await requireCurrentAdminSession(query,accountId,sessionId);
-    const projects = await suggestHabenCostProjects(query,feed.costs,feed.dimension);
-    const identity = { origin:feed.origin, dimension:feed.dimension };
-    try {
-      const { planned } = await resolveImport(query,feed,false,projects);
-      return {...identity,rows:planned,blockedReason:null,revision:revisionFor(sessionId,range,feed,planned)};
-    } catch (error) {
-      if (!(error instanceof HabenCostPlanConflict)) throw error;
-      return {
-        ...identity, blockedReason:error.message, revision:null,
-        rows:feed.costs.map(row=>({...row,suggestedProjectId:projects.get(row.costCenters[feed.dimension] ?? '') ?? null})),
-      };
-    }
+    return previewHabenCostFeed(query,range,sessionId,feed);
   });
 }
 
@@ -102,20 +106,23 @@ async function insertHabenCosts(query: Query, feed: HabenCostFeed, additions: Pl
   }
 }
 
+export async function confirmLockedHabenCostFeed(transaction: Query, input: HabenCostConfirmInput, accountId: string, sessionId: string, feed: HabenCostFeed) {
+  await requireCurrentAdminSession(transaction,accountId,sessionId);
+  const { known, planned } = await resolveImport(transaction,feed,true);
+  const revision = revisionFor(sessionId,input,feed,planned);
+  if (!timingSafeEqual(Buffer.from(input.revision,'hex'),Buffer.from(revision,'hex'))) {
+    throw new HabenCostPlanConflict('Die Haben-Vorschau ist nicht mehr aktuell. Prüfe den Zeitraum erneut.');
+  }
+  const stored = new Set(known.map(row=>row.booked_line.id.toLowerCase()));
+  const additions = planned.filter(row=>!stored.has(row.id.toLowerCase()));
+  await insertHabenCosts(transaction,feed,additions);
+  return { imported:additions.length };
+}
+
 export async function confirmHabenCosts(input: HabenCostConfirmInput, accountId: string, sessionId: string, signal: AbortSignal) {
-  const range = { from:input.from, to:input.to };
-  const feed = await fetchHabenCosts(range,signal);
+  const feed = await fetchHabenCosts({from:input.from,to:input.to},signal);
   return withAccountAccess('shared',async transaction=>{
     await lockHabenCostImports(transaction);
-    await requireCurrentAdminSession(transaction,accountId,sessionId);
-    const { known, planned } = await resolveImport(transaction,feed,true);
-    const revision = revisionFor(sessionId,range,feed,planned);
-    if (!timingSafeEqual(Buffer.from(input.revision,'hex'),Buffer.from(revision,'hex'))) {
-      throw new HabenCostPlanConflict('Die Haben-Vorschau ist nicht mehr aktuell. Prüfe den Zeitraum erneut.');
-    }
-    const stored = new Set(known.map(row=>row.booked_line.id.toLowerCase()));
-    const additions = planned.filter(row=>!stored.has(row.id.toLowerCase()));
-    await insertHabenCosts(transaction,feed,additions);
-    return { imported:additions.length };
+    return confirmLockedHabenCostFeed(transaction,input,accountId,sessionId,feed);
   });
 }
