@@ -10,7 +10,7 @@ if(!new URL(process.env.DATABASE_URL!).pathname.endsWith('_test')) {
 
 type Cost = {
   id:string; project_id:string|null; source:string; reference:string; cost_center:string;
-  name:string; cents:number; auto_assignment_blocked:boolean;
+  name:string; cents:number; auto_assignment_blocked:boolean; haben_linked?:boolean;
 };
 const endpoint='http://desk.local/api/v1/costs';
 const costId=(index:number)=>`ffffffff-ffff-4fff-bfff-${String(index).padStart(12,'0')}`;
