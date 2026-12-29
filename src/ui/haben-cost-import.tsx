@@ -25,10 +25,15 @@ function HabenCostDialog({trigger,dismiss,projects,run}:{
   const [error,setError]=useState('');
   const [pending,setPending]=useState<'preview'|'confirm'>();
   const heading=useRef<HTMLHeadingElement>(null);
+  const errorMessage=useRef<HTMLParagraphElement>(null);
 
   useEffect(()=>{
     if(preview) heading.current?.focus();
   },[preview]);
+
+  useEffect(()=>{
+    if(error && !pending) errorMessage.current?.focus();
+  },[error,pending]);
 
   function changeDate(field:keyof HabenCostPreviewInput,value:string) {
     setRange(previous=>({...previous,[field]:value}));
@@ -82,7 +87,7 @@ function HabenCostDialog({trigger,dismiss,projects,run}:{
         value={range.to} onChange={event=>changeDate('to',event.currentTarget.value)}/>}</Field>
       <button type="submit" disabled={Boolean(pending)}>{pending==='preview'?'Vorschau wird geladen …':'Vorschau laden'}</button>
     </form>
-    {error && <p className="inline-error" role="alert">{error}</p>}
+    {error && <p ref={errorMessage} tabIndex={-1} className="inline-error" role="alert">{error}</p>}
     {preview && <HabenPreview preview={preview} projects={projects} heading={heading}/>}
     {revision && <div className="actions haben-cost-confirm">
       <button type="button" className="primary" disabled={Boolean(pending)} onClick={()=>void save(()=>confirm(revision))}>

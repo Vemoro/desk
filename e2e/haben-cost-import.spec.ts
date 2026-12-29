@@ -83,6 +83,7 @@ test('Haben-Vorschau zeigt Gegenbuchungen und erzwingt neue Prüfung vor der Üb
   await inspect.press('Enter');
   await confirm.press('Enter');
   await expect(dialog.getByRole('alert')).toContainText('Lade die Vorschau erneut');
+  await expect(dialog.getByRole('alert')).toBeFocused();
   await expect(to).toHaveValue(range.to);
   await expect(confirm).toHaveCount(0);
 
