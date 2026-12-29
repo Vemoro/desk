@@ -319,9 +319,13 @@ Setze auf dem Desk-Server `HABEN_URL` auf die Haben-Basisadresse und `HABEN_COST
 
 Mit einer Desk-Administratorsitzung liefert `POST /api/v1/integrations/haben/costs/preview` die gebuchten Aufwandszeilen. Sende den Zeitraum als JSON, etwa `{"from":"2026-01-01","to":"2026-01-31"}`. Beide Tage sind eingeschlossen. Die Vorschau zeigt bis zu 500 Zeilen mit Betrag in Cent, Buchungstag, Beleg- und Stornobezug sowie der vorgesehenen Projektzuordnung. Wähle bei mehr Zeilen einen kürzeren Zeitraum. Die Vorschau speichert keine Kosten.
 
-Sende zur Übernahme denselben Zeitraum mit der in der Vorschau zurückgegebenen `revision` an `POST /api/v1/integrations/haben/costs/confirm`. Verwende dieselbe Administratorsitzung. Desk prüft die Buchungsdaten und Projektzuordnungen erneut. Wenn sich der Stand geändert hat oder `blockedReason` in der Vorschau einen Grund enthält, prüfe die Zeilen erneut. Die Antwort `imported` zählt die neu übernommenen Zeilen. Mit `GET /api/v1/integrations/haben/costs/{id}` liest du die gespeicherten Haben-Buchungsdaten zu einer übernommenen Desk-Ist-Kosten-Zeile.
+Bestätige die Vorschau, wenn sie eine `revision` enthält. Sende denselben Zeitraum und die erhaltene Revision an `POST /api/v1/integrations/haben/costs/confirm`, etwa `{"from":"2026-01-01","to":"2026-01-31","revision":"<Wert aus der Vorschau>"}`. Verwende für beide POST-Anfragen dieselbe Administratorsitzung und einen `Origin`-Header mit dem konfigurierten `DESK_ORIGIN`. Browser senden den Header automatisch. Wenn Desk HTTP 409 wegen eines geänderten Stands meldet, lade eine neue Vorschau. Die Antwort `imported` zählt die neu übernommenen Zeilen.
 
-Bereits vorhandene Haben-CSV-Kosten sperren die API-Übernahme. Sobald die erste API-Übernahme gespeichert ist, sperrt Desk weitere Haben-CSV-Übernahmen, damit derselbe Aufwand nicht zweimal in den Saldo eingeht. Gegenbuchungen folgen der ursprünglichen Projektzuordnung. Fehlt die Originalbuchung oder ist die Zuordnung mehrdeutig, bleibt der gesamte Abruf ungebucht. Habens gebuchter Projektaufwand kann auch Abschreibungen enthalten. Er kann deshalb vom geplanten Einkauf abweichen.
+Bei einer Vorschau ohne Revision erklärt `blockedReason`, warum Desk die Zeilen nicht übernehmen kann. Wer bereits Haben-CSV-Kosten gespeichert hat, führt den CSV-Weg bis zu einer gesondert geprüften Umstellung weiter. Nach der ersten API-Übernahme hält Desk weitere Haben-CSV-Übernahmen an, damit derselbe Aufwand nicht zweimal in den Saldo eingeht.
+
+Gegenbuchungen folgen der ursprünglichen Projektzuordnung. Wenn die Originalbuchung fehlt, prüfe und übernimm zuerst den ursprünglichen Zeitraum oder einen Zeitraum mit beiden Buchungen. Ist die Zuordnung mehrdeutig, bleibt der gesamte Abruf ungebucht. Mit `GET /api/v1/integrations/haben/costs/{id}` liest du die gespeicherten Haben-Buchungsdaten. Verwende die Desk-Kosten-ID aus `GET /api/v1/costs`. Habens gebuchter Projektaufwand kann auch Abschreibungen enthalten. Er kann deshalb vom geplanten Einkauf abweichen.
+
+Wende beim Update die Migration `028_haben_cost_entries.sql` an. Sie ergänzt die gespeicherten Buchungsbezüge. Bestehende Ist-Kosten bleiben erhalten.
 
 ## Zammad
 

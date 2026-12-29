@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { db, first, rows, type Query } from './db';
+import { withAccountAccess } from './accounts';
+import { first, rows, type Query } from './db';
 import { DeskError } from './errors';
 import { habenApiCostSource, hasHabenCsvCosts, lockHabenCostImports } from './haben-cost-mode';
 import { HabenCostPlanConflict, planHabenCosts, type KnownHabenCost, type PlannedHabenCost } from './haben-cost-plan';
@@ -8,6 +9,15 @@ import { type HabenCostConfirmInput, type HabenCostPreview, type HabenCostPrevie
 import { fetchHabenCosts, suggestHabenCostProjects, type HabenCostFeed } from './haben-cost-preview';
 
 const csvConflict = 'Haben-CSV-Kosten sind vorhanden. Kläre zuerst den Übergang zum API-Import.';
+
+async function requireCurrentAdminSession(query: Query, accountId: string, sessionId: string) {
+  const session = await first(query,`
+    SELECT s.id FROM auth_sessions s JOIN users u ON u.id=s."userId"
+    WHERE s.id=$1 AND u.id=$2 AND s."expiresAt">clock_timestamp() AND u.role='admin' AND NOT u.blocked
+    FOR SHARE OF s,u
+  `,[sessionId,accountId]);
+  if (!session) throw new DeskError(403,'Eine aktive Administratorsitzung ist erforderlich.');
+}
 
 async function knownHabenCosts(query: Query, feed: HabenCostFeed) {
   const ids = feed.costs.map(row=>row.id);
@@ -41,20 +51,23 @@ function revisionFor(sessionId: string, range: HabenCostPreviewInput, feed: Habe
   return createHmac('sha256',secret).update(JSON.stringify(snapshot)).digest('hex');
 }
 
-export async function previewHabenCosts(query: Query, range: HabenCostPreviewInput, sessionId: string, signal: AbortSignal): Promise<HabenCostPreview> {
+export async function previewHabenCosts(range: HabenCostPreviewInput, accountId: string, sessionId: string, signal: AbortSignal): Promise<HabenCostPreview> {
   const feed = await fetchHabenCosts(range,signal);
-  const projects = await suggestHabenCostProjects(query,feed.costs,feed.dimension);
-  const identity = { origin:feed.origin, dimension:feed.dimension };
-  try {
-    const { planned } = await resolveImport(query,feed,false,projects);
-    return {...identity,rows:planned,blockedReason:null,revision:revisionFor(sessionId,range,feed,planned)};
-  } catch (error) {
-    if (!(error instanceof HabenCostPlanConflict)) throw error;
-    return {
-      ...identity, blockedReason:error.message, revision:null,
-      rows:feed.costs.map(row=>({...row,suggestedProjectId:projects.get(row.costCenters[feed.dimension] ?? '') ?? null})),
-    };
-  }
+  return withAccountAccess('shared',async query=>{
+    await requireCurrentAdminSession(query,accountId,sessionId);
+    const projects = await suggestHabenCostProjects(query,feed.costs,feed.dimension);
+    const identity = { origin:feed.origin, dimension:feed.dimension };
+    try {
+      const { planned } = await resolveImport(query,feed,false,projects);
+      return {...identity,rows:planned,blockedReason:null,revision:revisionFor(sessionId,range,feed,planned)};
+    } catch (error) {
+      if (!(error instanceof HabenCostPlanConflict)) throw error;
+      return {
+        ...identity, blockedReason:error.message, revision:null,
+        rows:feed.costs.map(row=>({...row,suggestedProjectId:projects.get(row.costCenters[feed.dimension] ?? '') ?? null})),
+      };
+    }
+  });
 }
 
 function reference(feed: HabenCostFeed, row: PlannedHabenCost) {
@@ -77,11 +90,12 @@ async function insertHabenCost(query: Query, feed: HabenCostFeed, row: PlannedHa
   `,[newCost.id,feed.origin,row.id,row.entryId,row.reversesEntryId,feed.dimension,JSON.stringify(bookedLine)]);
 }
 
-export async function confirmHabenCosts(input: HabenCostConfirmInput, sessionId: string, signal: AbortSignal) {
+export async function confirmHabenCosts(input: HabenCostConfirmInput, accountId: string, sessionId: string, signal: AbortSignal) {
   const range = { from:input.from, to:input.to };
   const feed = await fetchHabenCosts(range,signal);
-  return db.begin(async transaction=>{
+  return withAccountAccess('shared',async transaction=>{
     await lockHabenCostImports(transaction);
+    await requireCurrentAdminSession(transaction,accountId,sessionId);
     const { known, planned } = await resolveImport(transaction,feed,true);
     const revision = revisionFor(sessionId,range,feed,planned);
     if (!timingSafeEqual(Buffer.from(input.revision,'hex'),Buffer.from(revision,'hex'))) {

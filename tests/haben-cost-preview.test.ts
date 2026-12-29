@@ -4,6 +4,7 @@ import { createAccount, createToken } from '../src/server/auth';
 import { saveCore } from '../src/server/core';
 import { db, first } from '../src/server/db';
 import { required } from '../src/server/errors';
+import type { HabenCostLine } from '../src/server/haben-cost-preview-contract';
 
 const database = process.env.DATABASE_URL;
 if (!database || !new URL(database).pathname.endsWith('_test')) throw new Error('Isolierte Testdatenbank erforderlich.');
@@ -14,8 +15,8 @@ const range = { from:'2026-02-01', to:'2026-02-28' };
 const jsonHeaders = { Origin:origin, 'Content-Type':'application/json' };
 const token = 'muster-nur-leserecht';
 
-const call = (path: string, input: object, headers: Record<string,string> = {}) =>
-  handle(new Request(origin + '/api/v1' + path, { method:'POST', headers:{...jsonHeaders,...headers}, body:JSON.stringify(input) }));
+const call = (path: string, input: object, headers: Record<string,string> = {}, method = 'POST') =>
+  handle(new Request(origin + '/api/v1' + path, { method, headers:{...jsonHeaders,...headers}, body:JSON.stringify(input) }));
 const preview = (headers?: Record<string,string>, input = range) => call('/integrations/haben/costs/preview', input, headers);
 const confirm = (headers: Record<string,string>, revision: string) =>
   call('/integrations/haben/costs/confirm', {...range,revision}, headers);
@@ -49,11 +50,11 @@ async function session(email: string) {
   return { Cookie:cookie.split(';')[0] };
 }
 
-function fixtureLine(amount: number, kost1: string | null, kost2: string | null) {
+function fixtureLine(amount: number, kost1: string | null, kost2: string | null): HabenCostLine {
   return {
     id:crypto.randomUUID(), entryId:crypto.randomUUID(), bookingDate:'2026-02-01',
     costCenters:{kost1,kost2}, amount, currency:'EUR', documentId:crypto.randomUUID(),
-    reversesEntryId:null as string|null, replacesDocumentId:null,
+    reversesEntryId:null, replacesDocumentId:null,
   };
 }
 
@@ -64,7 +65,7 @@ function numberedLines(quantity: number, start = 1) {
   }));
 }
 
-async function withHaben(fetch: (request: Request) => Response, run: () => Promise<void>) {
+async function withHaben(fetch: (request: Request) => Response | Promise<Response>, run: () => Promise<void>) {
   const service = Bun.serve({ hostname:'127.0.0.1', port:0, fetch });
   const keys = ['HABEN_URL','HABEN_TOKEN','HABEN_COSTS_TOKEN','HABEN_COSTS_DIMENSION'] as const;
   const previous = keys.map(key=>process.env[key]);
@@ -225,7 +226,7 @@ test('Bestätigung ist sitzungsgebunden und gleicht geteilte Stornos nach neuer 
   const cancelA = {...original,id:counter1.id,entryId:counter1.entryId,amount:-6000,reversesEntryId:original.entryId};
   const cancelB = {...split,id:counter2.id,entryId:counter1.entryId,amount:-4000,reversesEntryId:original.entryId};
   const rebooked = {...replacement,amount:7000,costCenters:original.costCenters,replacesDocumentId:original.documentId};
-  let upstream = [original,split];
+  let upstream: HabenCostLine[] = [original,split];
   await withHaben(()=>Response.json({data:upstream,nextCursor:null}),async()=>{
     try {
       const approval = await previewRevision(admin);
@@ -303,7 +304,7 @@ test('Gegenzeilen vor dem Original im selben Batch sind zulässig, ein fehlendes
   const [firstLine,secondLine] = numberedLines(2);
   const original = {...secondLine,amount:6000};
   const reversal = {...firstLine,amount:-6000,documentId:original.documentId,reversesEntryId:original.entryId};
-  let upstream = [reversal];
+  let upstream: HabenCostLine[] = [reversal];
   await withHaben(()=>Response.json({data:upstream,nextCursor:null}),async()=>{
     try {
       expect(await (await preview(admin)).json()).toMatchObject({revision:null,blockedReason:expect.stringContaining('fehlt')});
@@ -311,6 +312,67 @@ test('Gegenzeilen vor dem Original im selben Batch sind zulässig, ein fehlendes
       const response = await confirm(admin,await previewRevision(admin));
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({imported:2});
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+});
+
+test('500 Zeilen werden über fünf Seiten gemeinsam übernommen, einschließlich Gegenzeile auf der ersten Seite', async()=>{
+  const admin = await session((await account('admin')).email);
+  const lines = numberedLines(500);
+  const original = {...lines[499],amount:6000};
+  lines[499] = original;
+  lines[0] = {...lines[0],amount:-6000,documentId:original.documentId,reversesEntryId:original.entryId};
+  const cursors = new Map<number,string>();
+  for (let offset=100; offset<lines.length; offset+=100) {
+    const last = lines[offset-1];
+    cursors.set(offset,last.bookingDate + '_' + last.id);
+  }
+  await withHaben(request=>{
+    const after = new URL(request.url).searchParams.get('after');
+    const offset = after === null ? 0 : [...cursors].find(([,cursor])=>cursor===after)?.[0];
+    if (offset === undefined) return new Response(null,{status:400});
+    return Response.json({data:lines.slice(offset,offset+100),nextCursor:cursors.get(offset+100) ?? null});
+  },async()=>{
+    try {
+      const response = await confirm(admin,await previewRevision(admin));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({imported:500});
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+},20_000);
+
+test('Ein während des Haben-Abrufs gesperrtes Administratorkonto kann nicht mehr bestätigen', async()=>{
+  const person = await account('admin');
+  const importing = await session(person.email);
+  const other = await session((await account('admin')).email);
+  const line = fixtureLine(6000,null,null);
+  const captured = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let pause = false;
+  await withHaben(async ()=>{
+    if (pause) {
+      captured.resolve();
+      await resume.promise;
+    }
+    return Response.json({data:[line],nextCursor:null});
+  },async()=>{
+    try {
+      const approval = await previewRevision(importing);
+      pause = true;
+      const pending = confirm(importing,approval);
+      try {
+        await captured.promise;
+        const blocked = await call('/users/' + person.id + '/access',{blocked:true},other,'PATCH');
+        expect(blocked.status).toBe(200);
+      } finally {
+        resume.resolve();
+      }
+      expect((await pending).status).toBe(403);
+      expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[line.id])).toBeUndefined();
     } finally {
       await removeHabenCosts();
     }
