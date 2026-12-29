@@ -8,7 +8,7 @@ export const habenCostPreviewInput = z.strictObject({
 }).refine(({ from, to }) => from <= to, { path: ['to'], message: 'Bis darf nicht vor Von liegen.' });
 
 export const habenCostDimension = z.enum(['kost1', 'kost2']);
-const costLine = z.object({
+export const habenCostLine = z.object({
   id: z.uuid(),
   entryId: z.uuid(),
   bookingDate,
@@ -22,15 +22,25 @@ const costLine = z.object({
 
 export const habenCostPageSize = 100;
 export const habenCostPage = z.object({
-  data: z.array(costLine).max(habenCostPageSize),
+  data: z.array(habenCostLine).max(habenCostPageSize),
   nextCursor: z.string().regex(/^\d{4}-\d{2}-\d{2}_[0-9a-f-]{36}$/i).nullable(),
 });
 
 export const habenCostPreviewResponse = z.object({
   origin: z.url(),
   dimension: habenCostDimension,
-  rows: z.array(costLine.extend({ suggestedProjectId: z.uuid().nullable() })),
+  rows: z.array(habenCostLine.extend({ suggestedProjectId: z.uuid().nullable() })),
+  blockedReason: z.string().nullable(),
+  revision: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
 });
 
+export const habenCostConfirmInput = habenCostPreviewInput.safeExtend({
+  revision: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export const habenCostConfirmResponse = z.object({ imported: z.number().int().nonnegative() });
+
+export type HabenCostLine = z.infer<typeof habenCostLine>;
+export type HabenCostDimension = z.infer<typeof habenCostDimension>;
 export type HabenCostPreviewInput = z.infer<typeof habenCostPreviewInput>;
+export type HabenCostConfirmInput = z.infer<typeof habenCostConfirmInput>;
 export type HabenCostPreview = z.infer<typeof habenCostPreviewResponse>;
