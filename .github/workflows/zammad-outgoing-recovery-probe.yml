@@ -48,8 +48,8 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/red.log"
-          grep -F 'status: "unknown"' "$RUNNER_TEMP/red.log"
-          grep -F 'status: "sent"' "$RUNNER_TEMP/red.log"
+          grep -F '"status": "unknown"' "$RUNNER_TEMP/red.log"
+          grep -F '"status": "sent"' "$RUNNER_TEMP/red.log"
           grep -F '1 fail' "$RUNNER_TEMP/red.log"
       - name: Zammad-Faelle auf dem korrigierten Stand ausfuehren
         shell: bash
