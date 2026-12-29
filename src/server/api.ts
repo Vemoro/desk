@@ -32,7 +32,7 @@ import { activityCategory,activityCursor,listProjectActivity,listProjectHistory,
 import { deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
 import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
-import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse } from './contracts';
+import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse, costListHabenLinks, costListResponse } from './contracts';
 import { CostImportConflict, costImportPreview, importCheckedCosts } from './core';
 import { contactFieldConflictResponse, contactPatch, locationNameConflictResponse, locationPatch } from './contracts';
 import { ContactFieldConflict, editContact, LocationNameConflict, renameLocation, TaskFieldConflict } from './core';
@@ -80,11 +80,11 @@ function readListCursor({offset,searchParams}:Context,schema:z.ZodType<string|un
   return cursor;
 }
 
-function listWithCursor(name:CursorCollection,context:Context) {
+function listWithCursor(name:CursorCollection,context:Context,includeHabenLinks=false) {
   const {limit,offset}=context;
   const cursor=readListCursor(context);
-  if(cursor===undefined) return name==='costs' ? listCosts(limit,offset) : listCore(name,limit,offset);
-  return listCoreById(name,limit,cursor);
+  if(cursor===undefined) return name==='costs' ? listCosts(limit,offset,includeHabenLinks) : listCore(name,limit,offset);
+  return listCoreById(name,limit,cursor,includeHabenLinks);
 }
 
 for (const name of Object.keys(schemas) as Collection[]) {
@@ -210,10 +210,11 @@ export type StockRouteRegistration={
 };
 
 registerStockRoutes({get,action,readListCursor,movementCursor});
-get('/costs','Ist-Kosten und offene Zuordnungen',context=>listWithCursor('costs',context),{
+get('/costs','Ist-Kosten und offene Zuordnungen',context=>listWithCursor('costs',context,
+  costListHabenLinks.parse(context.searchParams.get('include') ?? undefined)==='haben-links'),{
   pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID ohne cursor',
-  queryParameters:{cursor:listCursor},
-  response:costImportResponse,
+  queryParameters:{cursor:listCursor,include:costListHabenLinks},
+  response:costListResponse,
 });
 action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>importCosts(input.entries));
 action('POST','/costs/import/preview','Belegstand für die Importvorschau lesen',costImportPreviewInput,

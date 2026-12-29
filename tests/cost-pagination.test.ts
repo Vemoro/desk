@@ -60,6 +60,8 @@ test('Ist-Kosten-Cursor findet alle Belege nach einer neuen Zuordnung an der Sei
     const target:Cost={id:costId(201),project_id:targetProject,source,reference:'M-201',
       cost_center:'K-012',name:'Abrechnung Montage',cents:50000,auto_assignment_blocked:false};
     expect(secondPage).toEqual([target]);
+    expect(await page(`?include=haben-links&limit=200&cursor=${firstPage.at(-1)!.id}`))
+      .toEqual([{...target,haben_linked:false}]);
     expect([...firstPage,...secondPage].map(cost=>cost.id)).toEqual(expectedIds);
 
     expect(await page('?limit=200&offset=1')).toEqual(await rows<Cost>(db,

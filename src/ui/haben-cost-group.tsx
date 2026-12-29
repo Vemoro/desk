@@ -8,9 +8,9 @@ import './haben-cost-group.css';
 
 export type OpenCostGroup = { id:string; trigger:HTMLButtonElement };
 
-export function HabenCostGroupDialog({open,projects,accountId,run,dismiss,fallback}:{
+export function HabenCostGroupDialog({open,projects,accountId,run,dismiss,fallback,assignmentFilter}:{
   open:OpenCostGroup; projects:ObjectOption[]; accountId:string; run:Run;
-  dismiss:()=>void; fallback:RefObject<HTMLElement|null>;
+  dismiss:()=>void; fallback:RefObject<HTMLElement|null>; assignmentFilter:string;
 }) {
   const endpoint='integrations/haben/costs/'+open.id+'/assignment';
   const [group,setGroup]=useState<HabenCostAssignmentGroup>();
@@ -61,7 +61,7 @@ export function HabenCostGroupDialog({open,projects,accountId,run,dismiss,fallba
   const changed=target!==undefined && group?.lines.some(row=>row.project_id!==(target || null) || row.auto_assignment_blocked!==(target===''));
   const validTarget=!target || projects.some(project=>project.value===target);
   return <FormDialog title="Haben-Buchungen gemeinsam zuordnen" trigger={open.trigger} dismiss={dismiss}
-    fallbackFocus={fallback}>{save=><div className="haben-cost-group">
+    fallbackFocus={fallback} focusFallbackAfterSave={assignmentFilter===(target ? 'unassigned' : 'assigned')}>{save=><div className="haben-cost-group">
     {!group && !error && <p role="status">Buchungsgruppe wird geladen …</p>}
     {error && <div>
       <p className="inline-error" role="alert" tabIndex={-1} ref={focusError}>{error}</p>

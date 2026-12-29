@@ -366,7 +366,7 @@ test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Kalkulatio
   expect(valid([{...line,project_id:undefined}])).toBe(false);
 });
 
-test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Ist-Kosten-Liste',async()=>{
+test('OpenAPI beschreibt den Cursor und optionale Haben-Bezüge in der Ist-Kosten-Liste',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const operation='/paths/~1costs/get';
   const path=operation+'/responses/200/content/application~1json/schema';
@@ -381,13 +381,18 @@ test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Ist-Kosten
 
   const properties=byPath.get(path+'/items/properties') as Record<string,unknown>;
   expect(Object.keys(properties ?? {}).sort()).toEqual([
-    'auto_assignment_blocked','cents','cost_center','id','name','project_id','reference','source',
+    'auto_assignment_blocked','cents','cost_center','haben_linked','id','name','project_id','reference','source',
   ]);
   const valid=schemas.compile(byPath.get(path) as object);
   const cost={id:crypto.randomUUID(),project_id:null,source:'haben-export',reference:'M-001',cost_center:'',
     name:'Muster Gutschrift',cents:-500,auto_assignment_blocked:true};
   expect(valid([])).toBe(true);
   expect(valid([cost,{...cost,project_id:crypto.randomUUID(),cents:50000,auto_assignment_blocked:false}])).toBe(true);
+  const include=parameters.find(parameter=>parameter.name==='include');
+  expect(include?.required).toBe(false);
+  expect(schemas.compile(include!.schema)('haben-links')).toBe(true);
+  expect(valid([{...cost,haben_linked:true}])).toBe(true);
+  expect(valid([{...cost,haben_linked:'true'}])).toBe(false);
   expect(valid([{...cost,cents:'500'}])).toBe(false);
   expect(valid([{...cost,auto_assignment_blocked:undefined}])).toBe(false);
 });

@@ -105,6 +105,13 @@ test('Aufwand und Gegenbuchung wechseln zusammen das Projekt, getrennte Teilgrup
   const read=await tokenFor(admin.account,'read');
   const write=await tokenFor(admin.account,'write');
   const fromOriginal=await groupFor(pair.original,read);
+  const extended=await call('/costs?include=haben-links&limit=200',read);
+  expect(extended.status).toBe(200);
+  expect(await extended.json()).toEqual(expect.arrayContaining([
+    expect.objectContaining({id:pair.original,haben_linked:true}),
+    expect.objectContaining({id:pair.credit,haben_linked:true}),
+    expect.objectContaining({id:remoteOther,haben_linked:false}),
+  ]));
   expect(await groupFor(pair.credit,headers)).toEqual(fromOriginal);
   expect(fromOriginal.lines.map(row=>row.id).sort()).toEqual([pair.original,pair.credit,sameSlice,sameSliceCredit].sort());
   expect((await call(pathFor(pair.original))).status).toBe(401);

@@ -47,16 +47,18 @@ test('Beide Haben-Zeilen bleiben trotz Listenfilter sichtbar und brauchen nach K
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
   const search=page.getByRole('searchbox',{name:'Belege suchen'});
   await search.fill('Aufwand Musterbeleg');
+  const filter=page.getByLabel('Zuordnung filtern');
+  await filter.selectOption('unassigned');
   await expect(page.getByText('Gegenbuchung Musterbeleg',{exact:true})).toHaveCount(0);
   const trigger=page.getByRole('row').filter({hasText:'Aufwand Musterbeleg'}).getByRole('button',{name:'Gemeinsam zuordnen'});
   await trigger.press('Enter');
   const dialog=page.getByRole('dialog',{name:'Haben-Buchungen gemeinsam zuordnen',exact:true});
   await expect(dialog.getByRole('row')).toHaveCount(3);
-  await expect(dialog.getByText('Gegenbuchung',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('cell',{name:/Gegenbuchung/})).toBeVisible();
   const picker=dialog.getByRole('combobox',{name:'Projekt für alle gezeigten Zeilen'});
   await expect(picker).toBeFocused();
   await picker.press('Enter');
-  const choices=page.getByRole('dialog',{name:'Projekt für alle gezeigten Zeilen',exact:true});
+  const choices=page.getByRole('dialog',{name:'Projekt für alle gezeigten Zeilen wählen',exact:true});
   await choices.getByRole('searchbox',{name:'Einträge suchen'}).fill(office.name);
   await choices.getByRole('button').filter({hasText:office.name}).click();
   const confirm=dialog.getByRole('button',{name:'Zuordnung speichern'});
@@ -68,16 +70,18 @@ test('Beide Haben-Zeilen bleiben trotz Listenfilter sichtbar und brauchen nach K
   await expect(picker).toHaveValue(office.name);
   await confirm.press('Enter');
   await expect(dialog).toHaveCount(0);
-  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveCount(0);
+  await expect(filter).toBeFocused();
   expect(attempts).toEqual([null,event.id].map(project=>({
     project_id:office.id,expected:[originalCost,reversedCost].map(id=>({id,project_id:project,auto_assignment_blocked:false})),
   })));
 
+  await filter.selectOption('');
   await search.fill('');
   const fromOther=page.getByRole('row').filter({hasText:'Gegenbuchung Musterbeleg'}).getByRole('button',{name:'Gemeinsam zuordnen'});
   await fromOther.press('Enter');
   await expect(dialog.getByRole('row')).toHaveCount(3);
-  await expect(dialog.getByText('Aufwand',{exact:true})).toBeVisible();
+  await expect(dialog.getByRole('cell',{name:/Aufwand/})).toBeVisible();
   await expect(confirm).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);

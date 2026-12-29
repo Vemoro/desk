@@ -86,7 +86,7 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
       }}/>,
   ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}
     {costGroup && <HabenCostGroupDialog open={costGroup} projects={choices} run={run}
-      accountId={accountId} dismiss={()=>setCostGroup(undefined)} fallback={assignmentFilter}/>}
+      accountId={accountId} dismiss={()=>setCostGroup(undefined)} fallback={assignmentFilter} assignmentFilter={assignment}/>}
   </Panel>;
 }
 
