@@ -44,17 +44,25 @@ const proxy = Bun.serve({
     const target = new URL(incoming.pathname + incoming.search, zammadOrigin);
     const headers = new Headers(request.headers);
     headers.delete('host');
+    headers.set('accept-encoding', 'identity');
     const payload = request.body ? await request.arrayBuffer() : undefined;
     const sendsArticle = request.method === 'POST' && incoming.pathname === '/api/v1/ticket_articles';
     if (sendsArticle) articleWrites++;
-    const upstream = await fetch(target, { method: request.method, headers, body: payload, redirect: 'manual' });
+    const upstream = await fetch(target, { method: request.method, headers, body: payload, redirect: 'manual' }).catch(error => {
+      console.error('Zammad test proxy could not forward request:', request.method, incoming.pathname);
+      throw error;
+    });
+    console.log('Zammad test proxy:', request.method, incoming.pathname, upstream.status);
     if (sendsArticle && loseNextArticleResponse && upstream.status === 201) {
       forwardedSuccesses++;
       loseNextArticleResponse = false;
       await upstream.body?.cancel();
       return new Response(null, { status: 502 });
     }
-    return upstream;
+    const contentType = upstream.headers.get('content-type');
+    return new Response(await upstream.arrayBuffer(), {
+      status: upstream.status, headers: contentType ? { 'content-type': contentType } : undefined,
+    });
   },
 });
 const deskEnv = {
