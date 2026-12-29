@@ -25,6 +25,7 @@ const dotAtom = `${atom}(?:\\.${atom})*`;
 const messageId = z.string().max(998).regex(new RegExp(`^<${dotAtom}@(?:${dotAtom}|\\[[!-Z^-~]*\\])>$`));
 type ArticleContext = {
   kind:'unknown'|'internal-note'|'internal'|'other'|'incoming-email'|'outgoing-email';
+  sentEmail?:boolean;
   reply?:{recipient:string;subject:string;reference:string};
 };
 type Outgoing = { id: string; ticket_id: number; status: 'pending'|'unknown'|'sent'|'failed'; attempted_at: Date; attempt_key?: string;
@@ -54,9 +55,10 @@ function articleContext(source:unknown, article:z.infer<typeof articleSchema>, t
   const metadata = articleMetadata.safeParse(source);
   if (!metadata.success || metadata.data.ticket_id !== ticketId) return {kind:'unknown'};
   const fields = metadata.data;
-  if (fields.internal) return {kind:fields.type === 'note' ? 'internal-note' : 'internal'};
+  const sentEmail=fields.type==='email' && (fields.sender==='Agent' || fields.sender==='System');
+  if (fields.internal) return {kind:fields.type==='note' ? 'internal-note' : 'internal',sentEmail};
   if (fields.type !== 'email') return {kind:'other'};
-  if (fields.sender === 'Agent' || fields.sender === 'System') return {kind:'outgoing-email'};
+  if (sentEmail) return {kind:'outgoing-email',sentEmail};
   if (fields.sender !== 'Customer') return {kind:'unknown'};
 
   const mailbox = (fields.reply_to?.trim() || article.from?.trim() || '');
@@ -158,14 +160,15 @@ export async function conversations(projectId: string) {
   }
   const problem=ticketOriginProblem(link,remote.origin);
   if (problem) return {articles:[],outgoing,problem};
-  const [ticket, articles] = await Promise.all([
+  const [ticket, history] = await Promise.all([
     remote.request(`/tickets/${link.ticketId}`),
     loadArticles(remote,link.ticketId),
   ]);
   assertTicketRevision(await projectTicketLink(projectId),link.revision);
   const parsed=ticketSchema.parse(ticket);
   if (parsed.id!==link.ticketId) throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
-  return {ticket:{...parsed,revision:link.revision,url:zammadTicketUrl(remote.origin,link.ticketId)},articles,outgoing};
+  return {ticket:{...parsed,revision:link.revision,url:zammadTicketUrl(remote.origin,link.ticketId)},
+    articles:history.map(({article})=>article),outgoing};
 }
 
 async function loadArticles(remote: ReturnType<typeof integration>, id: number) {
@@ -183,9 +186,12 @@ async function loadArticles(remote: ReturnType<typeof integration>, id: number) 
       const identifier=zammadRecordId.safeParse(item.id);
       return {filename:attachmentName(item.filename),...(identifier.success ? {id:identifier.data} : {})};
     });
-    return { ...article, attachments, kind:context.kind, ...(context.reply ? {
-      reply:{recipient:context.reply.recipient,subject:context.reply.subject},
-    } : {}) };
+    return {
+      sentEmail:context.sentEmail===true,
+      article:{...article,attachments,kind:context.kind,...(context.reply ? {
+        reply:{recipient:context.reply.recipient,subject:context.reply.subject},
+      } : {})},
+    };
   });
 }
 
@@ -301,10 +307,10 @@ export async function reviewOutgoing(projectId: string, id: string, retry: boole
   if (current.status === 'sent') return { id, status:'sent' };
   const remote = integration('ZAMMAD');
   assertTicketOrigin(link,remote.origin);
-  const match = (await loadArticles(remote,current.ticket_id)).find((article) =>
-    (!note || article.kind==='internal-note') && article.body.includes(marker(id)));
+  const match = (await loadArticles(remote,current.ticket_id)).find(({article,sentEmail}) =>
+    (note ? article.kind==='internal-note' : sentEmail) && article.body.includes(marker(id)));
   if (match) {
-    await updateOutgoing(id,note,'sent',match.id);
+    await updateOutgoing(id,note,'sent',match.article.id);
     return { id,status:'sent' };
   }
   if (!retry) return { id,status:current.status };
