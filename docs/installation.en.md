@@ -59,6 +59,11 @@ query or fragment; a trailing slash is allowed. For local tests, HTTP with
 forwards the public host and the original HTTPS protocol, and the address in
 the browser must match `DESK_ORIGIN`.
 
+For an existing Zammad instance, set `ZAMMAD_URL` to its HTTPS base address
+and `ZAMMAD_TOKEN` to the agent account's API token in `.env.selfhost`.
+`ZAMMAD_GROUP` applies to new tickets. These settings work for source builds
+and prebuilt images. Keep `.env.selfhost` private. [Zammad setup](installation.md#b--vorhandene-zammad-instanz-anbinden)
+
 ### Loopback smoke test (no TLS proxy)
 
 To try Desk locally first, skip the reverse proxy and set matching loopback
