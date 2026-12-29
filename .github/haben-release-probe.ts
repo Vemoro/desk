@@ -51,7 +51,8 @@ try {
   const deskPassword = password();
   const deskEnv = { ...process.env, HOST: '127.0.0.1', PORT: '4331', NITRO_HOST: '127.0.0.1', NITRO_PORT: '4331',
     DESK_ORIGIN: deskOrigin, DESK_AUTH_SECRET: password(), DESK_ADMIN_PASSWORD: deskPassword,
-    HABEN_URL: habenOrigin, HABEN_TOKEN: token, ZAMMAD_URL: '', ZAMMAD_TOKEN: '' };
+    HABEN_URL: habenOrigin, HABEN_TOKEN: token, HABEN_OFFER_TAX_ORIGIN: habenOrigin,
+    HABEN_OFFER_TAX_TREATMENT: 'regulaer', ZAMMAD_URL: '', ZAMMAD_TOKEN: '' };
   phase = 'Desk-Verbindung und lokales Konto';
   const admin = Bun.spawnSync(['bun', 'scripts/admin.ts', 'desk-interop@example.test', 'Muster Auftragsservice'], { env: deskEnv });
   assert.equal(admin.exitCode, 0);
@@ -104,7 +105,67 @@ try {
   const updated=await api('desk',`/projects/${project.id}/haben-offer`,'POST',{id:quote.id},201);
   assert.equal(updated.haben_offer_id,quote.id);
   assert.equal(updated.haben_offer.status,'entwurf');
-  console.log(JSON.stringify({deskCommit:process.env.DESK_COMMIT,haben:'0.19.1',contactExport:true,contactPull:true,contactPush:true,conflictDetected:true,offerStatus:'entwurf',publishedOrSent:false}));
+  phase = 'Angebotsentwurf aus bestätigten Desk-Verkaufspositionen';
+  const draftProject = await api('desk', '/projects', 'POST', {
+    name: 'Veranstaltungsbetreuung – Musterabnahme', contact_id: contact.id,
+  }, 201);
+  const draftPath = `/projects/${draftProject.id}/haben-offer-draft`;
+  const draftDetails = [
+    { name: 'Einrichtung', quantity: 2, unit_cents: 4200, unit: 'Std.', taxRate: 1900 },
+    { name: 'Programmbuch', quantity: 1, unit_cents: 3000, unit: 'Stk', taxRate: 700 },
+  ];
+  for (const { name, quantity, unit_cents } of draftDetails) {
+    await api('desk', '/lines', 'POST', { project_id: draftProject.id, kind: 'sell', name, quantity, unit_cents }, 201);
+  }
+  const visible = await api('desk', draftPath);
+  assert.equal(visible.state, 'ready');
+  assert.equal(visible.customerId, linked.haben_id);
+  assert.equal(visible.origin, habenOrigin);
+  assert.equal(visible.taxTreatment, 'regulaer');
+
+  const confirmation = {
+    customerId: visible.customerId,
+    origin: visible.origin,
+    taxTreatment: visible.taxTreatment,
+    positions: draftDetails,
+  };
+  const draft = await api('desk', draftPath, 'POST', confirmation, 201);
+  assert.equal(draft.state, 'linked');
+  const storedProject = await api('desk', `/projects/${draftProject.id}`);
+  const offerId = storedProject.haben_offer_id;
+  assert.ok(offerId);
+  assert.equal(draft.url, `${habenOrigin}/angebote/${offerId}`);
+  assert.equal(storedProject.haben_offer.status, 'entwurf');
+
+  const target = await api('haben', `/angebote/${offerId}`);
+  assert.equal(target.externalSource, 'desk');
+  assert.equal(target.externalId, draftProject.id);
+  assert.equal(target.contactId, linked.haben_id);
+  assert.equal(target.listStatus, 'entwurf');
+  assert.equal(target.number, null);
+  assert.equal(target.net, 11400);
+  assert.equal(target.gross, 13206);
+  assert.deepEqual(
+    target.lines.map(({ description, quantity, unit, unitPrice, taxRate }: {
+      description: string; quantity: number; unit: string; unitPrice: number; taxRate: number;
+    }) => ({ description, quantity, unit, unitPrice, taxRate })),
+    draftDetails.map(({ name, quantity, unit_cents, unit, taxRate }) => ({
+      description: name, quantity: quantity * 1000, unit, unitPrice: unit_cents, taxRate,
+    })),
+  );
+
+  phase = 'Wiederholung bleibt beim selben Angebotsentwurf';
+  const refreshed = await api('desk', draftPath + '/retry', 'POST', {}, 201);
+  assert.equal(refreshed.state, 'linked');
+  assert.equal(refreshed.url, draft.url);
+  await api('desk', draftPath, 'POST', confirmation, 409);
+  const listed = await api('haben', '/angebote');
+  assert.equal(listed.total, 2);
+  assert.deepEqual(listed.data.filter((entry: { id: string }) => entry.id === offerId).length, 1);
+  console.log(JSON.stringify({
+    deskCommit: process.env.DESK_COMMIT, haben: '0.19.1', contactExport: true, contactPull: true, contactPush: true,
+    conflictDetected: true, offerStatus: 'entwurf', deskDraftLinked: true, repeatKeptSingleDraft: true, publishedOrSent: false,
+  }));
 } catch (error) {
   console.error(`Haben-Probe fehlgeschlagen: ${phase}. ${error instanceof assert.AssertionError ? error.message : error instanceof Error ? error.name : 'Unbekannter Fehler'}`);
   process.exitCode = 1;
