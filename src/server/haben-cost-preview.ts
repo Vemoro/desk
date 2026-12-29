@@ -30,6 +30,10 @@ async function readHabenCosts(client: CostClient, range: HabenCostPreviewInput, 
   let previousKey = '';
   for (;;) {
     const page = await readPage(client, params, signal);
+    if ((page.nextCursor !== null && page.data.length !== habenCostPageSize)
+      || (params.has('after') && page.data.length === 0)) {
+      throw new RemoteError('Haben hat eine unvollständige Ist-Kosten-Seite geliefert.');
+    }
     for (const row of page.data) {
       const id = row.id.toLowerCase();
       const key = row.bookingDate + '_' + id;

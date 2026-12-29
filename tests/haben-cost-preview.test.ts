@@ -33,6 +33,13 @@ function fixtureLine(amount: number, kost1: string | null, kost2: string | null)
   };
 }
 
+function numberedLines(quantity: number, start = 1) {
+  return Array.from({length:quantity},(_,index)=>({
+    ...fixtureLine(0,null,null),
+    id:'00000000-0000-4000-8000-' + (start + index).toString(16).padStart(12,'0'),
+  }));
+}
+
 async function withHaben(fetch: (request: Request) => Response, run: () => Promise<void>) {
   const service = Bun.serve({ hostname:'127.0.0.1', port:0, fetch });
   const keys = ['HABEN_URL','HABEN_TOKEN','HABEN_COSTS_TOKEN','HABEN_COSTS_DIMENSION'] as const;
@@ -66,11 +73,17 @@ test('Nur eine Administratorsitzung liest alle Seiten mit dem Ist-Kosten-Token o
   const costCenter = crypto.randomUUID();
   const contact = await saveCore('contacts',{name:'Muster Auftragsservice'}) as {id:string};
   const project = await saveCore('projects',{name:'Muster Büroinstallation',contact_id:contact.id,cost_center:costCenter}) as {id:string};
-  const original = {...fixtureLine(6000,'andere-dimension',costCenter),id:'00000000-0000-4000-8000-000000000001'};
-  const reversal = {...fixtureLine(-6000,costCenter,null),id:'00000000-0000-4000-8000-000000000002',reversesEntryId:original.entryId};
-  const replacement = {...fixtureLine(2_147_483_648,null,'unbekannt'),id:'00000000-0000-4000-8000-000000000003',
+  const firstPageRows = numberedLines(98);
+  const original = {...fixtureLine(6000,'andere-dimension',costCenter),id:'00000000-0000-4000-8000-000000000063'};
+  const split = {...fixtureLine(4000,null,'unbekannt'),id:'00000000-0000-4000-8000-000000000064',
+    entryId:original.entryId,documentId:original.documentId};
+  const reversal = {...fixtureLine(-6000,'andere-dimension',costCenter),id:'00000000-0000-4000-8000-000000000065',
+    documentId:original.documentId,reversesEntryId:original.entryId};
+  const splitReversal = {...fixtureLine(-4000,null,'unbekannt'),id:'00000000-0000-4000-8000-000000000066',
+    entryId:reversal.entryId,documentId:original.documentId,reversesEntryId:original.entryId};
+  const replacement = {...fixtureLine(2_147_483_648,costCenter,'unbekannt'),id:'00000000-0000-4000-8000-000000000067',
     replacesDocumentId:original.documentId};
-  const cursor = original.bookingDate + '_' + original.id;
+  const cursor = split.bookingDate + '_' + split.id;
   const requests: string[] = [];
   await withHaben(request=>{
     const url = new URL(request.url);
@@ -83,8 +96,8 @@ test('Nur eine Administratorsitzung liest alle Seiten mit dem Ist-Kosten-Token o
     const after = url.searchParams.get('after');
     requests.push(after ?? '');
     return after === null
-      ? Response.json({data:[original],nextCursor:cursor})
-      : Response.json({data:[reversal,replacement],nextCursor:null});
+      ? Response.json({data:[...firstPageRows,original,split],nextCursor:cursor})
+      : Response.json({data:[reversal,splitReversal,replacement],nextCursor:null});
   },async()=>{
     expect((await preview()).status).toBe(401);
     expect((await preview(memberCookie)).status).toBe(403);
@@ -93,24 +106,25 @@ test('Nur eine Administratorsitzung liest alle Seiten mit dem Ist-Kosten-Token o
     expect(requests).toEqual([]);
     const response = await preview(adminCookie);
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
-      dimension:'kost2', rows:[
-        {...original,suggestedProjectId:project.id},
-        {...reversal,suggestedProjectId:null},
-        {...replacement,suggestedProjectId:null},
-      ],
-    });
+    const kost2 = await response.json();
+    expect(kost2.dimension).toBe('kost2');
+    expect(kost2.rows).toHaveLength(103);
+    expect(kost2.rows.slice(-5)).toMatchObject([
+      {...original,suggestedProjectId:project.id}, {...split,suggestedProjectId:null},
+      {...reversal,suggestedProjectId:project.id}, {...splitReversal,suggestedProjectId:null},
+      {...replacement,suggestedProjectId:null},
+    ]);
     expect(requests).toEqual(['',cursor]);
     process.env.HABEN_COSTS_DIMENSION = 'kost1';
     const alternate = await preview(adminCookie);
     expect(alternate.status).toBe(200);
-    expect(await alternate.json()).toMatchObject({
-      dimension:'kost1', rows:[
-        {...original,suggestedProjectId:null},
-        {...reversal,suggestedProjectId:project.id},
-        {...replacement,suggestedProjectId:null},
-      ],
-    });
+    const kost1 = await alternate.json();
+    expect(kost1.dimension).toBe('kost1');
+    expect(kost1.rows.slice(-5)).toMatchObject([
+      {...original,suggestedProjectId:null}, {...split,suggestedProjectId:null},
+      {...reversal,suggestedProjectId:null}, {...splitReversal,suggestedProjectId:null},
+      {...replacement,suggestedProjectId:project.id},
+    ]);
     expect(await first(db,'SELECT id FROM costs WHERE reference IN ($1,$2,$3)',
       [original.id,reversal.id,replacement.id])).toBeUndefined();
   });
@@ -142,17 +156,19 @@ test('Die Vorschau weist unvollständige oder zu große Lieferungen und fehlende
       answer = () => Response.json(payload);
       expect((await preview(adminCookie)).status).toBe(502);
     }
-    const firstLine = {...line,id:'00000000-0000-4000-8000-000000000002'};
+    const firstPageRows = numberedLines(100,2);
+    const last = firstPageRows.at(-1)!;
     const outOfOrder = {...line,id:'00000000-0000-4000-8000-000000000001'};
-    let firstPage = true;
-    answer = ()=>{
-      if (!firstPage) return Response.json({data:[outOfOrder],nextCursor:null});
-      firstPage = false;
-      return Response.json({data:[firstLine],nextCursor:firstLine.bookingDate + '_' + firstLine.id});
-    };
+    const firstPage = {data:firstPageRows,nextCursor:last.bookingDate + '_' + last.id};
+    let remainingPages = [firstPage,{data:[outOfOrder],nextCursor:null}];
+    answer = ()=>Response.json(remainingPages.shift());
     const invalidOrder = await preview(adminCookie);
     expect(invalidOrder.status).toBe(502);
     expect(await invalidOrder.text()).toContain('nicht aufsteigend');
+    remainingPages = [firstPage,{data:[],nextCursor:null}];
+    const missingPage = await preview(adminCookie);
+    expect(missingPage.status).toBe(502);
+    expect(await missingPage.text()).toContain('unvollständige');
     for (const quantity of [500,501]) {
       const lines = Array.from({length:quantity},()=>fixtureLine(4000,'muster',null))
         .sort((left,right)=>left.id < right.id ? -1 : 1);
