@@ -32,10 +32,20 @@ test('Zammad ermittelt die Antwortadresse am ausgewählten Artikel und behält d
   const release=Promise.withResolvers<void>();
   let holdHistory=false;
   let canWriteNote=false;
+  let loseNoteResponse=false;
   const service=Bun.serve({port:0,hostname:'127.0.0.1',async fetch(request){
     const path=new URL(request.url).pathname;
     if(path==='/api/v1/ticket_articles' && request.method==='POST') {
-      sent.push(await request.json() as Record<string,unknown>);
+      const posted=await request.json() as Record<string,unknown>;
+      sent.push(posted);
+      if (loseNoteResponse && posted.type==='note' && posted.internal===true) {
+        const body=String(posted.body);
+        articles.push(
+          {...incoming,id:72,body,sender:'Agent'},
+          {...incoming,id:73,body,sender:'Agent',type:'note',internal:true},
+        );
+        return new Response('Gateway timeout',{status:504});
+      }
       return sent.length===1 ? Response.json({error:'Fehlgeschlagen'},{status:422})
         : Response.json({id:71,internal:sent.at(-1)?.internal},{status:201});
     }
@@ -115,6 +125,14 @@ test('Zammad ermittelt die Antwortadresse am ausgewählten Artikel und behält d
     expect(sent[3]).toMatchObject({ticket_id:ticketId,type:'note',internal:true,sender:'Agent'});
     expect(sent[3]).not.toHaveProperty('to');
     expect(await db.unsafe('SELECT id FROM outgoing WHERE id=$1',[note.id])).toEqual([]);
+    loseNoteResponse=true;
+    const uncertainNote={...note,id:crypto.randomUUID()};
+    expect(await (await call('/notes',uncertainNote)).json()).toMatchObject({status:'unknown'});
+    const recovered=await call('/outgoing/'+uncertainNote.id,{retry:true,revision:uncertainNote.revision});
+    expect(await recovered.json()).toMatchObject({status:'sent'});
+    expect(await db.unsafe('SELECT article_id FROM zammad_note_attempts WHERE id=$1',[uncertainNote.id]))
+      .toEqual([{article_id:73}]);
+    expect(sent).toHaveLength(5);
   } finally {
     if(previousUrl===undefined) delete process.env.ZAMMAD_URL; else process.env.ZAMMAD_URL=previousUrl;
     if(previousToken===undefined) delete process.env.ZAMMAD_TOKEN; else process.env.ZAMMAD_TOKEN=previousToken;
