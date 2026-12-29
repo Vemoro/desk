@@ -35,6 +35,15 @@ COPY --from=build --chown=bun:bun /desk/src/server/zammad-ticket-link.ts ./src/s
 COPY --from=build --chown=bun:bun /desk/src/server/zammad-legacy-confirmation.ts ./src/server/zammad-legacy-confirmation.ts
 COPY --from=build --chown=bun:bun /desk/src/server/haben-contact-origin.ts ./src/server/haben-contact-origin.ts
 COPY --from=build --chown=bun:bun /desk/node_modules/zod ./node_modules/zod
+ARG DESK_BUILD_COMMIT
+ARG DESK_IMAGE_VERSION
+LABEL org.opencontainers.image.title="Vemoro Desk" \
+      org.opencontainers.image.description="Self-hosted project and resource planning" \
+      org.opencontainers.image.url="https://vemoro.de/desk/" \
+      org.opencontainers.image.source="https://github.com/Vemoro/desk" \
+      org.opencontainers.image.revision="${DESK_BUILD_COMMIT:-}" \
+      org.opencontainers.image.version="${DESK_IMAGE_VERSION:-}" \
+      org.opencontainers.image.created=""
 USER bun
 EXPOSE 3000
 CMD ["bun", ".output/server/index.mjs"]

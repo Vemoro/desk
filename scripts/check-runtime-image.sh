@@ -3,6 +3,13 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 commit="$(git rev-parse HEAD)"
+version="$(git show "$commit:package.json" | bun -e '
+  const {deskVersion}=await Bun.stdin.json();
+  if (typeof deskVersion!=="string" || !/^\d+(\.\d+){3}$/.test(deskVersion)) {
+    throw new Error("Der geprüfte Commit hat keine vierteilige Desk-Version.");
+  }
+  console.log(deskVersion);
+')"
 project="desk-runtime-$(openssl rand -hex 8)"
 image="${DESK_RUNTIME_IMAGE:-$project}"
 port="${DESK_RUNTIME_TEST_PORT:-4180}"
@@ -62,10 +69,29 @@ if [[ -z "${DESK_RUNTIME_IMAGE:-}" ]]; then
     build_options+=(--no-cache-filter runtime)
   fi
   git archive --format=tar "$commit" | docker build "${build_options[@]}" --build-arg "DESK_BUILD_COMMIT=$commit" \
-    --build-arg "DESK_SOURCE_URL=$DESK_RUNTIME_TEST_SOURCE_URL" --tag "$image" -
+    --build-arg "DESK_SOURCE_URL=$DESK_RUNTIME_TEST_SOURCE_URL" --build-arg "DESK_IMAGE_VERSION=$version" \
+    --tag "$image" -
 fi
 image_id="$(docker image inspect --format '{{.Id}}' "$image")"
 printf 'Runtime-Prüfung %s: %s (%s)\n' "$project" "$image_id" "$commit"
+docker image inspect --format '{{json .Config.Labels}}' "$image_id" | bun -e '
+  const labels=await Bun.stdin.json();
+  const [revision,version]=process.argv.slice(1);
+  const expected={
+    title:"Vemoro Desk",
+    description:"Self-hosted project and resource planning",
+    url:"https://vemoro.de/desk/",
+    source:"https://github.com/Vemoro/desk",
+    revision,
+    version,
+    created:"",
+  };
+  for (const [field,value] of Object.entries(expected)) {
+    const key=`org.opencontainers.image.${field}`;
+    if (labels?.[key]!==value) throw new Error(`Unerwartetes OCI-Label: ${key}`);
+  }
+  console.log(`Desk-OCI-Kennung geprüft: ${version} (${revision})`);
+' "$commit" "$version"
 compose config --format json | bun -e '
   const desk=(await Bun.stdin.json()).services.desk;
   if (desk.build || desk.image!==process.env.DESK_IMAGE) {
