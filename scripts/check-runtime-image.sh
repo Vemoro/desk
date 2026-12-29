@@ -79,7 +79,8 @@ ENV
         const env=(await Bun.stdin.json()).services.desk.environment;
         if (env.ZAMMAD_URL!=="https://zammad.example.test" || env.ZAMMAD_TOKEN!=="synthetischer-testwert" ||
             env.ZAMMAD_GROUP!=="Muster-Service") {
-          throw new Error("Die Compose-Konfiguration muss die optionalen Zammad-Werte an Desk weitergeben.");
+          console.error("Die Compose-Konfiguration muss die optionalen Zammad-Werte an Desk weitergeben.");
+          process.exit(1);
         }
       '
     done
