@@ -31,10 +31,36 @@ function pdfFixture() {
 const token = process.env.ZAMMAD_TOKEN;
 assert.ok(token);
 const deskPassword = password();
+
+// Simulate a gateway failure after the real Zammad instance has stored an article.
+let loseNextArticleResponse = false;
+let articleWrites = 0;
+let forwardedSuccesses = 0;
+const proxy = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(request) {
+    const incoming = new URL(request.url);
+    const target = new URL(incoming.pathname + incoming.search, zammadOrigin);
+    const headers = new Headers(request.headers);
+    headers.delete('host');
+    const payload = request.body ? await request.arrayBuffer() : undefined;
+    const sendsArticle = request.method === 'POST' && incoming.pathname === '/api/v1/ticket_articles';
+    if (sendsArticle) articleWrites++;
+    const upstream = await fetch(target, { method: request.method, headers, body: payload, redirect: 'manual' });
+    if (sendsArticle && loseNextArticleResponse && upstream.status === 201) {
+      forwardedSuccesses++;
+      loseNextArticleResponse = false;
+      await upstream.body?.cancel();
+      return new Response(null, { status: 502 });
+    }
+    return upstream;
+  },
+});
 const deskEnv = {
   ...process.env, HOST: '127.0.0.1', PORT: '4331', NITRO_HOST: '127.0.0.1', NITRO_PORT: '4331',
   DESK_ORIGIN: deskOrigin, DESK_AUTH_SECRET: password(), DESK_ADMIN_PASSWORD: deskPassword,
-  HABEN_URL: '', HABEN_TOKEN: '', ZAMMAD_URL: zammadOrigin, ZAMMAD_TOKEN: token,
+  HABEN_URL: '', HABEN_TOKEN: '', ZAMMAD_URL: proxy.url.origin, ZAMMAD_TOKEN: token,
 };
 const admin = Bun.spawnSync(['bun', 'scripts/admin.ts', 'desk-probe@example.test', 'Muster Auftragsservice'], { env: deskEnv });
 assert.equal(admin.exitCode, 0, 'Desk-Testkonto anlegen');
@@ -112,11 +138,11 @@ try {
   assert.equal(retry.status, 'sent');
 
   phase = 'Empfangenes SMTP-MIME und PDF prüfen';
-  async function messages() {
+  async function messages(expectedSubject = subject) {
     const response = await fetch(mailboxOrigin + '/api/v1/messages', { signal: AbortSignal.timeout(5_000) });
     assert.equal(response.status, 200);
     const list = await response.json();
-    return list.messages.filter((entry: { Subject: string }) => entry.Subject.includes(subject));
+    return list.messages.filter((entry: { Subject: string }) => entry.Subject.includes(expectedSubject));
   }
   let matches: { ID: string }[] = [];
   for (let attempt = 0; attempt < 80; attempt++) {
@@ -150,12 +176,41 @@ try {
   const after = await api('desk', path);
   assert.equal(after.articles.filter((item: { kind: string; body: string }) =>
     item.kind === 'outgoing-email' && item.body.includes(body)).length, 1);
+  phase = 'Unklaren Sendeausgang anhand des Ticketverlaufs auflösen';
+  const uncertain = { ...message, id: randomUUID(), subject: 'Unklarer Sendeausgang ' + randomUUID(),
+    body: 'Synthetische Nachricht bei unklarem Sendeausgang.' };
+  const writesBefore = articleWrites;
+  loseNextArticleResponse = true;
+  const firstAttempt = await api('desk', path + '/messages', uncertain, 201);
+  assert.equal(firstAttempt.status, 'unknown');
+  assert.equal(forwardedSuccesses, 1);
+  assert.equal(articleWrites, writesBefore + 1);
+  const review = await api('desk', path + '/outgoing/' + uncertain.id,
+    { retry: true, revision: link.revision }, 201);
+  assert.equal(review.status, 'sent');
+  assert.equal(articleWrites, writesBefore + 1);
+  assert.equal((await api('desk', path + '/messages', uncertain, 201)).status, 'sent');
+  assert.equal(articleWrites, writesBefore + 1);
+  const reconciled = await api('desk', path);
+  assert.equal(reconciled.outgoing.find((attempt: { id: string }) => attempt.id === uncertain.id)?.status, 'sent');
+  assert.equal(reconciled.articles.filter((item: { kind: string; body: string }) =>
+    item.kind === 'outgoing-email' && item.body.includes(uncertain.body)).length, 1);
+
+  phase = 'SMTP-Eingang nach unklarem Sendeausgang prüfen';
+  let recoveredMails = await messages(uncertain.subject);
+  for (let attempt = 0; recoveredMails.length === 0 && attempt < 80; attempt++) {
+    await Bun.sleep(500);
+    recoveredMails = await messages(uncertain.subject);
+  }
+  assert.equal(recoveredMails.length, 1);
   console.log(JSON.stringify({ deskCommit: process.env.DESK_COMMIT, zammad: '7.3.1',
-    smtpMessageReceived: true, mimePdfUnchanged: true, deskDownloadUnchanged: true, repeatKeptSingleMessage: true }));
+    smtpMessageReceived: true, mimePdfUnchanged: true, deskDownloadUnchanged: true, repeatKeptSingleMessage: true,
+    recoveredUnknownFromArticleHistory: true, noSecondPost: true, recoveredMailCount: recoveredMails.length }));
 } catch (error) {
   console.error('Zammad-Probe fehlgeschlagen: ' + phase + '. ' +
     (error instanceof assert.AssertionError ? error.message : error instanceof Error ? error.name : 'Unbekannter Fehler'));
   process.exitCode = 1;
 } finally {
   if (desk.exitCode === null) { desk.kill(); await desk.exited; }
+  await proxy.stop(true);
 }
