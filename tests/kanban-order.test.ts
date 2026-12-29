@@ -179,7 +179,12 @@ test('Kartenfeld-Voraussetzungen schützen alle geänderten Werte atomar',async(
   const {project}=await fixture(saveCore,'Büroinstallation Westflügel');
   const card=await createTask(project,'Abnahme terminieren');
   const endpoint=`/tasks/${card.id}`;
-  const [{id:assignee}]=await (await request('/users')).json() as {id:string}[];
+  const {id:assignee}=(await createAccount({
+    name:'Muster Kanban-Zuständigkeit',
+    email:`kanban-assignee-${crypto.randomUUID()}@example.test`,
+    password:'muster-test-passwort',
+    role:'member',
+  }))!;
   const baseline={name:card.name,status:'todo',assignee_id:null,due:null,description:''};
   const first={name:'Erstentwurf',status:'doing',assignee_id:assignee,due:'2028-05-20',description:'Erster Stand.'};
   const second={name:'Zweitentwurf',status:'done',assignee_id:null,due:'2028-05-21',description:'Zweiter Stand.'};
