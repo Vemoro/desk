@@ -1,0 +1,95 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { z } from 'zod';
+import { db, first, rows, type Query } from './db';
+import { DeskError } from './errors';
+import { habenApiCostSource, hasHabenCsvCosts, lockHabenCostImports } from './haben-cost-mode';
+import { HabenCostPlanConflict, planHabenCosts, type KnownHabenCost, type PlannedHabenCost } from './haben-cost-plan';
+import { type HabenCostConfirmInput, type HabenCostPreview, type HabenCostPreviewInput } from './haben-cost-preview-contract';
+import { fetchHabenCosts, suggestHabenCostProjects, type HabenCostFeed } from './haben-cost-preview';
+
+const csvConflict = 'Haben-CSV-Kosten sind vorhanden. Kläre zuerst den Übergang zum API-Import.';
+
+async function knownHabenCosts(query: Query, feed: HabenCostFeed) {
+  const ids = feed.costs.map(row=>row.id);
+  const reversed = [...new Set(feed.costs.flatMap(row=>row.reversesEntryId ? [row.reversesEntryId] : []))];
+  return rows<KnownHabenCost>(query,`
+    SELECT h.booked_line,c.project_id
+    FROM haben_cost_entries h JOIN costs c ON c.id=h.cost_id
+    WHERE h.origin=$1 AND (h.line_id=ANY($2::uuid[]) OR h.entry_id=ANY($3::uuid[]) OR h.reverses_entry_id=ANY($3::uuid[]))
+  `,[feed.origin,ids,reversed]);
+}
+
+async function resolveImport(query: Query, feed: HabenCostFeed, lock: boolean, projects?: Map<string,string>) {
+  if (await hasHabenCsvCosts(query)) throw new HabenCostPlanConflict(csvConflict);
+  if (!feed.costs.length) throw new HabenCostPlanConflict('Im Zeitraum liegen keine gebuchten Haben-Ist-Kosten vor.');
+  if (feed.costs.some(row=>!z.int32().safeParse(row.amount).success)) {
+    throw new HabenCostPlanConflict('Mindestens ein Haben-Betrag liegt außerhalb des speicherbaren Desk-Cent-Bereichs.');
+  }
+  const existing = await first(query,`
+    SELECT cost_id FROM haben_cost_entries WHERE origin=$1 AND dimension<>$2 LIMIT 1
+  `,[feed.origin,feed.dimension]);
+  if (existing) throw new HabenCostPlanConflict('Die Kostenstellendimension dieses Haben-Bestands wurde geändert.');
+  const suggestions = projects ?? await suggestHabenCostProjects(query,feed.costs,feed.dimension,lock);
+  const known = await knownHabenCosts(query,feed);
+  return { known, planned:planHabenCosts(feed,suggestions,known) };
+}
+
+function revisionFor(sessionId: string, range: HabenCostPreviewInput, feed: HabenCostFeed, planned: PlannedHabenCost[]) {
+  const secret = process.env.DESK_AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new DeskError(503,'Die Desk-Anmeldung ist nicht eingerichtet.');
+  const snapshot = ['desk:haben-actual-cost:preview:v1',sessionId,range.from,range.to,feed.origin,feed.dimension,planned];
+  return createHmac('sha256',secret).update(JSON.stringify(snapshot)).digest('hex');
+}
+
+export async function previewHabenCosts(query: Query, range: HabenCostPreviewInput, sessionId: string, signal: AbortSignal): Promise<HabenCostPreview> {
+  const feed = await fetchHabenCosts(range,signal);
+  const projects = await suggestHabenCostProjects(query,feed.costs,feed.dimension);
+  const identity = { origin:feed.origin, dimension:feed.dimension };
+  try {
+    const { planned } = await resolveImport(query,feed,false,projects);
+    return {...identity,rows:planned,blockedReason:null,revision:revisionFor(sessionId,range,feed,planned)};
+  } catch (error) {
+    if (!(error instanceof HabenCostPlanConflict)) throw error;
+    return {
+      ...identity, blockedReason:error.message, revision:null,
+      rows:feed.costs.map(row=>({...row,suggestedProjectId:projects.get(row.costCenters[feed.dimension] ?? '') ?? null})),
+    };
+  }
+}
+
+function reference(feed: HabenCostFeed, row: PlannedHabenCost) {
+  return feed.origin + '#' + row.id.toLowerCase();
+}
+
+async function insertHabenCost(query: Query, feed: HabenCostFeed, row: PlannedHabenCost) {
+  const newCost = await first<{id:string}>(query,`
+    INSERT INTO costs(project_id,source,reference,cost_center,name,cents)
+    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(source,reference) DO NOTHING RETURNING id
+  `,[
+    row.suggestedProjectId,habenApiCostSource,reference(feed,row),row.costCenters[feed.dimension] ?? '',
+    (row.reversesEntryId ? 'Haben-Gegenbuchung ' : 'Haben-Aufwand ') + row.bookingDate,row.amount,
+  ]);
+  if (!newCost) throw new HabenCostPlanConflict('Die Haben-API-Referenz wird bereits von einem anderen Kosteneintrag verwendet.');
+  const { suggestedProjectId: _project, ...bookedLine } = row;
+  await query.unsafe(`
+    INSERT INTO haben_cost_entries(cost_id,origin,line_id,entry_id,reverses_entry_id,dimension,booked_line)
+    VALUES($1,$2,$3,$4,$5,$6,$7::text::jsonb)
+  `,[newCost.id,feed.origin,row.id,row.entryId,row.reversesEntryId,feed.dimension,JSON.stringify(bookedLine)]);
+}
+
+export async function confirmHabenCosts(input: HabenCostConfirmInput, sessionId: string, signal: AbortSignal) {
+  const range = { from:input.from, to:input.to };
+  const feed = await fetchHabenCosts(range,signal);
+  return db.begin(async transaction=>{
+    await lockHabenCostImports(transaction);
+    const { known, planned } = await resolveImport(transaction,feed,true);
+    const revision = revisionFor(sessionId,range,feed,planned);
+    if (!timingSafeEqual(Buffer.from(input.revision,'hex'),Buffer.from(revision,'hex'))) {
+      throw new HabenCostPlanConflict('Die Haben-Vorschau ist nicht mehr aktuell. Prüfe den Zeitraum erneut.');
+    }
+    const stored = new Set(known.map(row=>row.booked_line.id.toLowerCase()));
+    const additions = planned.filter(row=>!stored.has(row.id.toLowerCase()));
+    for (const row of additions) await insertHabenCost(transaction,feed,row);
+    return { imported:additions.length };
+  });
+}

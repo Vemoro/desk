@@ -17,6 +17,30 @@ const token = 'muster-nur-leserecht';
 const call = (path: string, input: object, headers: Record<string,string> = {}) =>
   handle(new Request(origin + '/api/v1' + path, { method:'POST', headers:{...jsonHeaders,...headers}, body:JSON.stringify(input) }));
 const preview = (headers?: Record<string,string>, input = range) => call('/integrations/haben/costs/preview', input, headers);
+const confirm = (headers: Record<string,string>, revision: string) =>
+  call('/integrations/haben/costs/confirm', {...range,revision}, headers);
+
+async function previewRevision(headers: Record<string,string>) {
+  const response = await preview(headers);
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.blockedReason).toBeNull();
+  return required(body.revision ?? undefined) as string;
+}
+
+async function changeAssignment(headers: Record<string,string>, id: string, projectId: string | null) {
+  return handle(new Request(origin + '/api/v1/costs/' + id, {
+    method:'PATCH', headers:{...jsonHeaders,...headers},body:JSON.stringify({ project_id:projectId }),
+  }));
+}
+
+async function projectAmount(projectId: string) {
+  return required(await first<{cents:number}>(db,'SELECT coalesce(sum(cents),0)::integer AS cents FROM costs WHERE project_id=$1',[projectId])).cents;
+}
+
+async function removeHabenCosts() {
+  await db.unsafe('DELETE FROM costs WHERE id IN (SELECT cost_id FROM haben_cost_entries WHERE origin=$1)',[process.env.HABEN_URL]);
+}
 
 async function session(email: string) {
   const response = await call('/login', { email, password });
@@ -182,6 +206,113 @@ test('Die Vorschau weist unvollständige oder zu große Lieferungen und fehlende
       const response = await preview(adminCookie);
       expect(response.status).toBe(quantity === 500 ? 200 : 400);
       if (quantity === 500) expect((await response.json()).rows).toHaveLength(500);
+    }
+  });
+});
+
+test('Bestätigung ist sitzungsgebunden und gleicht geteilte Stornos nach neuer Zuordnungsprüfung aus', async()=>{
+  const admin = await session((await account('admin')).email);
+  const other = await session((await account('admin')).email);
+  const contact = await saveCore('contacts',{name:'Muster Auftragsservice'});
+  const centers = Array.from({length:3},()=>crypto.randomUUID());
+  const [office,event,manual] = await Promise.all(centers.map((cost_center,index)=>saveCore('projects',{
+    name:['Büroinstallation','Veranstaltungsbetreuung','Manuelle Zuordnung'][index],contact_id:contact.id,cost_center,
+  })));
+  const [line1,line2,counter1,counter2,replacement] = numberedLines(5);
+  const original = {...line1,amount:6000,costCenters:{kost1:null,kost2:centers[0]}};
+  const split = {...line2,amount:4000,entryId:original.entryId,documentId:original.documentId,
+    costCenters:{kost1:null,kost2:centers[1]}};
+  const cancelA = {...original,id:counter1.id,entryId:counter1.entryId,amount:-6000,reversesEntryId:original.entryId};
+  const cancelB = {...split,id:counter2.id,entryId:counter1.entryId,amount:-4000,reversesEntryId:original.entryId};
+  const rebooked = {...replacement,amount:7000,costCenters:original.costCenters,replacesDocumentId:original.documentId};
+  let upstream = [original,split];
+  await withHaben(()=>Response.json({data:upstream,nextCursor:null}),async()=>{
+    try {
+      const approval = await previewRevision(admin);
+      expect((await confirm(other,approval)).status).toBe(409);
+      const firstImport = await confirm(admin,approval);
+      expect(firstImport.status).toBe(200);
+      expect(await firstImport.json()).toEqual({imported:2});
+      expect(await (await confirm(admin,approval)).json()).toEqual({imported:0});
+      expect(await projectAmount(office.id)).toBe(6000);
+      expect(await projectAmount(event.id)).toBe(4000);
+      const originalCost = required(await first<{cost_id:string}>(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[original.id]));
+
+      upstream = [cancelA,cancelB,rebooked];
+      const stale = await previewRevision(admin);
+      expect((await changeAssignment(admin,originalCost.cost_id,manual.id)).status).toBe(200);
+      expect((await confirm(admin,stale)).status).toBe(409);
+      expect(await projectAmount(manual.id)).toBe(6000);
+      expect(await projectAmount(event.id)).toBe(4000);
+
+      const result = await confirm(admin,await previewRevision(admin));
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual({imported:3});
+      expect(await projectAmount(office.id)).toBe(7000);
+      expect(await projectAmount(event.id)).toBe(0);
+      expect(await projectAmount(manual.id)).toBe(0);
+
+      expect((await changeAssignment(admin,originalCost.cost_id,office.id)).status).toBe(409);
+      const cost = required(await first<{cost_id:string}>(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[cancelA.id]));
+      const detail = await handle(new Request(origin + '/api/v1/integrations/haben/costs/' + cost.cost_id, {headers:admin}));
+      expect(detail.status).toBe(200);
+      expect(await detail.json()).toMatchObject({amount:-6000,reversesEntryId:original.entryId,documentId:original.documentId});
+      const csv = {entries:[{source:'haben-export',reference:original.id,name:'Musterposition',cents:6000}]};
+      expect((await call('/costs',csv,admin)).status).toBe(409);
+      expect((await call('/costs/import/checked',{entries:[{...csv.entries[0],expected_document:null}]},admin)).status).toBe(409);
+      expect((await call('/costs',{entries:[{...csv.entries[0],source:'haben-api'}]},admin)).status).toBe(400);
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+});
+
+test('Eine konkurrierende Haben-CSV und API-Bestätigung kann nur einen Importweg verbuchen', async()=>{
+  const admin = await session((await account('admin')).email);
+  const sourceLine = fixtureLine(6000,'muster',null);
+  const csv = {source:'haben-export',reference:crypto.randomUUID(),name:'Musterposition',cents:6000};
+  await withHaben(()=>Response.json({data:[sourceLine],nextCursor:null}),async()=>{
+    try {
+      const approval = await previewRevision(admin);
+      const [api,exported] = await Promise.all([
+        confirm(admin,approval),
+        call('/costs/import/checked',{entries:[{...csv,expected_document:null}]},admin),
+      ]);
+      expect([api.status,exported.status].sort()).toEqual(api.ok ? [200,409] : [201,409]);
+      const count = required(await first<{total:number}>(db,`
+        SELECT ((SELECT count(*) FROM haben_cost_entries WHERE line_id=$1)
+            + (SELECT count(*) FROM costs WHERE source='haben-export' AND reference=$2))::integer AS total
+      `,[sourceLine.id,csv.reference]));
+      expect(count.total).toBe(1);
+      await removeHabenCosts();
+      await db.unsafe('DELETE FROM costs WHERE source=$1 AND reference=$2',[csv.source,csv.reference]);
+      const beforeCsv = await previewRevision(admin);
+      expect((await call('/costs',{entries:[csv]},admin)).status).toBe(201);
+      expect(await (await preview(admin)).json()).toMatchObject({revision:null,blockedReason:expect.stringContaining('CSV')});
+      expect((await confirm(admin,beforeCsv)).status).toBe(409);
+      expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[sourceLine.id])).toBeUndefined();
+    } finally {
+      await removeHabenCosts();
+      await db.unsafe('DELETE FROM costs WHERE source=$1 AND reference=$2',[csv.source,csv.reference]);
+    }
+  });
+});
+
+test('Gegenzeilen vor dem Original im selben Batch sind zulässig, ein fehlendes Original sperrt die Übernahme', async()=>{
+  const admin = await session((await account('admin')).email);
+  const [firstLine,secondLine] = numberedLines(2);
+  const original = {...secondLine,amount:6000};
+  const reversal = {...firstLine,amount:-6000,documentId:original.documentId,reversesEntryId:original.entryId};
+  let upstream = [reversal];
+  await withHaben(()=>Response.json({data:upstream,nextCursor:null}),async()=>{
+    try {
+      expect(await (await preview(admin)).json()).toMatchObject({revision:null,blockedReason:expect.stringContaining('fehlt')});
+      upstream = [reversal,original];
+      const response = await confirm(admin,await previewRevision(admin));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({imported:2});
+    } finally {
+      await removeHabenCosts();
     }
   });
 });

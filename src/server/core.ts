@@ -8,6 +8,7 @@ import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-or
 import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
 import { contactFieldNames, taskFieldNames, type ContactFieldValues, type TaskFieldValues } from './contracts';
+import { protectGeneralCostImport, protectHabenCostAssignment } from './haben-cost-mode';
 
 export type Collection = keyof typeof schemas;
 export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'|'items'|'locations'> | 'costs';
@@ -233,6 +234,7 @@ async function writeCostImportEntry(query:Query,entry:CostEntry,insertOnly=false
 
 export async function importCosts(entries:CostEntry[]) {
   return db.begin(async transaction=>{
+    await protectGeneralCostImport(transaction,entries);
     const result=[];
     for(const entry of entries) result.push(await writeCostImportEntry(transaction,entry));
     return result;
@@ -271,6 +273,7 @@ async function writeCheckedCostImportEntry(query:Query,entry:CheckedCostEntry) {
 
 export async function importCheckedCosts(entries:CheckedCostEntry[]) {
   const write=()=>db.begin(async transaction=>{
+    await protectGeneralCostImport(transaction,entries);
     const result=[];
     for(const entry of entries) result.push(await writeCheckedCostImportEntry(transaction,entry));
     return result;
@@ -310,8 +313,9 @@ export async function assignCost(id:string,project:string|null,expected?:CostAss
   const write=async(query:Query)=>required(await first<{id:string} & CostAssignmentState & Record<string,unknown>>(query,`
     UPDATE costs SET project_id=$2,auto_assignment_blocked=($2::uuid IS NULL) WHERE id=$1 RETURNING *
   `, [id, project]));
-  if(!expected) return write(db);
   return db.begin(async transaction=>{
+    await protectHabenCostAssignment(transaction,id,project);
+    if(!expected) return write(transaction);
     const current=required(await first<CostAssignmentState>(transaction,`
       SELECT project_id,auto_assignment_blocked FROM costs WHERE id=$1 FOR UPDATE
     `,[id]));

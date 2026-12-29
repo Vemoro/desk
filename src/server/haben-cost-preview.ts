@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { costBatchLimit } from './contracts';
 import { rows, type Query } from './db';
 import { DeskError } from './errors';
-import { habenCostDimension, habenCostPage, habenCostPageSize, type HabenCostPreview, type HabenCostPreviewInput } from './haben-cost-preview-contract';
+import { habenCostDimension, habenCostPage, habenCostPageSize, type HabenCostDimension, type HabenCostLine, type HabenCostPreviewInput } from './haben-cost-preview-contract';
 import { habenCostIntegration, RemoteError } from './remote';
 
 type CostPage = z.infer<typeof habenCostPage>;
@@ -58,21 +58,23 @@ async function readHabenCosts(client: CostClient, range: HabenCostPreviewInput, 
   }
 }
 
-export async function previewHabenCosts(query: Query, range: HabenCostPreviewInput, signal: AbortSignal): Promise<HabenCostPreview> {
+export async function fetchHabenCosts(range: HabenCostPreviewInput, signal: AbortSignal) {
   const client = habenCostIntegration();
   const dimension = habenCostDimension.safeParse(process.env.HABEN_COSTS_DIMENSION);
   if (!dimension.success) throw new DeskError(503, 'Setze HABEN_COSTS_DIMENSION auf kost1 oder kost2.');
   const costs = await readHabenCosts(client, range, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
-  const slot = dimension.data;
-  const centers = [...new Set(costs.map(row => row.costCenters[slot]).filter((value): value is string => Boolean(value)))];
-  const projects = centers.length ? await rows<{ id: string; cost_center: string }>(
-    query, 'SELECT id,cost_center FROM projects WHERE cost_center IN (SELECT jsonb_array_elements_text($1::text::jsonb))',
+  return { origin:client.origin, dimension:dimension.data, costs };
+}
+
+export type HabenCostFeed = Awaited<ReturnType<typeof fetchHabenCosts>>;
+
+export async function suggestHabenCostProjects(query: Query, costs: HabenCostLine[], dimension: HabenCostDimension, lock = false) {
+  const centers = [...new Set(costs.map(row => row.costCenters[dimension]).filter((value): value is string => Boolean(value)))];
+  if (!centers.length) return new Map<string,string>();
+  const projects = await rows<{ id: string; cost_center: string }>(
+    query, `SELECT id,cost_center FROM projects WHERE cost_center IN (SELECT jsonb_array_elements_text($1::text::jsonb))
+      ORDER BY id ${lock ? 'FOR SHARE' : ''}`,
     [JSON.stringify(centers)],
-  ) : [];
-  const projectIds = new Map(projects.map(project => [project.cost_center, project.id]));
-  return {
-    origin: client.origin,
-    dimension: slot,
-    rows: costs.map(row => ({ ...row, suggestedProjectId: projectIds.get(row.costCenters[slot] ?? '') ?? null })),
-  };
+  );
+  return new Map(projects.map(project => [project.cost_center, project.id]));
 }
