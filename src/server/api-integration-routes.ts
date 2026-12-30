@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { IntegrationRouteRegistration } from './api';
 import { requireAdmin } from './auth';
 import { id, zammadLinkInput } from './contracts';
