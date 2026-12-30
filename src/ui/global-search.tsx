@@ -32,10 +32,20 @@ function searchItems(allowed:Section[],projects:Row[],contacts:Row[],query:strin
     ? {...item,detail:`${item.detail} · ${item.id}`} : item);
 }
 
+const resultLimit=40;
+
+function searchFeedback(term:string,count:number) {
+  if(!term) return '';
+  if(count===0) return 'Keine passenden Treffer.';
+  if(count>resultLimit) return `${resultLimit} von ${count} Treffern. Suche eingrenzen.`;
+  return `${count} Treffer`;
+}
+
 export function GlobalSearch({allowed,projects,contacts,stale,dismiss,select}:{
   allowed:Section[];projects:Row[];contacts:Row[];stale:boolean;dismiss:()=>void;select:(target:SearchTarget)=>void;
 }) {
   const title=useId();
+  const feedback=useId();
   const modal=useRef<HTMLDialogElement>(null);
   const search=useRef<HTMLInputElement>(null);
   const resultList=useRef<HTMLUListElement>(null);
@@ -48,7 +58,7 @@ export function GlobalSearch({allowed,projects,contacts,stale,dismiss,select}:{
   const matches=items.filter(item=>item!==ticketMatch &&
     (`${item.label} ${item.detail}`.toLocaleLowerCase('de').includes(term) || matchesPhone(item.phone)));
   if(ticketMatch) matches.unshift(ticketMatch);
-  const visible=matches.slice(0,40);
+  const visible=matches.slice(0,resultLimit);
 
   useEffect(()=>{
     const dialog=modal.current;
@@ -98,16 +108,16 @@ export function GlobalSearch({allowed,projects,contacts,stale,dismiss,select}:{
       <button type="button" aria-label="Suche schließen" onClick={()=>{modal.current?.close();dismiss();}}><Icon name="close"/></button>
     </header>
     <div className="dialog-content global-search-content">
-      <Field label="Projekte, Kontakte und Bereiche suchen">{props=><input {...props} ref={search} type="search"
+      <Field label="Projekte, Kontakte und Bereiche suchen">{props=><input {...props} ref={search} type="search" aria-controls={feedback}
         value={query} onChange={event=>setQuery(event.target.value)}/>}</Field>
       {stale && <p role="status" className="subtle">Der angezeigte Stand konnte nicht aktualisiert werden.</p>}
-      {!visible.length ? <p role="status" className="subtle">Keine passenden Treffer.</p> :
+      <p className="subtle global-search-feedback" id={feedback} role="status" aria-atomic="true">{searchFeedback(term,matches.length)}</p>
+      {visible.length>0 &&
         <ul ref={resultList} className="global-search-results" aria-label="Suchtreffer">{visible.map(item=><li key={`${item.section}/${item.id??''}`}>
           <button type="button" onClick={()=>selectItem(item)}><Icon name={sections[item.section][1]}/>
             <span><strong>{item.label}</strong><small>{item.detail}</small></span>
           </button>
         </li>)}</ul>}
-      {matches.length>visible.length && <p className="subtle">Verfeinere die Suche, um weitere Treffer einzugrenzen.</p>}
     </div>
   </dialog>;
 }
