@@ -1,13 +1,13 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
-import type { HabenCostLine, HabenCostPreview, HabenCostPreviewInput } from '../server/haben-cost-preview-contract';
-import { api, calendarDate, euros } from './client';
+import { useEffect, useRef, useState } from 'react';
+import type { HabenCostPreviewInput } from '../server/haben-cost-preview-contract';
 import { Field } from './field';
+import { useHabenCostDay } from './haben-cost-day';
+import { HabenCostProgress, HabenDayPreview, HabenPreview } from './haben-cost-preview';
+import { useHabenCostRange } from './haben-cost-range';
 import type { ObjectOption } from './object-choice';
-import { FormDialog, noWrite, Table, type Run } from './widgets';
+import { FormDialog, type Run } from './widgets';
 
 import './haben-cost-import.css';
-
-const endpoint='integrations/haben/costs';
 
 export function HabenCostImport({projects,run}:{projects:ObjectOption[];run:Run}) {
   const [trigger,setTrigger]=useState<HTMLButtonElement>();
@@ -20,116 +20,67 @@ export function HabenCostImport({projects,run}:{projects:ObjectOption[];run:Run}
 function HabenCostDialog({trigger,dismiss,projects,run}:{
   trigger:HTMLButtonElement; dismiss:()=>void; projects:ObjectOption[]; run:Run;
 }) {
-  const [range,setRange]=useState<HabenCostPreviewInput>({from:'',to:''});
-  const [preview,setPreview]=useState<HabenCostPreview>();
-  const [error,setError]=useState('');
-  const [pending,setPending]=useState<'preview'|'confirm'>();
+  const [dates,setDates]=useState<HabenCostPreviewInput>({from:'',to:''});
+  const range=useHabenCostRange(run);
+  const daily=useHabenCostDay(run);
+  const sameDay=dates.from!=='' && dates.from===dates.to;
+  const pending=Boolean(range.pending || daily.pending);
+  const error=range.error || daily.error;
   const heading=useRef<HTMLHeadingElement>(null);
   const errorMessage=useRef<HTMLParagraphElement>(null);
+  const dayPreview=!daily.verifying && daily.day?.phase==='ready' ? daily.day : undefined;
 
   useEffect(()=>{
-    if(preview) heading.current?.focus();
-  },[preview]);
+    if(range.preview || dayPreview) heading.current?.focus();
+  },[range.preview,dayPreview]);
 
   useEffect(()=>{
     if(error && !pending) errorMessage.current?.focus();
   },[error,pending]);
 
   function changeDate(field:keyof HabenCostPreviewInput,value:string) {
-    setRange(previous=>({...previous,[field]:value}));
-    setPreview(undefined);
-    setError('');
+    range.reset();
+    daily.reset();
+    setDates(previous=>({...previous,[field]:value}));
   }
 
-  async function inspect() {
-    setPreview(undefined);
-    setError('');
-    if(range.from>range.to) {
-      setError('Das Enddatum muss am oder nach dem Startdatum liegen.');
-      return false;
-    }
-    setPending('preview');
-    try {
-      await run(async isCurrent=>{
-        const result=await api<HabenCostPreview>(endpoint+'/preview','POST',range);
-        if(isCurrent()) setPreview(result);
-        return noWrite;
-      },undefined,{kind:'read',reportInlineError:true});
-    } catch(problem) {
-      setError(problem instanceof Error ? problem.message : 'Die Vorschau konnte nicht geladen werden.');
-    } finally {
-      setPending(undefined);
-    }
-    return false;
-  }
-
-  async function confirm(revision:string) {
-    setPending('confirm');
-    try {
-      return await run(()=>api(endpoint+'/confirm','POST',{...range,revision}),'Haben-Ist-Kosten übernommen.',
-        {reportInlineError:true});
-    } catch(problem) {
-      setPreview(undefined);
-      const message=problem instanceof Error ? problem.message : 'Die Übernahme konnte nicht bestätigt werden.';
-      setError(message+' Lade die Vorschau erneut, um den aktuellen Stand zu prüfen.');
-      return false;
-    } finally {
-      setPending(undefined);
-    }
-  }
-
-  const revision=preview && !preview.blockedReason && preview.rows.length ? preview.revision : null;
+  const revision=range.preview && !range.preview.blockedReason && range.preview.rows.length ? range.preview.revision : null;
+  const canConfirmDay=daily.verifying || (dayPreview && !dayPreview.blockedReason && dayPreview.count>0);
   return <FormDialog title="Haben-Ist-Kosten abrufen" trigger={trigger} dismiss={dismiss}>{save=><>
-    <form className="form-grid haben-cost-dates" onSubmit={event=>{event.preventDefault();void save(inspect);}}>
-      <Field label="Buchungsdatum von">{props=><input {...props} type="date" required disabled={Boolean(pending)}
-        value={range.from} onChange={event=>changeDate('from',event.currentTarget.value)}/>}</Field>
-      <Field label="Buchungsdatum bis">{props=><input {...props} type="date" required disabled={Boolean(pending)}
-        value={range.to} onChange={event=>changeDate('to',event.currentTarget.value)}/>}</Field>
-      <button type="submit" disabled={Boolean(pending)}>{pending==='preview'?'Vorschau wird geladen …':'Vorschau laden'}</button>
-    </form>
+    <HabenCostDates dates={dates} change={changeDate} locked={pending || daily.verifying}
+      loading={range.pending==='preview' || daily.pending==='prepare'}
+      resumable={daily.day?.phase==='prepare'}
+      inspect={()=>void save(()=>sameDay ? daily.inspect(dates.from) : range.inspect(dates))}/>
     {error && <p ref={errorMessage} tabIndex={-1} className="inline-error" role="alert">{error}</p>}
-    {preview && <HabenPreview preview={preview} projects={projects} heading={heading}/>}
-    {revision && <div className="actions haben-cost-confirm">
-      <button type="button" className="primary" disabled={Boolean(pending)} onClick={()=>void save(()=>confirm(revision))}>
-        {pending==='confirm'?'Wird übernommen …':'Geprüfte Zeilen übernehmen'}
-      </button>
-    </div>}
+    <HabenCostProgress phase={daily.pending} count={daily.day?.phase===daily.pending ? daily.day?.count ?? 0 : 0}/>
+    {range.preview && <HabenPreview preview={range.preview} projects={projects} heading={heading}/>}
+    {dayPreview && <HabenDayPreview preview={dayPreview} projects={projects} heading={heading} offset={daily.offset}
+      disabled={pending} showPage={offset=>void save(()=>daily.showPage(offset))}/>}
+    {(revision || canConfirmDay) && <HabenCostConfirm disabled={pending}
+      label={daily.verifying ? daily.pending ? 'Wird übernommen …' : 'Übernahme fortsetzen' :
+        range.pending==='confirm' ? 'Wird übernommen …' : 'Geprüfte Zeilen übernehmen'}
+      confirm={()=>void save(()=>revision ? range.confirm(dates,revision) : daily.confirm())}/>}
   </>}</FormDialog>;
 }
 
-function HabenPreview({preview,projects,heading}:{
-  preview:HabenCostPreview; projects:ObjectOption[]; heading:RefObject<HTMLHeadingElement|null>;
+function HabenCostDates({dates,change,locked,loading,resumable,inspect}:{
+  dates:HabenCostPreviewInput; change:(field:keyof HabenCostPreviewInput,value:string)=>void;
+  locked:boolean; loading:boolean; resumable:boolean; inspect:()=>void;
 }) {
-  const labels=new Map(projects.map(project=>[project.value,project.label]));
-  return <section className="haben-cost-preview">
-    <h3 ref={heading} tabIndex={-1}>Vorschau der Buchungszeilen</h3>
-    <p className="subtle">{preview.rows.length} {preview.rows.length===1?'Zeile':'Zeilen'} · Kostenstelle {preview.dimension.toUpperCase()} · {new URL(preview.origin).host}</p>
-    {preview.blockedReason && <p className="inline-error" role="alert">{preview.blockedReason}</p>}
-    {preview.rows.length>0 && <Table numeric={[3]} headers={['Buchungsdatum','Buchung','Kostenstelle','Betrag','Projektvorschlag']}
-      rows={preview.rows.map(row=>({key:row.id,cells:[
-        calendarDate(row.bookingDate),
-        <PreviewBooking row={row}/>,
-        row.costCenters[preview.dimension] || '–',euros(row.amount),
-        row.suggestedProjectId ? labels.get(row.suggestedProjectId) ?? 'Projekt nicht verfügbar' : 'Ohne Zuordnung',
-      ]}))}/>}
-  </section>;
+  return <>
+    <form className="form-grid haben-cost-dates" onSubmit={event=>{event.preventDefault();inspect();}}>
+      <Field label="Buchungsdatum von">{props=><input {...props} type="date" required disabled={locked}
+        value={dates.from} onChange={event=>change('from',event.currentTarget.value)}/>}</Field>
+      <Field label="Buchungsdatum bis">{props=><input {...props} type="date" required disabled={locked}
+        value={dates.to} onChange={event=>change('to',event.currentTarget.value)}/>}</Field>
+      <button type="submit" disabled={locked}>{loading?'Vorschau wird geladen …':resumable?'Vorschau fortsetzen':'Vorschau laden'}</button>
+    </form>
+    <p className="subtle">Für einen einzelnen Buchungstag trägst du in beide Felder dasselbe Datum ein.</p>
+  </>;
 }
 
-
-function PreviewBooking({row}:{row:HabenCostLine}) {
-  const [expanded,setExpanded]=useState(false);
-  const target=useId();
-  const bookingType=row.reversesEntryId?'Gegenbuchung':row.replacesDocumentId?'Ersatzbuchung':'Aufwand';
-  return <>
-    <span>{bookingType}</span><br/>
-    <button type="button" className="text-button" aria-expanded={expanded} aria-controls={target}
-      onClick={()=>setExpanded(value=>!value)}>Zeile {row.id.slice(0,8)}</button>
-    <div id={target} hidden={!expanded} className="cost-center-value">
-      <div>Zeilen-ID {row.id}</div>
-      <div>Buchungsvorgang {row.entryId}</div>
-      {row.documentId && <div>Beleg-ID {row.documentId}</div>}
-      {row.reversesEntryId && <div>Gegenbuchung zu {row.reversesEntryId}</div>}
-      {row.replacesDocumentId && <div>Ersetzt Beleg {row.replacesDocumentId}</div>}
-    </div>
-  </>;
+function HabenCostConfirm({disabled,label,confirm}:{disabled:boolean;label:string;confirm:()=>void}) {
+  return <div className="actions haben-cost-confirm">
+    <button type="button" className="primary" disabled={disabled} onClick={confirm}>{label}</button>
+  </div>;
 }

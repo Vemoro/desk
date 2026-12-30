@@ -62,7 +62,22 @@ desk_compose() {
 
 #### Freigegebenes Image verwenden
 
-Sobald ein Release ein Containerimage ausweist, übernimm dessen vollständigen Image-Verweis mit Digest in `.env.selfhost` unter `DESK_IMAGE`. Lege die Basis-Compose-Datei und das [Image-Override](../compose.selfhost.image.yaml) aus demselben Release nebeneinander ab. Der Digest bindet die Installation an das geprüfte Image. Eine separate Bun-Installation und ein Quellcheckout sind für diesen Weg entbehrlich. Bis zur ersten Image-Freigabe steht der Quellbuild unten zur Verfügung. [Desk-Releases](https://github.com/Vemoro/desk/releases) · [Compose-Override](https://docs.docker.com/reference/compose-file/merge/#reset-value)
+Für **Desk 0.5.0.0 auf Linux/amd64** gibt es ein geprüftes Compose-Paket. Du brauchst Docker Engine ab Version 28, Compose ab Version 2.24.4, Bash und OpenSSL. Für öffentlichen Zugriff brauchst du einen TLS-Reverse-Proxy. Lade das [Compose-Installer-ZIP](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-compose-install-linux-amd64-c034be6.zip) und die [OCI-Prüfsummenliste](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-c034be6-SHA256SUMS) in denselben Ordner.
+
+Prüfe das ZIP vor dem Entpacken mit `awk` und `sha256sum`. Der Befehl wählt den zugehörigen Eintrag aus der Prüfsummenliste. Die übrigen Release-Dateien brauchst du dafür nicht.
+
+```bash
+installer='desk-0.5.0.0-oci-compose-install-linux-amd64-c034be6.zip'
+checksum=$(awk -v file="$installer" '
+  $2 == file { line = $0; matches++ }
+  END { if (matches != 1) exit 1; print line }
+' desk-0.5.0.0-oci-c034be6-SHA256SUMS) &&
+  printf '%s\n' "$checksum" | sha256sum -c
+```
+
+Entpacke das ZIP erst, wenn die Prüfung `OK` meldet, und folge der `README.md` im Paket. Darin stehen Konfiguration und Start. Die passenden Compose-Dateien liegen bei. `DESK_IMAGE_REFERENCE` bindet das öffentliche Image an den geprüften Digest. [Release, Quellen und Lizenzhinweise](https://github.com/Vemoro/desk/releases/tag/v0.5.0.0)
+
+Wenn du die Compose-Dateien selbst zusammenstellst, übernimm den veröffentlichten Image-Verweis mit Digest in `.env.selfhost` unter `DESK_IMAGE`. Lege die Basis-Compose-Datei und das [Image-Override](../compose.selfhost.image.yaml) des zugehörigen Release-Stands nebeneinander ab. [Compose-Override](https://docs.docker.com/reference/compose-file/merge/#reset-value)
 
 ```bash
 desk_compose() {
