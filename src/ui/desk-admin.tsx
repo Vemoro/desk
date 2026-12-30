@@ -5,6 +5,8 @@ import { ListEmpty } from './list-page';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, euros, type Row } from './client';
 import type { Data } from './projects';
+import type { CostLoad } from './cost-load';
+import { CostLoadNotice } from './cost-load-notice';
 import { Expand, Form, ConfirmDialog, noWrite, Panel, Pill, Table, type Confirmation, type Run } from './widgets';
 import { SettingsLayout, type SettingsArea } from './settings-navigation';
 import { projectChoices } from './object-choice';
@@ -15,7 +17,7 @@ import { CostReference, costSourceLabel } from './haben-cost-details';
 import { HabenCostImport } from './haben-cost-import';
 import { HabenCostGroupDialog, type OpenCostGroup } from './haben-cost-group';
 
-export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCosts:boolean;accountId:string}) {
+export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLoad:CostLoad<Row[]>;run:Run;habenCosts:boolean;accountId:string}) {
   const [query,setQuery]=useState('');
   const [savingAssignments,setSavingAssignments]=useState(0);
   const [costGroup,setCostGroup]=useState<OpenCostGroup>();
@@ -26,8 +28,9 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
   const assignmentFocus=useCostAssignmentFocus(assignmentFilter);
   const {stateFor,record,dismiss,conflicts,hasConflict}=useCostAssignments();
   const term=query.trim().toLowerCase();
-  const sources=Array.from(new Set(data.costs.map(row=>row.source))).sort();
-  const visibleCosts=data.costs.filter(row=>
+  const costs=costLoad.value ?? [];
+  const sources=Array.from(new Set(costs.map(row=>row.source))).sort();
+  const visibleCosts=costs.filter(row=>
     (!term || [row.reference,row.name].some(value=>value.toLowerCase().includes(term)))
     && (!source || row.source===source)
     && (!assignment || Boolean(stateFor(row).project_id)===(assignment==='assigned')));
@@ -44,8 +47,8 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
 
   const choices=projectChoices(data.projects,data.contacts);
 
-  return <Panel title="Belege und Zuordnung" action={<span className="subtle" role="status">
-    {visibleCosts.length} von {data.costs.length} {data.costs.length===1?'Beleg':'Belegen'}
+  return <Panel title="Belege und Zuordnung" action={costLoad.status==='ready' && <span className="subtle" role="status">
+    {visibleCosts.length} von {costs.length} {costs.length===1?'Beleg':'Belegen'}
   </span>}><div className={habenCosts?'panel-body compact-actions haben-cost-actions':'panel-body compact-actions'}>
     {habenCosts && <HabenCostImport projects={choices} run={run}/>}
     <CostImport run={run}/>
@@ -60,8 +63,9 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
       <option value="">Alle Belege</option><option value="assigned">Zugeordnet</option><option value="unassigned">Ohne Zuordnung</option>
     </select>}</Field>
     <button type="button" disabled={!query&&!source&&!assignment} onClick={resetFilters}>Filter zurücksetzen</button>
-  </div>{conflicts.map(update=>{
-    const row=data.costs.find(cost=>cost.id===update.row.id)??update.row;
+  </div><CostLoadNotice {...costLoad}/>
+  {costLoad.status==='ready' && <>{conflicts.map(update=>{
+    const row=costs.find(cost=>cost.id===update.row.id)??update.row;
     return <div key={row.id} className="panel-body">
       <CostAssignmentReview update={update} row={row} state={stateFor(row)} choices={choices} run={run}
         onUpdate={next=>{
@@ -80,7 +84,7 @@ export function Costs({data,run,habenCosts,accountId}:{data:Data;run:Run;habenCo
     </div> : hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
       onSavingChange={saving=>setSavingAssignments(count=>count+(saving?1:-1))}
       {...assignmentFocus}/>,
-  ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}
+  ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}</>}
     {costGroup && <HabenCostGroupDialog open={costGroup} projects={choices} run={run}
       accountId={accountId} dismiss={()=>setCostGroup(undefined)} fallback={assignmentFilter} assignmentFilter={assignment}/>}
   </Panel>;

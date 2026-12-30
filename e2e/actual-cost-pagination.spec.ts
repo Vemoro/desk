@@ -7,7 +7,7 @@ const costsPath='/api/v1/costs';
 const pageSize=200;
 type Cost={id:string;project_id:string|null;source:string;reference:string;name:string;cents:number};
 
-async function seedCosts() {
+async function seedCosts(planned=30_000) {
   const database=process.env.DATABASE_URL;
   if(!database || !new URL(database).pathname.endsWith('_demo')) {
     throw new Error('Der Browserfall benötigt eine isolierte DATABASE_URL mit Endung _demo.');
@@ -40,7 +40,7 @@ async function seedCosts() {
     await client.query('insert into contacts (id,name) values ($1,$2)',[contactId,'Musterkontakt '+tag]);
     await client.query('insert into projects (id,name,contact_id) values ($1,$2,$3),($4,$5,$3)',
       [projectId,projectName,contactId,otherId,'Anderes Musterprojekt '+tag]);
-    await client.query("insert into lines (project_id,kind,name,quantity,unit_cents) values ($1,'buy','Montage',1,30000)",[projectId]);
+    await client.query("insert into lines (project_id,kind,name,quantity,unit_cents) values ($1,'buy','Montage',1,$2)",[projectId,planned]);
     await client.query('insert into costs (id,project_id,source,reference,name,cents) '
       +'select id,project_id,source,reference,name,cents from jsonb_to_recordset($1::jsonb) '
       +'as entry(id uuid,project_id uuid,source text,reference text,name text,cents integer)',[JSON.stringify(costs)]);
@@ -109,6 +109,9 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
       await route.fulfill({response});
     });
     await signIn(page);
+    expect(pages).toHaveLength(0);
+    await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
+    await expect(costPanel(page,'Belege und Zuordnung').getByRole('navigation',{name:'Belegseiten'})).toBeVisible();
     await page.unroute(isCostPage);
     expect(pages[0]).toHaveLength(pageSize);
     const ids=new Set(data.costs.map(cost=>cost.id));
@@ -167,22 +170,28 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
 });
 
 test('Fehler auf einer Belegfolgeseite zeigt keine Teilsumme und erlaubt erneutes Laden',async({page})=>{
-  const data=await seedCosts();
+  const data=await seedCosts(10_000);
   try {
     await signIn(page);
-    await page.goto('/#projects/'+data.projectId+'/finance');
-    await expect(metric(page,'Ist-Kosten')).toHaveText('500,00 €');
     await page.route(isCostPage,route=>isFirstPage(route)
       ? route.continue()
       : route.fulfill({status:503,json:{error:'Musterfehler auf Belegfolgeseite'}}));
-    await page.reload();
-    await expect(page.getByRole('alert')).toHaveText('Desk-Daten konnten nicht geladen werden.');
-    await expect(controlling(page)).toBeHidden();
-    await expect(metric(page,'Ist-Kosten')).toHaveCount(0);
+    await page.goto('/#projects/'+data.projectId+'/finance');
+    const panel=controlling(page);
+    await expect(panel.getByRole('alert')).toHaveText('Ist-Kosten konnten nicht vollständig geladen werden.');
+    await expect(metric(page,'Einkauf geplant')).toHaveText('100,00 €');
+    await expect(metric(page,'Ist-Kosten')).toHaveText('–');
+    await expect(metric(page,'Abweichung')).toHaveText('–');
+    await expect(panel.locator('.cost-subtotal')).toHaveCount(0);
+    const download=panel.getByRole('button',{name:'Ist-Kosten der Auswahl als CSV herunterladen',exact:true});
+    await expect(download).toBeDisabled();
     await page.unroute(isCostPage);
-    await page.reload();
+    await panel.getByRole('button',{name:'Ist-Kosten erneut laden'}).click();
     await expect(metric(page,'Ist-Kosten')).toHaveText('500,00 €');
-    await expect(metric(page,'Abweichung')).toHaveText('200,00 €');
-    await expect(controlling(page).locator('tbody tr')).toHaveCount(1);
+    await expect(metric(page,'Abweichung')).toHaveText('400,00 €');
+    await expect(panel.locator('tbody tr')).toHaveCount(1);
+    const downloading=page.waitForEvent('download');
+    await download.click();
+    expect(await readFile((await (await downloading).path())!,'utf8')).toContain(data.target.reference);
   } finally { await data.cleanup(); }
 });

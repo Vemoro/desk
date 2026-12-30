@@ -13,6 +13,9 @@ import { integrationStatus } from './remote';
 import { checkZammadConnection } from './zammad';
 
 export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegistration) {
+  get('/costs/unassigned-count','Anzahl der Ist-Kosten ohne Projektzuordnung',
+    ({query})=>first<{count:number}>(query,'SELECT COUNT(*)::float8 AS count FROM costs WHERE project_id IS NULL'),
+    {response:z.object({count:z.number().int().nonnegative()})});
   get('/integrations','Konfigurierte Integrationen',async()=>integrationStatus());
   action('POST','/integrations/zammad/check','Zammad-Verbindung mit einem bestehenden Ticket prüfen (Administratorsitzung)',
     zammadLinkInput,({actor},input)=>{

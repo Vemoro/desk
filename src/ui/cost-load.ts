@@ -1,0 +1,44 @@
+import { useEffect, useEffectEvent, useState } from 'react';
+import { api, ApiError } from './client';
+
+type LoadStatus = 'loading'|'ready'|'error';
+export type CostLoad<T> = {status:LoadStatus;value?:T;reload:()=>void};
+
+type Read<T> = {
+  session:number;scope:string;revision:number;attempt:number;status:'ready'|'error';value?:T;
+};
+
+export function loadUnassignedCosts(signal:AbortSignal) {
+  return api<{count:number}>('costs/unassigned-count','GET',undefined,undefined,undefined,signal);
+}
+
+export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:number,
+  scope:string|undefined,revision:number,onExpired:()=>void):CostLoad<T> {
+  const [read,setRead]=useState<Read<T>>();
+  const [attempt,setAttempt]=useState(0);
+  const expire=useEffectEvent(onExpired);
+
+  useEffect(()=>{
+    if(scope===undefined) {
+      setRead(undefined);
+      return;
+    }
+    const controller=new AbortController();
+    const key={session,scope,revision,attempt};
+    void load(controller.signal).then(value=>{
+      if(!controller.signal.aborted) setRead({...key,status:'ready',value});
+    },error=>{
+      if(controller.signal.aborted) return;
+      if(error instanceof ApiError && error.status===401) {
+        expire();
+        return;
+      }
+      setRead(previous=>({...key,status:'error',value:previous?.session===session ? previous.value : undefined}));
+    });
+    return ()=>controller.abort();
+  },[load,session,scope,revision,attempt]);
+
+  const current=read?.session===session && read.scope===scope && read.revision===revision && read.attempt===attempt;
+  return {status:current?read.status:'loading',value:read?.session===session?read.value:undefined,
+    reload:()=>setAttempt(previous=>previous+1)};
+}

@@ -4,6 +4,8 @@ import { PasskeySettings } from './passkeys';
 import { AccountPassword } from './account-password';
 import { defaultMovementFilters, Warehouse } from './warehouse';
 import { useDeskData } from './desk-data';
+import { loadUnassignedCosts, useCostLoad } from './cost-load';
+import { loadActualCosts } from './named-list-data';
 import { finishBrowserOidc } from './browser-session';
 import { Contacts } from './contacts';
 import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
@@ -27,7 +29,7 @@ export function Desk() {
   const [theme,setTheme]=useState('light');
   const contactDraft=useRef<RequestContactSwitch>(null);
   const closeSearch=useRef<()=>void>(null);
-  const {person,data,dataVersion,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
+  const {person,data,dataVersion,costRevision,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
     setProjectFilters(defaultProjectFilters);
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
@@ -36,6 +38,10 @@ export function Desk() {
   const {section,detailId,view,cardLink,reservationLink,warehouseLink,warehouseOnlyEnded,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
+  const costScope=person && (section==='costs' || (project && view==='finance')) ? project?.id ?? 'costs' : undefined;
+  const costLoad=useCostLoad(loadActualCosts,session,costScope,costRevision,endSession);
+  const costCount=useCostLoad(loadUnassignedCosts,session,person && section==='dashboard' ? 'dashboard' : undefined,
+    costRevision,endSession);
 
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
@@ -80,12 +86,12 @@ export function Desk() {
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
       {alert}
       {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
-      {section==='dashboard' && <Dashboard data={data} accountId={person.id}
+      {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
       {section==='projects' && projectId && !project && (lookup
         ? <ReservationLookupNotice lookup={lookup} missingProject/>
         : <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>)}
-      {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} reservationLookup={lookup} project={project} data={data} dataVersion={dataVersion}
+      {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} reservationLookup={lookup} project={project} data={data} dataVersion={dataVersion} costLoad={costLoad}
         run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
         :<Projects accountId={person.id} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
           select={(id)=>navigate('projects',id)} openContacts={()=>{
@@ -105,7 +111,7 @@ export function Desk() {
         requestContactSwitch={requestContactSwitch} selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
       {section==='warehouse' && <Warehouse initiallyOnlyEnded={warehouseOnlyEnded} data={data} run={run} accountId={person.id} preparationLookup={preparationLookup}
         filters={movementFilters} onFilter={setMovementFilters}/>}
-      {section==='costs' && <Costs data={data} run={run} accountId={person.id} habenCosts={person.role==='admin' && flags.habenCosts}/>}
+      {section==='costs' && <Costs data={data} costLoad={costLoad} run={run} accountId={person.id} habenCosts={person.role==='admin' && flags.habenCosts}/>}
       {section==='account' && <><AccountPassword/><PasskeySettings run={run}/><BuildInfo/></>}
       {section==='settings' && (person.role==='admin' ?
         <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)}/> :

@@ -2,19 +2,18 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, ApiError, type Row } from './client';
 import { recordBrowserSessionChange } from './browser-session';
 import { loadCursorList } from './cursor-list-data';
-import { loadActualCosts, loadCalculationLines, loadNamedList } from './named-list-data';
+import { loadCalculationLines, loadNamedList } from './named-list-data';
 import { loadReservations } from './reservation-list-data';
 import type { Data } from './projects';
 import type { Person } from './navigation';
 import { applyConfirmedProjectFields, projectFieldWriter } from './project-field-write';
 import { noWrite, type Run } from './widgets';
 
-const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','movements','costs','stock'] as const;
+const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','movements','stock'] as const;
 const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknown as Data;
 
 function loadCollection(collection:typeof collections[number]) {
   if(collection==='lines') return loadCalculationLines();
-  if(collection==='costs') return loadActualCosts();
   if(collection==='reservations') return loadReservations();
   if(collection==='movements') return loadCursorList<Row>('movements','Lagerbewegungen',undefined,'server');
   if(collection==='tasks') return api<Row[]>('tasks/kanban');
@@ -26,6 +25,7 @@ export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
   const [snapshot,setSnapshot]=useState({data:initialData,version:0,appliedRead:0,failedRead:0});
   const visibleProjects=useRef<Row[]>([]);
+  const [costRevision,setCostRevision]=useState(0);
   const [flags,setFlags]=useState({haben:false,habenCosts:false,zammad:false});
   const [notice,setNotice]=useState({message:'',error:false});
   const [refreshRequired,setRefreshRequired]=useState(false);
@@ -42,6 +42,7 @@ export function useDeskData(resetUi:()=>void) {
   async function load(session:number) {
     if(session!==sessionVersion.current) return false;
     const request=++loadVersion.current;
+    setCostRevision(request);
     const saved=savedVersion.current;
     const isCurrent=()=>session===sessionVersion.current && request===loadVersion.current && saved===savedVersion.current;
     try {
@@ -116,7 +117,7 @@ export function useDeskData(resetUi:()=>void) {
     },
   );
   const {signIn,logout}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
-  return {person,data:snapshot.data,dataVersion:snapshot.version,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
+  return {person,data:snapshot.data,dataVersion:snapshot.version,costRevision,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
     confirmationRequests,signIn,logout,endSession,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
 
