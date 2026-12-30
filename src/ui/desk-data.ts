@@ -29,9 +29,8 @@ async function loadDeskCollections() {
 
 export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
-  const [snapshot,setSnapshot]=useState({data:initialData,version:0,appliedRead:0,failedRead:0});
+  const [snapshot,setSnapshot]=useState({data:initialData,version:0,requestedRead:0,appliedRead:0,failedRead:0});
   const visibleProjects=useRef<Row[]>([]);
-  const [costRevision,setCostRevision]=useState(0);
   const [flags,setFlags]=useState({haben:false,habenCosts:false,zammad:false});
   const [notice,setNotice]=useState({message:'',error:false});
   const [refreshRequired,setRefreshRequired]=useState(false);
@@ -48,7 +47,7 @@ export function useDeskData(resetUi:()=>void) {
   async function load(session:number) {
     if(session!==sessionVersion.current) return false;
     const request=++loadVersion.current;
-    setCostRevision(request);
+    setSnapshot(previous=>({...previous,requestedRead:request}));
     const saved=savedVersion.current;
     const isCurrent=()=>session===sessionVersion.current && request===loadVersion.current && saved===savedVersion.current;
     try {
@@ -56,7 +55,7 @@ export function useDeskData(resetUi:()=>void) {
       if(!isCurrent()) return false;
       setFlags(integrations);
       visibleProjects.current=data.projects;
-      setSnapshot({data,version:saved,appliedRead:request,failedRead:0});
+      setSnapshot({data,version:saved,requestedRead:request,appliedRead:request,failedRead:0});
       displayedSavedVersion.current=saved;
       setRefreshRequired(false);
       return true;
@@ -74,7 +73,7 @@ export function useDeskData(resetUi:()=>void) {
     visibleProjects.current=[];
     displayedSavedVersion.current=savedVersion.current;
     setPerson(null);
-    setSnapshot({data:initialData,version:savedVersion.current,appliedRead:0,failedRead:0});
+    setSnapshot({data:initialData,version:savedVersion.current,requestedRead:0,appliedRead:0,failedRead:0});
     resetUi();
     setFlags({haben:false,habenCosts:false,zammad:false});
     setRefreshRequired(false);
@@ -122,7 +121,7 @@ export function useDeskData(resetUi:()=>void) {
     },
   );
   const {signIn,logout}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
-  return {person,data:snapshot.data,dataVersion:snapshot.version,costRevision,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
+  return {person,data:snapshot.data,dataVersion:snapshot.version,costRevision:snapshot.requestedRead,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
     confirmationRequests,signIn,logout,endSession,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
 
