@@ -44,10 +44,11 @@ test('Anmeldung und Kanban laden keine Kostenbelege und ein fehlerhafter Zähler
 
   await project(page,'Büroinstallation Westflügel');
   await page.getByRole('link',{name:'Kanban',exact:true}).click();
-  await page.getByRole('region',{name:'Offen',exact:true}).getByText('Karte hinzufügen',{exact:true}).click();
-  await page.getByLabel('Kartentitel',{exact:true}).fill('Musteraufgabe ohne Kostenabruf');
-  await page.getByRole('button',{name:'Karte anlegen',exact:true}).click();
-  await expect(page.getByRole('region',{name:'Offen',exact:true}).getByText('Musteraufgabe ohne Kostenabruf',{exact:true})).toBeVisible();
+  const open=page.getByRole('region',{name:'Offen',exact:true});
+  await open.getByText('Karte hinzufügen',{exact:true}).click();
+  await open.getByLabel('Kartentitel',{exact:true}).fill('Musteraufgabe ohne Kostenabruf');
+  await open.getByRole('button',{name:'Karte anlegen',exact:true}).click();
+  await expect(open.getByText('Musteraufgabe ohne Kostenabruf',{exact:true})).toBeVisible();
   expect(requests).toBe(0);
 }));
 
@@ -75,7 +76,26 @@ test('Überholter Zähler bleibt nach gespeicherter Zuordnung und Ansichtswechse
   await expect(metric).toHaveText(String(before.count-1));
 }));
 
-test('Kostenzähler verwendet dieselben Zugriffsrechte wie die Belegliste',async({browser,baseURL})=>{
+test('Ein Kontowechsel in einem anderen Tab verwirft den ausstehenden Kostenabruf',async({page,context})=>{
+  await signIn(page);
+  const old=holdRoute();
+  await page.route(costList,old.resolve);
+  await page.getByRole('button',{name:'Ist-Kosten',exact:true}).click();
+  const previous=await old.request;
+  const other=await context.newPage();
+  try {
+    await other.goto('/');
+    await other.getByRole('heading',{name:'Übersicht',exact:true}).waitFor();
+    await other.getByRole('button',{name:'Abmelden',exact:true}).click();
+    await expect(other.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+    await signIn(other,'noah@example.test');
+    await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+    await previous.fulfill({json:[{id:'muster',source:'manual',reference:'ALT-1',name:'Beleg aus früherer Sitzung',project_id:null,cents:1000}]}).catch(()=>{});
+    await expect(page.getByText('Beleg aus früherer Sitzung',{exact:true})).toHaveCount(0);
+  } finally { await other.close(); }
+});
+
+test('Kostenzähler verwendet dieselben Zugriffsrechte wie die Belegliste',async({browser,baseURL})=>withCosts(220,async()=>{
   const origin=new URL(baseURL!).origin;
   for(const email of [null,'mira@example.test','noah@example.test']) {
     const context=await browser.newContext({baseURL});
@@ -87,10 +107,21 @@ test('Kostenzähler verwendet dieselben Zugriffsrechte wie die Belegliste',async
       }
       const result=await context.request.get('/api/v1/costs/unassigned-count');
       expect(result.status()).toBe(email?200:401);
+      expect((await context.request.get('/api/v1/costs')).status()).toBe(email?200:401);
       if(email) {
-        const costs=await (await context.request.get('/api/v1/costs')).json() as {project_id:string|null}[];
-        expect(await result.json()).toEqual({count:costs.filter(row=>row.project_id===null).length});
+        let cursor='start';
+        let count=0;
+        for(;;) {
+          const page=await context.request.get('/api/v1/costs',{params:{cursor,limit:200}});
+          expect(page.status()).toBe(200);
+          const costs=await page.json() as {id:string;project_id:string|null}[];
+          count+=costs.filter(row=>row.project_id===null).length;
+          if(costs.length<200) break;
+          cursor=costs[costs.length-1].id;
+        }
+        expect(count).toBeGreaterThanOrEqual(220);
+        expect(await result.json()).toEqual({count});
       }
     } finally { await context.close(); }
   }
-});
+}));

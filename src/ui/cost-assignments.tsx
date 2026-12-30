@@ -103,7 +103,8 @@ export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFo
 
   return <>
     <ObjectChoice label={`Projekt für ${row.reference}`} hideLabel value={value} choices={choices}
-      emptyLabel="Ohne Zuordnung" busy={busy||blocked} error={error} onFocus={onFocus} onBlur={onBlur}
+      emptyLabel="Ohne Zuordnung" busy={busy} error={error}
+      selectionBlockedReason={blocked?'Die Zuordnung ist verfügbar, sobald die Ist-Kosten geladen sind.':undefined} onFocus={onFocus} onBlur={onBlur}
       onOpen={()=>{openedAssignment.current=state;}}
       onChoose={(projectId,input)=>void select(projectId,input)}/>
     {onDismiss && <button type="button" disabled={busy} onClick={onDismiss}>Hinweis schließen</button>}

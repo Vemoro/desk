@@ -21,6 +21,14 @@ export function recordBrowserSessionChange() {
   }
 }
 
+export function observeBrowserSessionChanges(onChange:()=>void) {
+  function storageChanged(event:StorageEvent) {
+    if(event.key===sessionChange && event.newValue!==event.oldValue) onChange();
+  }
+  window.addEventListener('storage',storageChanged);
+  return ()=>window.removeEventListener('storage',storageChanged);
+}
+
 export function beginBrowserOidc() {
   try {
     sessionStorage.setItem(oidcPending,'1');
