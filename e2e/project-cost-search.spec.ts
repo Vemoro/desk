@@ -37,7 +37,7 @@ test('Belegsuche im Projekt kombiniert Quelle und Suchbegriff und summiert nur T
   const search=target.getByRole('searchbox',{name:'Belege suchen'});
   const source=target.getByLabel('Kostenquelle filtern');
   const refs=target.locator('tbody tr td:first-child');
-  const subtotal=target.getByText('Summe der sichtbaren Belege',{exact:false});
+  const subtotal=target.getByText('Summe der gefilterten Belege',{exact:false});
   const subtotalAmount=subtotal.locator('strong');
   const filteredEmpty=target.getByRole('status').filter({hasText:'Keine Belege für diese Filter.'});
   const metrics=page.locator('.metrics .metric strong');
@@ -93,7 +93,7 @@ test('Gemeinsamer Reset entfernt beide Belegfilter und gibt den Fokus an die Suc
   const search=target.getByRole('searchbox',{name:'Belege suchen'});
   const source=target.getByLabel('Kostenquelle filtern');
   const refs=target.locator('tbody tr td:first-child');
-  const subtotal=target.getByText('Summe der sichtbaren Belege',{exact:false});
+  const subtotal=target.getByText('Summe der gefilterten Belege',{exact:false});
   const filteredEmpty=target.getByRole('status').filter({hasText:'Keine Belege für diese Filter.'});
   const metrics=page.locator('.metrics .metric strong');
   const totals=['25,00 €','17,00 €','-8,00 €','60,00 €'];
