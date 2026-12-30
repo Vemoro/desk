@@ -78,8 +78,8 @@ export function Desk() {
     <main id="desk-main" tabIndex={-1} className="main">
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
       {alert}
-      {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
-      {!refreshRequired && project && view==='finance' && failedRead===costRevision && failedRead>appliedRead &&
+      {refreshRequired ? <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>
+        : project && view==='finance' && failedRead===costRevision && failedRead>appliedRead &&
         <RefreshNotice refreshing={false} onRefresh={()=>run(async()=>{},undefined,{kind:'read'})} planOnly/>}
       {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
