@@ -11,6 +11,8 @@
 .sidebar-compact-toggle:hover,.sidebar-search:hover { background:var(--side-active); }
 .global-search .form-dialog-head { margin-bottom:12px; }
 .global-search-content { display:grid; align-content:start; gap:12px; }
+.global-search-feedback { margin:0; }
+.global-search-feedback:empty { position:absolute; }
 .global-search-results { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
 .global-search-results button { display:flex; width:100%; height:auto; gap:12px; align-items:center; text-align:start; overflow-wrap:anywhere; }
 .global-search-results button small { margin-top:4px; }

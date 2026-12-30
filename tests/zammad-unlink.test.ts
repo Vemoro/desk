@@ -19,9 +19,9 @@ test('Zammad serialisiert das Lösen mit dem ersten Sendeversuch und schützt be
   const service=Bun.serve({port:0,hostname:'127.0.0.1',async fetch(request){
     const path=new URL(request.url).pathname;
     if(request.method==='POST' && path==='/api/v1/ticket_articles') {
-      const body=await request.json() as {ticket_id:number};
+      const body=await request.json() as {ticket_id:number;sender:string;type:string;internal:boolean;body:string};
       sentTickets.push(body.ticket_id);
-      return Response.json({id:71},{status:201});
+      return Response.json({id:71,...body},{status:201});
     }
     const ticket=path.match(/^\/api\/v1\/tickets\/(\d+)$/);
     if(request.method==='GET' && ticket) {

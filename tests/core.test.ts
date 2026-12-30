@@ -679,7 +679,9 @@ describe('API und Integrationen',()=>{
         const incoming=await request.json() as {body:string;attachments:unknown[]};
         expect(incoming.attachments).toHaveLength(1);
         if(remoteMode==='reject') return new Response('Rejected',{status:422});
-        if(remoteMode==='accept') return Response.json({id:43},{status:201});
+        if(remoteMode==='accept') {
+          return Response.json({id:43,ticket_id:ticketId,type:'email',sender:'Agent',internal:false,body:incoming.body},{status:201});
+        }
         article={id:42,ticket_id:ticketId,type:'email',sender:'Agent',internal:false,body:incoming.body};
         return new Response('Gateway timeout',{status:504});
       }
