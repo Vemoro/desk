@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { observeBrowserSessionChanges } from './browser-session';
 import { api, ApiError } from './client';
 
@@ -18,15 +18,21 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
   const [read,setRead]=useState<Read<T>>();
   const [attempt,setAttempt]=useState(0);
   const expire=useEffectEvent(onExpired);
+  const changedSession=useRef<number|undefined>(undefined);
 
   useEffect(()=>{
     if(scope===undefined) {
       setRead(undefined);
+      return observeBrowserSessionChanges(()=>{changedSession.current=session;});
+    }
+    if(changedSession.current===session) {
+      expire(session);
       return;
     }
     const controller=new AbortController();
     const key={session,scope,revision,attempt};
     const stopObserving=observeBrowserSessionChanges(()=>{
+      changedSession.current=session;
       controller.abort();
       expire(session);
     });

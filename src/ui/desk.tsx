@@ -79,6 +79,8 @@ export function Desk() {
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
       {alert}
       {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
+      {!refreshRequired && project && view==='finance' && failedRead===costRevision && failedRead>appliedRead &&
+        <RefreshNotice refreshing={false} onRefresh={()=>run(async()=>{},undefined,{kind:'read'})} planOnly/>}
       {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
       {section==='projects' && projectId && !project && (lookup
@@ -126,11 +128,11 @@ function useDeskTheme() {
   return [theme,setTheme] as const;
 }
 
-function RefreshNotice({refreshing,onRefresh}:{refreshing:boolean;onRefresh:()=>Promise<void>}) {
+function RefreshNotice({refreshing,onRefresh,planOnly=false}:{refreshing:boolean;onRefresh:()=>Promise<void|boolean>;planOnly?:boolean}) {
   return <div className="notice actions">
-    <p role="status">Die Änderung wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden.</p>
+    <p role="status">{planOnly?'Die Planwerte konnten nicht aktualisiert werden.':'Die Änderung wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden.'}</p>
     <button type="button" disabled={refreshing} onClick={()=>void onRefresh()}>
-      {refreshing?'Ansicht wird aktualisiert …':'Ansicht aktualisieren'}
+      {refreshing?'Ansicht wird aktualisiert …':planOnly?'Planwerte erneut laden':'Ansicht aktualisieren'}
     </button>
   </div>;
 }
