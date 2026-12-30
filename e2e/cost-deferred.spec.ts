@@ -44,10 +44,10 @@ test('Anmeldung und Kanban laden keine Kostenbelege und ein fehlerhafter Zähler
 
   await project(page,'Büroinstallation Westflügel');
   await page.getByRole('link',{name:'Kanban',exact:true}).click();
-  await page.getByText('Karte hinzufügen',{exact:true}).click();
+  await page.getByRole('region',{name:'Offen',exact:true}).getByText('Karte hinzufügen',{exact:true}).click();
   await page.getByLabel('Kartentitel',{exact:true}).fill('Musteraufgabe ohne Kostenabruf');
   await page.getByRole('button',{name:'Karte anlegen',exact:true}).click();
-  await expect(page.getByText('Musteraufgabe ohne Kostenabruf',{exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Offen',exact:true}).getByText('Musteraufgabe ohne Kostenabruf',{exact:true})).toBeVisible();
   expect(requests).toBe(0);
 }));
 

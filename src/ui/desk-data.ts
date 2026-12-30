@@ -66,7 +66,8 @@ export function useDeskData(resetUi:()=>void) {
     }
   }
 
-  function endSession() {
+  function endSession(expectedSession=sessionVersion.current) {
+    if(expectedSession!==sessionVersion.current) return;
     sessionVersion.current++;
     confirmationRequests.current=new Map();
     projectFieldRequests.current=new Map();
@@ -79,18 +80,6 @@ export function useDeskData(resetUi:()=>void) {
     setRefreshRequired(false);
     setRefreshing(false);
   }
-
-  useEffect(()=>{
-    const session=sessionVersion.current;
-    void (async()=>{
-      try {const current=await api<Person>('me'); if(await load(session)) setPerson(current);}
-      catch(error) {
-        if(session!==sessionVersion.current) return;
-        endSession();
-        if(!(error instanceof ApiError) || error.status!==401) setNotice({message:'Desk-Daten konnten nicht geladen werden.',error:true});
-      }
-    })();
-  },[]);
 
   async function refreshSavedData(session:number,purpose:'after-save'|'reservation'='after-save') {
     const version=savedVersion.current;
@@ -120,7 +109,8 @@ export function useDeskData(resetUi:()=>void) {
       setSnapshot(previous=>({...previous,data:{...previous.data,projects}}));
     },
   );
-  const {signIn,logout}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
+  const {signIn,logout,restore}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
+  useEffect(()=>{void restore();},[]);
   return {person,data:snapshot.data,dataVersion:snapshot.version,costRevision:snapshot.requestedRead,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
     confirmationRequests,signIn,logout,endSession,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
@@ -212,5 +202,15 @@ function deskAuthentication({sessionVersion,signInPending,logoutPending,load,end
       logoutPending.current=false;
     }
   }
-  return {signIn,logout};
+  async function restore() {
+    const session=sessionVersion.current;
+    try {const current=await api<Person>('me'); if(await load(session)) setPerson(current);}
+    catch(error) {
+      if(session!==sessionVersion.current) return;
+      endSession();
+      if(!(error instanceof ApiError) || error.status!==401) setNotice({message:'Desk-Daten konnten nicht geladen werden.',error:true});
+    }
+  }
+
+  return {signIn,logout,restore};
 }

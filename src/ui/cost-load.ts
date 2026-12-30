@@ -13,7 +13,7 @@ export function loadUnassignedCosts(signal:AbortSignal) {
 }
 
 export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:number,
-  scope:string|undefined,revision:number,onExpired:()=>void):CostLoad<T> {
+  scope:string|undefined,revision:number,onExpired:(session:number)=>void):CostLoad<T> {
   const [read,setRead]=useState<Read<T>>();
   const [attempt,setAttempt]=useState(0);
   const expire=useEffectEvent(onExpired);
@@ -30,7 +30,7 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
     },error=>{
       if(controller.signal.aborted) return;
       if(error instanceof ApiError && error.status===401) {
-        expire();
+        expire(session);
         return;
       }
       setRead(previous=>({...key,status:'error',value:previous?.session===session ? previous.value : undefined}));

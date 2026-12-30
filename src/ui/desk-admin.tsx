@@ -29,6 +29,7 @@ export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLo
   const {stateFor,record,dismiss,conflicts,hasConflict}=useCostAssignments();
   const term=query.trim().toLowerCase();
   const costs=costLoad.value ?? [];
+  const stale=costLoad.status!=='ready';
   const sources=Array.from(new Set(costs.map(row=>row.source))).sort();
   const visibleCosts=costs.filter(row=>
     (!term || [row.reference,row.name].some(value=>value.toLowerCase().includes(term)))
@@ -63,28 +64,28 @@ export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLo
       <option value="">Alle Belege</option><option value="assigned">Zugeordnet</option><option value="unassigned">Ohne Zuordnung</option>
     </select>}</Field>
     <button type="button" disabled={!query&&!source&&!assignment} onClick={resetFilters}>Filter zurücksetzen</button>
-  </div><CostLoadNotice {...costLoad}/>
-  {costLoad.status==='ready' && <>{conflicts.map(update=>{
+  </div><CostLoadNotice {...costLoad} showingPrevious={costLoad.value!==undefined}/>
+  {costLoad.value!==undefined && <>{conflicts.map(update=>{
     const row=costs.find(cost=>cost.id===update.row.id)??update.row;
     return <div key={row.id} className="panel-body">
-      <CostAssignmentReview update={update} row={row} state={stateFor(row)} choices={choices} run={run}
+      <CostAssignmentReview update={update} row={row} state={stateFor(row)} choices={choices} run={run} blocked={stale}
         onUpdate={next=>{
           record(next);
           if(!next.conflict && next.restoreFocus) assignmentFilter.current?.focus();
         }} onDismiss={()=>{dismiss(row.id);assignmentFilter.current?.focus();}}/>
     </div>;
   })}
-  <CostPages {...pages} fallback={assignmentFilter} saving={savingAssignments>0}/>
+  <CostPages {...pages} fallback={assignmentFilter} saving={savingAssignments>0} loading={stale}/>
   {pageCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={pageCosts.map(row=>({key:row.id,cells:[
     <CostReference row={row} run={run}/>,row.name,costSourceLabel(row.source),euros(row.cents),
     <span className="cost-center-value">{row.cost_center?.trim() ? row.cost_center : '–'}</span>,
     row.haben_linked ? <div className="cost-group-control">
       <span>{assignmentLabel(stateFor(row),choices)}</span>
-      <button type="button" onClick={event=>setCostGroup({id:row.id,trigger:event.currentTarget})}>Gemeinsam zuordnen</button>
-    </div> : hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} onUpdate={record}
+      <button type="button" disabled={stale} onClick={event=>setCostGroup({id:row.id,trigger:event.currentTarget})}>Gemeinsam zuordnen</button>
+    </div> : hasConflict(row.id) ? assignmentLabel(stateFor(row),choices) : <CostProjectChoice row={row} state={stateFor(row)} choices={choices} run={run} blocked={stale} onUpdate={record}
       onSavingChange={saving=>setSavingAssignments(count=>count+(saving?1:-1))}
       {...assignmentFocus}/>,
-  ]}))}/> : <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}</>}
+  ]}))}/> : !stale && <ListEmpty>{filterActive?'Keine Belege für diese Filter.':'Hier erscheinen importierte oder einzeln erfasste Belege.'}</ListEmpty>}</>}
     {costGroup && <HabenCostGroupDialog open={costGroup} projects={choices} run={run}
       accountId={accountId} dismiss={()=>setCostGroup(undefined)} fallback={assignmentFilter} assignmentFilter={assignment}/>}
   </Panel>;
