@@ -324,19 +324,30 @@ export async function reviewOutgoing(projectId: string, id: string, retry: boole
   return deliver(remote,claimed);
 }
 
+const createdArticleSchema=articleMetadata.extend({id:zammadRecordId,body:z.string()});
+
+function confirmedArticleId({data,status}:{data:unknown;status:number},attempt:Outgoing,note:boolean) {
+  const article=createdArticleSchema.parse(data);
+  if(status!==201 || article.ticket_id!==attempt.ticket_id || article.sender!=='Agent'
+    || article.type!==(note?'note':'email') || article.internal!==note
+    || article.body.trimEnd().split(/\r?\n/).at(-1)!==marker(attempt.id)) {
+    throw new RemoteError('Zammad hat die erwartete Artikelanlage nicht bestätigt.');
+  }
+  return article.id;
+}
+
 async function deliver(remote: ReturnType<typeof integration>, current: Outgoing) {
   const note=current.recipient===null;
   let articleId: number;
   try {
-    const result = await remote.request('/ticket_articles','POST',{
+    const result = await remote.requestJson('/ticket_articles','POST',{
       ticket_id:current.ticket_id, subject:current.subject,
       body:`${current.body}\n\n${marker(current.id)}`,sender:'Agent',content_type:'text/plain',
       ...(note ? {type:'note',internal:true} : {type:'email',internal:false,to:current.recipient}),
       ...(current.in_reply_to ? { in_reply_to:current.in_reply_to } : {}),
       ...(current.attachment_name ? { attachments:[{ filename:current.attachment_name,data:current.attachment_data,'mime-type':'application/pdf' }] } : {}),
     });
-    const articleIdSchema=z.object({ id:zammadRecordId });
-    articleId = (note ? articleIdSchema.extend({internal:z.literal(true)}) : articleIdSchema).parse(result).id;
+    articleId = confirmedArticleId(result,current,note);
   } catch (error) {
     const status = error instanceof RemoteError && error.upstream && error.upstream >= 400 && error.upstream < 500 ? 'failed' : 'unknown';
     await updateOutgoing(current.id,note,status);
