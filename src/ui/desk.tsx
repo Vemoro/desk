@@ -17,6 +17,7 @@ import { Icon } from './icons';
 import { Navigation, sections } from './navigation';
 import { settingsArea } from './settings-navigation';
 import { useDeskLocation } from './desk-location';
+import { readDisplayPreference, saveDisplayPreference } from './display-preferences';
 import type { RequestContactSwitch } from './contact-draft-navigation';
 import { ReservationLookupNotice, useReservationLookup } from './linked-reservation';
 import type { SearchTarget } from './global-search';
@@ -113,16 +114,17 @@ export function Desk() {
 }
 
 function useDeskTheme() {
-  const [theme,setTheme]=useState('light');
+  const [theme,setTheme]=useState<'light'|'dark'>('light');
   useEffect(()=>{
-    const current=localStorage.getItem('desk-theme');
-    if(current==='dark')setTheme(current);
+    if(readDisplayPreference('desk-theme')==='dark') setTheme('dark');
   },[]);
-  useEffect(()=>{
-    document.documentElement.dataset.theme=theme;
-    localStorage.setItem('desk-theme',theme);
-  },[theme]);
-  return [theme,setTheme] as const;
+  useEffect(()=>{document.documentElement.dataset.theme=theme;},[theme]);
+
+  function changeTheme(value:'light'|'dark') {
+    setTheme(value);
+    saveDisplayPreference('desk-theme',value);
+  }
+  return [theme,changeTheme] as const;
 }
 
 function SkipLink() {
