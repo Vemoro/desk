@@ -15,6 +15,7 @@ import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type KanbanCardLink, type ProjectView } from './project-views';
 import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
+import type { CostLoad } from './cost-load';
 import { useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import type { ReservationLookup } from './linked-reservation';
@@ -25,7 +26,7 @@ import { ProjectCreation } from './project-creation';
 import { ProjectEditForm } from './project-edit-form';
 import type { ProjectFieldWriter } from './project-field-write';
 
-export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'costs'|'stock',Row[]>;
+export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
 
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };
@@ -156,8 +157,8 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
   return {filtered,contacts,selectedContact,projects,contactOptionLabel};
 }
 
-export function Project({project,data,dataVersion,run,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
-  project:Row;data:Data;dataVersion:number;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
+export function Project({project,data,dataVersion,costLoad,planCurrent,run,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
+  project:Row;data:Data;dataVersion:number;costLoad:CostLoad<Row[]>;planCurrent:boolean;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
   tab:ProjectView;cardLink?:KanbanCardLink;reservationLookup?:ReservationLookup;
 }) {
   const title=useRef<HTMLHeadingElement>(null);
@@ -173,7 +174,7 @@ export function Project({project,data,dataVersion,run,writeFields,flags,accountI
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} projects={data.projects} contacts={data.contacts} dataVersion={dataVersion}
       users={data.users} run={run} cardLink={cardLink}/>}
     {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId} lookup={reservationLookup}/>}
-    {tab==='finance' && <Controlling project={project} data={data} run={run}/>}
+    {tab==='finance' && <Controlling project={project} data={data} costLoad={costLoad} planCurrent={planCurrent} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
     {tab==='history' && <ProjectHistory key={project.id} projectId={project.id}/>}
   </>;

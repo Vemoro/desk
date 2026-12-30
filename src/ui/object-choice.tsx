@@ -32,9 +32,9 @@ export function projectChoices(projects:Row[],contacts:Row[]):ObjectOption[] {
     detail:[names.get(project.contact_id),project.cost_center,project.due&&calendarDate(project.due)].filter(Boolean).join(' · ')}));
 }
 
-export function ObjectChoice({label,name,value,choices,required,disabled,busy,error,hint,describedBy,emptyLabel='Ohne Auswahl',hideLabel,onChoose,onOpen,onFocus,onBlur}:{
+export function ObjectChoice({label,name,value,choices,required,disabled,busy,error,hint,describedBy,emptyLabel='Ohne Auswahl',hideLabel,onChoose,onOpen,onFocus,onBlur,selectionBlockedReason}:{
   label:string;name?:string;value:string;choices:ObjectOption[];required?:boolean;disabled?:boolean;busy?:boolean;
-  error?:string;hint?:string;describedBy?:string;emptyLabel?:string;hideLabel?:boolean;
+  error?:string;hint?:string;describedBy?:string;emptyLabel?:string;hideLabel?:boolean;selectionBlockedReason?:string;
   onChoose:(value:string,input:HTMLInputElement)=>void;
   onOpen?:()=>void;
   onFocus?:(event:FocusEvent<HTMLInputElement>)=>void;onBlur?:(event:FocusEvent<HTMLInputElement>)=>void;
@@ -71,12 +71,12 @@ export function ObjectChoice({label,name,value,choices,required,disabled,busy,er
         }}/>}
     </Field>
     {open && createPortal(<ObjectChoiceDialog id={dialogId} label={label} choices={choices} value={value}
-      emptyLabel={required?undefined:emptyLabel} close={close}/>,document.body)}
+      emptyLabel={required?undefined:emptyLabel} close={close} selectionBlockedReason={selectionBlockedReason}/>,document.body)}
   </>;
 }
 
-function ObjectChoiceDialog({id,label,choices,value,emptyLabel,close}:{
-  id:string;label:string;choices:ObjectOption[];value:string;emptyLabel?:string;close:(value?:string)=>void;
+function ObjectChoiceDialog({id,label,choices,value,emptyLabel,close,selectionBlockedReason}:{
+  id:string;label:string;choices:ObjectOption[];value:string;emptyLabel?:string;close:(value?:string)=>void;selectionBlockedReason?:string;
 }) {
   const [query,setQuery]=useState('');
   const [limit,setLimit]=useState(60);
@@ -106,6 +106,7 @@ function ObjectChoiceDialog({id,label,choices,value,emptyLabel,close}:{
   },[limit]);
 
   function dismiss(next?:string) {
+    if(next!==undefined && selectionBlockedReason) return;
     modal.current?.close();
     close(next);
   }
@@ -138,11 +139,12 @@ function ObjectChoiceDialog({id,label,choices,value,emptyLabel,close}:{
     <header className="form-dialog-head"><h2 id={`${id}-label`}>{label} wählen</h2>
       <button type="button" aria-label="Auswahl schließen" onClick={()=>dismiss()}><Icon name="close"/></button></header>
     <div className="dialog-content">
+      {selectionBlockedReason && <p role="status">{selectionBlockedReason}</p>}
       <Field label="Einträge suchen">{props=><input {...props} ref={search} type="search" value={query}
         onChange={event=>{setQuery(event.currentTarget.value);setLimit(60);}}/>}</Field>
       {!visible.length ? <p role="status" className="subtle">Keine passenden Einträge.</p> :
         <ul className="object-choice-results" aria-label="Einträge" ref={results}>{visible.map(item=><li key={item.value}>
-          <button type="button" aria-current={item.value===value?'true':undefined} onClick={()=>dismiss(item.value)}>
+          <button type="button" aria-current={item.value===value?'true':undefined} aria-disabled={Boolean(selectionBlockedReason)||undefined} onClick={()=>dismiss(item.value)}>
             <strong>{item.label}</strong>
             {details.get(item.value) && <small>{details.get(item.value)}</small>}
           </button>

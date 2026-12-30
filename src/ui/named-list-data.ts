@@ -23,7 +23,7 @@ export async function loadCalculationLines() {
     left.kind.localeCompare(right.kind,'de-DE') || compareNames(left,right));
 }
 
-export async function loadActualCosts() {
-  return (await loadCursorList<ActualCost>('costs',listLabels.costs,{include:'haben-links'})).sort((left,right)=>
+export async function loadActualCosts(signal?:AbortSignal) {
+  return (await loadCursorList<ActualCost>('costs',listLabels.costs,{include:'haben-links'},'id',signal)).sort((left,right)=>
     Number(Boolean(left.project_id))-Number(Boolean(right.project_id)) || compareNames(left,right));
 }

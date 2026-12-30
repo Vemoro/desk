@@ -5,6 +5,7 @@ import { OidcLogin } from './oidc-login';
 import { useRef, useState } from 'react';
 import { api, calendarDate, euros, isOpenProject, name, projectStages } from './client';
 import type { Data } from './projects';
+import type { CostLoad } from './cost-load';
 import { Form, Panel, Pill, Table } from './widgets';
 import { useLocalDayWithFocus } from './local-day';
 import { DashboardTasks, dashboardOpenTasks } from './dashboard-tasks';
@@ -42,7 +43,7 @@ function SourceLink() {
     : null;
 }
 
-export function Dashboard({data,accountId,select,open}:{data:Data;accountId:string;select:(id:string)=>void;open:()=>void}) {
+export function Dashboard({data,costCount,accountId,select,open}:{data:Data;costCount:CostLoad<{count:number}>;accountId:string;select:(id:string)=>void;open:()=>void}) {
   const active=data.projects.filter(project=>isOpenProject(project.stage));
   const taskList=useRef<HTMLDivElement>(null);
   const periodField=useRef<HTMLSelectElement>(null);
@@ -54,10 +55,16 @@ export function Dashboard({data,accountId,select,open}:{data:Data;accountId:stri
   const metrics=[
     ['Aktive Projekte',active.length],['Offene Aufgaben',data.tasks.filter((task)=>task.status!=='done').length],
     ['Überfällige Aufgaben',overdueCount],
-    ['Feste Reservierungen',data.reservations.filter((entry)=>entry.status==='firm').length],['Kosten ohne Zuordnung',data.costs.filter((entry)=>!entry.project_id).length],
+    ['Feste Reservierungen',data.reservations.filter((entry)=>entry.status==='firm').length],
   ];
   return <>
     <div className="metrics dashboard-metrics">{metrics.map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{value}</strong></div>)}
+      <div className="metric"><span>Kosten ohne Zuordnung</span>
+        {costCount.status==='ready' ? <strong>{costCount.value?.count}</strong>
+          : costCount.status==='loading' ? <span role="status">Wird geladen …</span>
+            : <><span role="status">Anzahl nicht verfügbar.</span>
+              <button type="button" className="text-button" onClick={costCount.reload}>Kostenanzahl erneut laden</button></>}
+      </div>
       <a className="metric dashboard-metric-link" href={`#warehouse/${endedCheckoutsPath}`}>
         <span>Offene Ausgaben ab Einsatzende</span><strong>{endedCheckouts}</strong>
       </a>
