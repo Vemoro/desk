@@ -122,10 +122,18 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
     const assignment=global.getByLabel('Zuordnung filtern');
     const refs=global.locator('tbody tr td:first-child');
     await search.fill(data.marker);
-    await expect.soft.poll(async()=>{
-      const ordered=await refs.allTextContents();
-      return ordered.indexOf(data.target.reference)>ordered.indexOf(data.costs[4].reference);
-    },{timeout:1000}).toBe(true);
+    const pagesControl=global.getByRole('navigation',{name:'Belegseiten'});
+    const next=pagesControl.getByRole('button',{name:'Weiter'});
+    await expect(pagesControl).toContainText('Belege 1–50 von 201');
+    const ordered=await refs.allTextContents();
+    for(let offset=50;offset<data.costs.length;offset+=50) {
+      await next.click();
+      await expect(pagesControl).toContainText(`Belege ${offset+1}–${Math.min(offset+50,data.costs.length)} von 201`);
+      ordered.push(...await refs.allTextContents());
+    }
+    expect(ordered).toHaveLength(201);
+    expect(ordered.indexOf(data.costs[4].reference)).toBeGreaterThanOrEqual(0);
+    expect(ordered.indexOf(data.target.reference)).toBeGreaterThan(ordered.indexOf(data.costs[4].reference));
     await assignment.selectOption('unassigned');
     await search.fill(data.marker+'Materialbeleg 002');
     await expect.soft(refs).toHaveText([data.costs[2],data.costs[1],data.costs[3],data.costs[4]].map(cost=>cost.reference),{timeout:1000});
@@ -147,7 +155,7 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
     const panel=controlling(page);
     await panel.getByRole('searchbox',{name:'Belege suchen'}).fill(data.target.reference);
     await expect.soft(panel.locator('.cost-subtotal')).toHaveText('500,00 €',{timeout:1000});
-    const download=panel.getByRole('button',{name:'Sichtbare Ist-Kosten als CSV herunterladen',exact:true});
+    const download=panel.getByRole('button',{name:'Ist-Kosten der Auswahl als CSV herunterladen',exact:true});
     await expect(download).toBeEnabled({timeout:1500});
     const downloaded=page.waitForEvent('download');
     await download.click();

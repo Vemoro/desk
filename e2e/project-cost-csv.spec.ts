@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect,test,type Page } from '@playwright/test';
 import { project,signIn } from './session';
 
-const action='Sichtbare Ist-Kosten als CSV herunterladen';
+const action='Ist-Kosten der Auswahl als CSV herunterladen';
 const projectName='Musterinstallation';
 const emptyProject='Musterauftrag ohne Belege';
 const heading='Belegreferenz;Bezeichnung;Quelle;Netto in Euro';

@@ -43,8 +43,9 @@ In Desk 0.4.0.0 and the source for 0.5.0.0, import actual project costs from CSV
 
 ## Get started
 
-1. Download the source archive and `SHA256SUMS` from the [latest stable release](https://github.com/Vemoro/desk/releases/latest). Verify the archive before extracting it.
-2. Open the [English Docker Compose quickstart](docs/installation.en.md) and run its commands from the extracted source directory. The archive's `docs/installation.md` has the full German instructions for that release.
-3. Open Desk and create a contact and a project. Use the Kanban board and add staff or stock reservations as needed.
+- **Prebuilt image for Linux/amd64.** Use the [verified Desk 0.5.0.0 Compose installer](docs/installation.en.md#prebuilt-image-for-linuxamd64) to start Desk without a source build.
+- **Build from source.** Download the archive and `SHA256SUMS` from the [latest stable release](https://github.com/Vemoro/desk/releases/latest) and follow the [source quickstart](docs/installation.en.md#prerequisites).
+
+After signing in, create a contact and a project. Use the Kanban board and add staff or stock reservations as needed.
 
 [English product documentation](https://vemoro.de/en/desk/documentation/) · [Local development quickstart](CONTRIBUTING.en.md#run-a-local-copy) · [Roadmap](docs/roadmap.en.md) · [Private security reporting](SECURITY.en.md)

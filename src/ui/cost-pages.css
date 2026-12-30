@@ -1,0 +1,25 @@
+.cost-pages {
+  position:sticky;
+  inset-block-start:0;
+  z-index:1;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 16px;
+  padding:8px 20px;
+  border-bottom:1px solid var(--border);
+  background:var(--paper);
+}
+.cost-pages .actions {
+  margin:0;
+}
+.cost-pages button[aria-disabled=true] {
+  opacity:.65;
+  cursor:default;
+}
+
+/* A pinned pager must not cover an action reached with the keyboard. */
+.cost-pages:has(+ .table-wrap :focus-visible) {
+  position:static;
+}

@@ -33,7 +33,7 @@ test('Projektcontrolling summiert sichtbare Belege unabhängig von den Projektke
   const panel=await openControlling(page);
   const filter=panel.getByLabel('Kostenquelle filtern');
   const rows=panel.locator('tbody tr');
-  const subtotal=panel.getByText('Summe der sichtbaren Belege',{exact:false});
+  const subtotal=panel.getByText('Summe der gefilterten Belege',{exact:false});
   const metrics=page.locator('.metrics .metric strong');
   const projectAmounts=['25,00 €','19,00 €','-6,00 €','66,00 €'];
   await expect(rows).toHaveCount(4);

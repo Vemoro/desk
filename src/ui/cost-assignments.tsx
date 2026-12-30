@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FocusEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FocusEvent, type RefObject } from 'react';
 import { costAssignmentConflictResponse, type CostAssignmentState } from '../server/contracts';
 import { api, ApiError, type Row } from './client';
 import { ObjectChoice, type ObjectOption } from './object-choice';
@@ -31,6 +31,24 @@ export function useCostAssignments() {
     hasConflict:(id:string)=>updates.get(id)?.conflict===true};
 }
 
+export function useCostAssignmentFocus(fallback:RefObject<HTMLElement|null>) {
+  const focused=useRef<HTMLInputElement|null>(null);
+
+  useEffect(()=>{
+    if(focused.current && !focused.current.isConnected) {
+      focused.current=null;
+      if(document.activeElement===document.body) fallback.current?.focus();
+    }
+  });
+
+  return {
+    onFocus:(event:FocusEvent<HTMLInputElement>)=>{focused.current=event.currentTarget;},
+    onBlur:(event:FocusEvent<HTMLInputElement>)=>{
+      if(event.relatedTarget && focused.current===event.currentTarget) focused.current=null;
+    },
+  };
+}
+
 export function assignmentLabel(state:CostAssignmentState,choices:ObjectOption[]) {
   if(state.project_id===null) return 'Ohne Zuordnung';
   return choices.find(choice=>choice.value===state.project_id)?.label ?? 'Projekt nicht verfügbar';
@@ -38,11 +56,11 @@ export function assignmentLabel(state:CostAssignmentState,choices:ObjectOption[]
 
 type CostProjectChoiceProps={
   row:Row; state:CostAssignmentState; choices:ObjectOption[]; run:Run; onUpdate:OnUpdate;
-  onDismiss?:()=>void;
+  onDismiss?:()=>void; onSavingChange?:(saving:boolean)=>void;
   onFocus?:(event:FocusEvent<HTMLInputElement>)=>void; onBlur?:(event:FocusEvent<HTMLInputElement>)=>void;
 };
 
-export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFocus,onBlur}:CostProjectChoiceProps) {
+export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFocus,onBlur,onSavingChange}:CostProjectChoiceProps) {
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
@@ -54,6 +72,7 @@ export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFo
     const expected=openedAssignment.current;
     pending.current=true;
     setBusy(true);
+    onSavingChange?.(true);
     setError('');
     let saved:CostAssignmentState|undefined;
     try {
@@ -78,6 +97,7 @@ export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFo
     } finally {
       pending.current=false;
       setBusy(false);
+      onSavingChange?.(false);
     }
   }
 
