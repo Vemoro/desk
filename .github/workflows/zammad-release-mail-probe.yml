@@ -1,7 +1,7 @@
-name: Zammad-PDF-Versand fuer Desk 0.5.0.0 pruefen
+name: Desk #508 gegen isoliertes Zammad 7.3.1 prüfen
 on:
   push:
-    branches: [test/release-0500-zammad-mail]
+    branches: [test/zammad-confirmation-508-live]
 permissions:
   contents: read
 jobs:
@@ -23,7 +23,7 @@ jobs:
           --health-timeout 4s
           --health-retries 12
     env:
-      DESK_COMMIT: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+      DESK_COMMIT: c086140cfa1f61eb862757743ff37f9456e5f4b4
       DATABASE_URL: postgres://desk:synthetic-desk-probe@127.0.0.1:5438/desk_test
     steps:
       - uses: actions/checkout@v6
@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: 35eafc389fe97f5edbf0545a78d6ac0c9e71b558
+          ref: c086140cfa1f61eb862757743ff37f9456e5f4b4
           path: candidate
           persist-credentials: false
       - uses: actions/checkout@v6
@@ -53,6 +53,7 @@ jobs:
       - name: Zammad und lokales SMTP-Postfach abnehmen
         shell: bash
         env:
+          VERSION: "7.3.1-0066"
           ELASTICSEARCH_ENABLED: "false"
           RESTART: "no"
           ZAMMAD_HTTP_TYPE: http
@@ -72,5 +73,6 @@ jobs:
           test -n "$ZAMMAD_TOKEN" && test -n "$ZAMMAD_GROUP" && test -n "$ZAMMAD_CUSTOMER"
           echo "::add-mask::$ZAMMAD_TOKEN"
           export ZAMMAD_TOKEN ZAMMAD_GROUP ZAMMAD_CUSTOMER
+          "${compose[@]}" images zammad-railsserver
           cp .github/zammad-probe.ts candidate/zammad-probe.ts
           (cd candidate && bun run ./zammad-probe.ts)

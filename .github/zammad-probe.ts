@@ -34,6 +34,7 @@ const deskPassword = password();
 
 // Simulate a gateway failure after the real Zammad instance has stored an article.
 let loseNextArticleResponse = false;
+let changeNextArticleReference = false;
 let articleWrites = 0;
 let forwardedSuccesses = 0;
 const proxy = Bun.serve({
@@ -58,6 +59,12 @@ const proxy = Bun.serve({
       loseNextArticleResponse = false;
       await upstream.body?.cancel();
       return new Response(null, { status: 502 });
+    }
+    if (sendsArticle && changeNextArticleReference && upstream.status === 201) {
+      changeNextArticleReference = false;
+      const article = await upstream.json();
+      return Response.json({ ...article, body: article.body.replace(/Desk-Referenz: [^\r\n]+$/, 'Desk-Referenz: ' + randomUUID()) },
+        { status: 201 });
     }
     const contentType = upstream.headers.get('content-type');
     return new Response(await upstream.arrayBuffer(), {
@@ -211,9 +218,34 @@ try {
     recoveredMails = await messages(uncertain.subject);
   }
   assert.equal(recoveredMails.length, 1);
+
+  phase = 'Direkte Bestätigung einer internen Zammad-Notiz';
+  const note = { id: randomUUID(), ticketId: ticket.id, revision: link.revision,
+    body: 'Synthetische interne Desk-Notiz.' };
+  const writesBeforeNote = articleWrites;
+  const noted = await api('desk', path + '/notes', note, 201);
+  assert.equal(noted.status, 'sent');
+  const withNote = await api('desk', path);
+  assert.equal(withNote.articles.filter((item: { kind: string; body: string }) =>
+    item.kind === 'internal-note' && item.body.includes(note.body)).length, 1);
+  assert.equal(articleWrites, writesBeforeNote + 1);
+
+  phase = 'Abweichende Referenz in HTTP 201 abweisen und über den Originalartikel klären';
+  const wrongReceipt = { ...note, id: randomUUID(), body: 'Andere interne Desk-Notiz.' };
+  changeNextArticleReference = true;
+  const unconfirmed = await api('desk', path + '/notes', wrongReceipt, 201);
+  assert.equal(changeNextArticleReference, false);
+  assert.equal(unconfirmed.status, 'unknown');
+  const noteReview = await api('desk', path + '/outgoing/' + wrongReceipt.id,
+    { retry: true, revision: link.revision }, 201);
+  assert.equal(noteReview.status, 'sent');
+  assert.equal(articleWrites, writesBeforeNote + 2);
+  assert.equal((await api('desk', path)).articles.filter((item: { kind: string; body: string }) =>
+    item.kind === 'internal-note' && item.body.includes(wrongReceipt.body)).length, 1);
   console.log(JSON.stringify({ deskCommit: process.env.DESK_COMMIT, zammad: '7.3.1',
     smtpMessageReceived: true, mimePdfUnchanged: true, deskDownloadUnchanged: true, repeatKeptSingleMessage: true,
-    recoveredUnknownFromArticleHistory: true, noSecondPost: true, recoveredMailCount: recoveredMails.length }));
+    recoveredUnknownFromArticleHistory: true, noSecondPost: true, recoveredMailCount: recoveredMails.length, directInternalNoteConfirmed: true,
+    mismatched201ReferenceUnconfirmed: true, mismatched201RecoveredWithoutSecondPost: true }));
 } catch (error) {
   console.error('Zammad-Probe fehlgeschlagen: ' + phase + '. ' +
     (error instanceof assert.AssertionError ? error.message : error instanceof Error ? error.name : 'Unbekannter Fehler'));
