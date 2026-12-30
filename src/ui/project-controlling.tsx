@@ -18,7 +18,7 @@ function downloadCosts(costs:Row[]) {
   downloadBlob('ist-kosten.csv',csvFile(['Belegreferenz;Bezeichnung;Quelle;Netto in Euro',...lines]));
 }
 
-export function Controlling({project,data,costLoad,run}:{project:Row;data:Data;costLoad:CostLoad<Row[]>;run:Run}) {
+export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row;data:Data;costLoad:CostLoad<Row[]>;planCurrent:boolean;run:Run}) {
   const [source,setSource]=useState('');
   const [query,setQuery]=useState('');
   const searchInput=useRef<HTMLInputElement>(null);
@@ -49,8 +49,9 @@ export function Controlling({project,data,costLoad,run}:{project:Row;data:Data;c
 
   return <>
     <div className="metrics">{[
-      ['Einkauf geplant',budget('buy')],['Ist-Kosten',costLoad.status==='ready'?actual:null],['Abweichung',costLoad.status==='ready'?actual-budget('buy'):null],['Verkauf geplant',budget('sell')],
+      ['Einkauf geplant',budget('buy')],['Ist-Kosten',costLoad.status==='ready'?actual:null],['Abweichung',costLoad.status==='ready' && planCurrent ? actual-budget('buy') : null],['Verkauf geplant',budget('sell')],
     ].map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{value===null?'–':euros(Number(value))}</strong></div>)}</div>
+    {costLoad.status==='ready' && !planCurrent && <p className="subtle" role="status">Die Abweichung wird nach dem Laden der Planwerte angezeigt.</p>}
     <Panel title="Belegbezogene Ist-Kosten" action={<button type="button" disabled={costLoad.status!=='ready' || !visibleCosts.length}
       onClick={()=>downloadCosts(visibleCosts)}>Ist-Kosten der Auswahl als CSV herunterladen</button>}>
       <div className="panel-body">

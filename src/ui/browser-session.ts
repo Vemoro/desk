@@ -5,7 +5,7 @@ export function browserSessionChange() {
   try {
     const current=localStorage.getItem(sessionChange);
     if(current!==null) return current;
-    const initial=crypto.randomUUID();
+    const initial=`initial:${crypto.randomUUID()}`;
     localStorage.setItem(sessionChange,initial);
     return initial;
   } catch {
@@ -23,7 +23,7 @@ export function recordBrowserSessionChange() {
 
 export function observeBrowserSessionChanges(onChange:()=>void) {
   function storageChanged(event:StorageEvent) {
-    if(event.key===sessionChange && event.newValue!==event.oldValue) onChange();
+    if(event.key===sessionChange && event.newValue && !event.newValue.startsWith('initial:') && event.newValue!==event.oldValue) onChange();
   }
   window.addEventListener('storage',storageChanged);
   return ()=>window.removeEventListener('storage',storageChanged);

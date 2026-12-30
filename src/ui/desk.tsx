@@ -85,7 +85,7 @@ export function Desk() {
         ? <ReservationLookupNotice lookup={lookup} missingProject/>
         : <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>)}
       {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} reservationLookup={lookup} project={project} data={data} dataVersion={dataVersion} costLoad={costLoad}
-        run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
+        planCurrent={appliedRead===costRevision} run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
         :<Projects accountId={person.id} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
           select={(id)=>navigate('projects',id)} openContacts={()=>{
             navigate('contacts');

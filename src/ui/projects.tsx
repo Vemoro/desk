@@ -157,8 +157,8 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
   return {filtered,contacts,selectedContact,projects,contactOptionLabel};
 }
 
-export function Project({project,data,dataVersion,costLoad,run,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
-  project:Row;data:Data;dataVersion:number;costLoad:CostLoad<Row[]>;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
+export function Project({project,data,dataVersion,costLoad,planCurrent,run,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
+  project:Row;data:Data;dataVersion:number;costLoad:CostLoad<Row[]>;planCurrent:boolean;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
   tab:ProjectView;cardLink?:KanbanCardLink;reservationLookup?:ReservationLookup;
 }) {
   const title=useRef<HTMLHeadingElement>(null);
@@ -174,7 +174,7 @@ export function Project({project,data,dataVersion,costLoad,run,writeFields,flags
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} projects={data.projects} contacts={data.contacts} dataVersion={dataVersion}
       users={data.users} run={run} cardLink={cardLink}/>}
     {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId} lookup={reservationLookup}/>}
-    {tab==='finance' && <Controlling project={project} data={data} costLoad={costLoad} run={run}/>}
+    {tab==='finance' && <Controlling project={project} data={data} costLoad={costLoad} planCurrent={planCurrent} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
     {tab==='history' && <ProjectHistory key={project.id} projectId={project.id}/>}
   </>;
