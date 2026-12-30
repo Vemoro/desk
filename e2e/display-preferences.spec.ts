@@ -17,11 +17,16 @@ for(const viewport of [{width:1440,height:960},{width:390,height:844}]) {
 
     const menu=page.getByRole('button',{name:'Menü',exact:true});
     const mobile=viewport.width<701;
-    if(mobile) await menu.click();
+    if(mobile) {
+      await menu.click();
+    } else {
+      await page.getByRole('button',{name:'Seitenleiste einklappen'}).click();
+      await expect(page.getByRole('button',{name:'Seitenleiste ausklappen'})).toBeVisible();
+    }
     await page.getByRole('button',{name:'Dunkles Design'}).click();
     await expect(theme).toHaveAttribute('data-theme','dark');
     await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projekte',exact:true}).click();
-    await expect(page.getByRole('heading',{name:'Projekte',exact:true})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Projekte',exact:true,level:1})).toBeVisible();
     if(mobile) await expect(menu).toHaveAttribute('aria-expanded','false');
     expect(errors).toEqual([]);
   });
@@ -55,7 +60,17 @@ test('Bei voller Quote wirken Anzeigeoptionen im Tab und der gespeicherte Stand 
   await expect(theme).toHaveAttribute('data-theme','light');
   await expect(page.getByRole('button',{name:'Seitenleiste einklappen'})).toBeVisible();
 
+  await page.setViewportSize({width:390,height:844});
+  const menu=page.getByRole('button',{name:'Menü',exact:true});
+  await menu.click();
+  await page.getByRole('button',{name:'Dunkles Design'}).click();
+  await expect(theme).toHaveAttribute('data-theme','dark');
+  await page.getByRole('button',{name:'Helles Design'}).click();
+  await expect(theme).toHaveAttribute('data-theme','light');
+
   await page.reload();
+  await expect(menu).toHaveAttribute('aria-expanded','false');
+  await page.setViewportSize({width:1440,height:960});
   await expect(theme).toHaveAttribute('data-theme','dark');
   await expect(expand).toBeVisible();
   expect(errors).toEqual([]);
