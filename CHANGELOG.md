@@ -6,15 +6,15 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 
 ### Ist-Kosten und Controlling
 
-- Übernimm gebuchte Aufwandszeilen aus einer Haben-Instanz mit Ist-Kosten-Schnittstelle. Desk zeigt Buchungen, Kostenstellen, Beträge und die vorgeschlagene Projektzuordnung vor der Übernahme an. Öffne bei übernommenen Zeilen die Buchungsdetails mit Beleg- und Stornobezug.
+- Übernimm als Desk-Administrator gebuchte Aufwandszeilen aus einer Haben-Instanz mit Ist-Kosten-Schnittstelle. Desk zeigt Buchungen, Kostenstellen, Beträge und die vorgeschlagene Projektzuordnung vor der Übernahme an. Öffne bei übernommenen Zeilen die Buchungsdetails mit Beleg- und Stornobezug.
 - Lade einen einzelnen Buchungstag mit bis zu 1.500 Zeilen schrittweise. Desk zeigt den Fortschritt und hält die Übernahme bis zur ausdrücklichen Bestätigung zurück. Die Vorschau gilt 15 Minuten. Für einen Zeitraum mit mehreren Tagen können bis zu 500 Zeilen übernommen werden. [Haben-Ist-Kosten](docs/desk.md#gebuchte-ist-kosten-pr%C3%BCfen)
 - Ordne gespeicherten Aufwand und zugehörige Gegenbuchungen einem Projekt gemeinsam zu. Desk zeigt auch die Buchungen der Gruppe an, die der aktuelle Listenfilter ausblendet.
-- Blättere in der globalen Ist-Kosten-Ansicht und im Projektcontrolling durch bis zu 50 Belege je Seite. Suche, gefilterte Teilsumme und CSV berücksichtigen alle passenden Belege. Die Projektkennzahlen berücksichtigen den gesamten Auftrag.
+- Blättere in der globalen Ist-Kosten-Ansicht und im Projektcontrolling durch bis zu 50 Belege je Seite. Die Suche berücksichtigt in beiden Ansichten alle passenden Belege. Im Projektcontrolling gilt das auch für die gefilterte Teilsumme und den CSV-Export. Die Projektkennzahlen berücksichtigen den gesamten Auftrag.
 
 ### Projekte, Suche und Lager
 
-- Finde Projekte über Teile der Angebots- oder Rechnungsreferenz und Kontakte über Telefonnummern mit oder ohne übliche Trennzeichen. Füge einen Zammad-Ticketlink in die globale Suche ein, um die Kommunikation des zugehörigen Projekts zu öffnen.
-- Grenze die Projektliste auf Termine der nächsten sieben Tage ein. Beim Wechsel aus einem offenen Kontakt- oder Projektentwurf fragt Desk vor dem Verwerfen nach.
+- Finde Projekte auch über Teile der Rechnungsreferenz und Kontakte über Telefonnummern mit oder ohne übliche Trennzeichen. Füge einen Zammad-Ticketlink in die globale Suche ein, um die Kommunikation des zugehörigen Projekts zu öffnen.
+- Grenze die Projektliste auf Termine der nächsten sieben Tage ein. Wenn du aus einem geänderten Kontaktdetail ein Projekt öffnest, fragt Desk vor dem Verwerfen der Kontaktänderungen nach. Beim Wechsel zwischen Ansichten desselben Projekts bleiben ungespeicherte Projektdaten erhalten.
 - Erkenne ausstehende Geräterückgaben ab dem vorgesehenen Einsatzende in der Übersicht und springe zur gefilterten Lageransicht.
 
 ### Installation und Aktualisierung
