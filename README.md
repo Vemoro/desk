@@ -20,7 +20,7 @@
 [Warum Desk?](#warum-desk) · [Auftragsablauf](#so-läuft-ein-auftrag) · [Funktionsübersicht](#funktionsübersicht) · [Haben und Zammad](#haben-und-zammad) · [Schnellstart](#schnellstart) · [FAQ](#häufige-fragen)
 
 > [!NOTE]
-> Das Quellarchiv des aktuellen stabilen Releases und seine SHA-256-Prüfsumme stehen unter **Assets** bereit. [Aktueller Download und Release-Notizen](https://github.com/Vemoro/desk/releases/latest) · [Produktseite und Dokumentation](https://vemoro.de/desk/) · [Roadmap](docs/roadmap.md)
+> Für Linux/amd64 steht ein geprüftes Compose-Paket bereit, das Desk 0.5.0.0 als vorgebautes Image startet. Das Quellarchiv und seine SHA-256-Prüfsumme findest du beim aktuellen stabilen Release. [Installation mit Image](docs/installation.md#freigegebenes-image-verwenden) · [Stabile Quellreleases](https://github.com/Vemoro/desk/releases/latest) · [Produktseite und Dokumentation](https://vemoro.de/desk/) · [Roadmap](docs/roadmap.md)
 
 ## Warum Desk?
 
@@ -79,7 +79,9 @@ In Desk 0.4.0.0 und im Quellstand für 0.5.0.0 kannst du projektbezogene Ist-Kos
 
 ## Schnellstart
 
-Du brauchst die in `package.json` angegebene Bun-Version und PostgreSQL. Docker Compose kann die lokale Entwicklungsdatenbank starten.
+Für den eigenen Server stehen zwei Compose-Wege bereit. [Mit vorgebautem Image installieren (Linux/amd64)](docs/installation.md#freigegebenes-image-verwenden) · [Aus dem Quellarchiv bauen](docs/installation.md#aus-dem-quellstand-bauen)
+
+Für die lokale Entwicklung brauchst du die in `package.json` angegebene Bun-Version und PostgreSQL. Docker Compose kann die Entwicklungsdatenbank starten.
 
 1. Im Repository `docker compose up -d db` ausführen.
 2. `.env.example` als `.env` kopieren. `DATABASE_URL` prüfen und `DESK_AUTH_SECRET` mit einem zufälligen Wert aus mindestens 32 Zeichen belegen.
