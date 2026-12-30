@@ -45,13 +45,13 @@ export class ApiError extends Error {
   constructor(public status:number,message:string,public code?:string,public data?:unknown) { super(message); }
 }
 
-export async function api<T = any>(path:string,method='GET',input?:unknown,requestKey?:string,expectedAccount?:string):Promise<T> {
+export async function api<T = any>(path:string,method='GET',input?:unknown,requestKey?:string,expectedAccount?:string,signal?:AbortSignal):Promise<T> {
   const headers=new Headers();
   if(input!==undefined) headers.set('Content-Type','application/json');
   if(requestKey!==undefined) headers.set(requestKeyHeader,requestKey);
   if(expectedAccount!==undefined) headers.set(expectedAccountHeader,expectedAccount);
   const response = await fetch(`/api/v1/${path}`,{
-    method, headers,
+    method, headers, signal,
     body:input === undefined ? undefined : JSON.stringify(input),
   });
   let result:unknown;

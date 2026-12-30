@@ -12,9 +12,9 @@ export function useCostPages<T>(matches:T[]) {
   return {page,lastPage,setPage,total:matches.length,rows:matches.slice(page*pageSize,(page+1)*pageSize)};
 }
 
-export function CostPages({page,lastPage,setPage,total,fallback,saving=false}:{
+export function CostPages({page,lastPage,setPage,total,fallback,saving=false,loading=false}:{
   page:number; lastPage:number; setPage:(page:number)=>void; total:number;
-  fallback:RefObject<HTMLElement|null>; saving?:boolean;
+  fallback:RefObject<HTMLElement|null>; saving?:boolean; loading?:boolean;
 }) {
   const beforePager=useRef<HTMLDivElement>(null);
   const pager=useRef<HTMLElement>(null);
@@ -31,7 +31,7 @@ export function CostPages({page,lastPage,setPage,total,fallback,saving=false}:{
   },[lastPage,fallback]);
 
   function changePage(next:number) {
-    if(saving || next<0 || next>lastPage) return;
+    if(loading || saving || next<0 || next>lastPage) return;
     setPage(next);
     const anchor=beforePager.current;
     if(anchor && anchor.getBoundingClientRect().top<0) anchor.scrollIntoView({block:'start'});
@@ -45,8 +45,8 @@ export function CostPages({page,lastPage,setPage,total,fallback,saving=false}:{
     <nav ref={bindPager} aria-label="Belegseiten" className="cost-pages">
       <span className="subtle" role="status">Belege {first}–{end} von {total}{saving && ' · Zuordnung wird gespeichert'}</span>
       <div className="actions">
-        <button type="button" aria-disabled={saving || page===0} onClick={()=>changePage(page-1)}>Zurück</button>
-        <button type="button" aria-disabled={saving || page===lastPage} onClick={()=>changePage(page+1)}>Weiter</button>
+        <button type="button" aria-disabled={loading || saving || page===0} onClick={()=>changePage(page-1)}>Zurück</button>
+        <button type="button" aria-disabled={loading || saving || page===lastPage} onClick={()=>changePage(page+1)}>Weiter</button>
       </div>
     </nav>
   </>;

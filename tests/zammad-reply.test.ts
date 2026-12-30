@@ -47,7 +47,7 @@ test('Zammad ermittelt die Antwortadresse am ausgewählten Artikel und behält d
         return new Response('Gateway timeout',{status:504});
       }
       return sent.length===1 ? Response.json({error:'Fehlgeschlagen'},{status:422})
-        : Response.json({id:71,internal:sent.at(-1)?.internal},{status:201});
+        : Response.json({id:71,...posted},{status:201});
     }
     if(path==='/api/v1/mentions') return canWriteNote ? Response.json({mentions:[]}) : new Response(null,{status:403});
     if(path===`/api/v1/tickets/${ticketId}` || path===`/api/v1/tickets/${otherTicket}`) {
