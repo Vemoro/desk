@@ -69,10 +69,7 @@ export function Desk() {
   if(!person) return <DeskLogin alert={alert} themeButton={themeButton} signIn={signIn}/>;
 
   return <ConfirmationRequests value={confirmationRequests.current}><div className="frame">
-    <a href="#desk-main" className="skip" onClick={(event)=>{
-      event.preventDefault();
-      document.getElementById('desk-main')?.focus();
-    }}>Zum Inhalt</a>
+    <SkipLink/>
     <Navigation person={person} section={section} themeButton={themeButton} onNavigate={navigate} onLogout={logout}
       projects={data.projects} contacts={data.contacts} stale={refreshRequired} onSearch={openSearchResult} closeSearch={closeSearch}/>
     <main id="desk-main" tabIndex={-1} className="main">
@@ -126,6 +123,13 @@ function useDeskTheme() {
     localStorage.setItem('desk-theme',theme);
   },[theme]);
   return [theme,setTheme] as const;
+}
+
+function SkipLink() {
+  return <a href="#desk-main" className="skip" onClick={(event)=>{
+      event.preventDefault();
+      document.getElementById('desk-main')?.focus();
+    }}>Zum Inhalt</a>;
 }
 
 function RefreshNotice({refreshing,onRefresh,planOnly=false}:{refreshing:boolean;onRefresh:()=>Promise<void|boolean>;planOnly?:boolean}) {
