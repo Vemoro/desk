@@ -2,6 +2,29 @@
 
 Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte für die Aktualisierung und bekannte Einschränkungen zusammen. Das Veröffentlichungsdatum steht beim jeweiligen [GitHub-Release](https://github.com/Vemoro/desk/releases).
 
+## 0.6.0.0
+
+### Ist-Kosten und Controlling
+
+- Übernimm gebuchte Aufwandszeilen aus einer Haben-Instanz mit Ist-Kosten-Schnittstelle. Desk zeigt Buchungen, Kostenstellen, Beträge und die vorgeschlagene Projektzuordnung vor der Übernahme an. Öffne bei übernommenen Zeilen die Buchungsdetails mit Beleg- und Stornobezug.
+- Lade einen einzelnen Buchungstag mit bis zu 1.500 Zeilen schrittweise. Desk zeigt den Fortschritt und hält die Übernahme bis zur ausdrücklichen Bestätigung zurück. Die Vorschau gilt 15 Minuten. Für einen Zeitraum mit mehreren Tagen können bis zu 500 Zeilen übernommen werden. [Haben-Ist-Kosten](docs/desk.md#gebuchte-ist-kosten-pr%C3%BCfen)
+- Ordne gespeicherten Aufwand und zugehörige Gegenbuchungen einem Projekt gemeinsam zu. Desk zeigt auch die Buchungen der Gruppe an, die der aktuelle Listenfilter ausblendet.
+- Blättere in der globalen Ist-Kosten-Ansicht und im Projektcontrolling durch bis zu 50 Belege je Seite. Suche, gefilterte Teilsumme und CSV berücksichtigen alle passenden Belege. Die Projektkennzahlen berücksichtigen den gesamten Auftrag.
+
+### Projekte, Suche und Lager
+
+- Finde Projekte über Teile der Angebots- oder Rechnungsreferenz und Kontakte über Telefonnummern mit oder ohne übliche Trennzeichen. Füge einen Zammad-Ticketlink in die globale Suche ein, um die Kommunikation des zugehörigen Projekts zu öffnen.
+- Grenze die Projektliste auf Termine der nächsten sieben Tage ein. Beim Wechsel aus einem offenen Kontakt- oder Projektentwurf fragt Desk vor dem Verwerfen nach.
+- Erkenne ausstehende Geräterückgaben ab dem vorgesehenen Einsatzende in der Übersicht und springe zur gefilterten Lageransicht.
+
+### Installation und Aktualisierung
+
+Der Installationseinstieg beschreibt Quellbuild und Compose mit einem freigegebenen Containerimage. Der verlinkte Installer für Desk 0.5.0.0 bleibt dem veröffentlichten Linux/amd64-Image und dessen Digest zugeordnet. Ein Containerimage für 0.6.0.0 benötigt eine eigene Freigabe mit passenden Quellen, Lizenzhinweisen und Installationsdateien.
+
+Sichere vor dem Update die PostgreSQL-Datenbank und ihre Laufzeitkonfiguration. Wende vor dem Start die Migrationen `028_haben_cost_entries.sql` und `029_haben_cost_day_previews.sql` an. Sie ergänzen Buchungsbezüge und Vorbereitungsschritte für den Tagesimport. Bestehende Belege bleiben beim Upgrade erhalten. Für einen Rückwechsel zu 0.5.0.0 verwende die Vorab-Sicherung in einem getrennten Compose-Projekt mit einem neuen Datenbankvolume. [Compose-Sicherung und Wiederanlauf](docs/compose-update.md)
+
+Die PWA-Abnahme auf einem echten iPhone bleibt offen. Der Haben-Direktimport setzt Haben ab 0.20.0 mit dem Recht `ist-kosten:lesen` und der konfigurierten Dimension `kost1` oder `kost2` voraus. Teams mit vorhandenen Haben-CSV-Buchungen führen ihren bisherigen Importweg bis zu einer gesondert geprüften Umstellung weiter. [iPhone-Abnahme](https://github.com/Vemoro/desk/issues/85) · [Haben-API](https://haben.app/api-leistungen.html#gebuchte-ist-kosten)
+
 ## 0.5.0.0
 
 ### Projektarbeit
