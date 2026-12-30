@@ -40,6 +40,26 @@ Aktiviere für einen Kandidaten der öffentlichen Vorschau zusätzlich **Isolier
 
 Dokumentiere vor einer Veröffentlichung die Prüfung der tatsächlich enthaltenen Basisimage-Komponenten und ihrer Lizenz- und Quellcodepflichten. Verknüpfe den veröffentlichten Quellstand mit dem Image-Build und halte Commit, getestete Plattform, Trivy-Lauf und vorgesehenen Registry-Digest fest. Freigegebenes Image und geprüfter Kandidat müssen zusammenpassen. Wenn für die Veröffentlichung neu gebaut wird, prüfe das Veröffentlichungsimage erneut. Melde Anhänge und Image-Verweis erst nach abgeschlossener Lizenzprüfung und Freigabe als installierbar. [OCI-Quellenabnahme](oci-quellenabnahme.md) · [Verteilungsnachweis #454](https://github.com/Vemoro/desk/issues/454) · [Trivy-Imageprüfungen](https://trivy.dev/docs/latest/target/container_image/)
 
+## Öffentliche Container-Auslieferung prüfen
+
+Halte vor der Veröffentlichung die freigegebene Desk-Version, den vollständigen Quellcommit, den Linux/amd64-Manifestdigest und die SHA-256 der genehmigten Auslieferungsübersicht im Abnahmeprotokoll fest. Verwende für die Prüfung nach der Freigabe diese Sollwerte. Die SHA-256 der Übersicht muss aus der Freigabe stammen, weil sie die vollständige Liste der erwarteten Anhänge bindet.
+
+Führe die Prüfung aus dem Repository mit Python 3.11 oder neuer aus. Dieses Beispiel prüft das veröffentlichte Image von Desk 0.5.0.0:
+
+```bash
+python3 scripts/check-public-oci-release.py \
+  --version 0.5.0.0 \
+  --commit 3e3ae0715b558d35fc743d486ec8c38434a0be87 \
+  --digest sha256:c034be618b0383adc5027b46ce97673cb083b477ef2be6916a3ee4c7768c7856 \
+  --distribution desk-0.5.0.0-oci-c034be6-distribution.json \
+  --distribution-sha256 440d428aa2ab9634484f2fd59f9311a42d880c81ce7972e89b64bcd5fabd1456 \
+  --checksums desk-0.5.0.0-oci-c034be6-SHA256SUMS
+```
+
+Der Befehl überprüft ohne Anmeldung den Git-Tag, OCI-Tag und Manifestdigest, die Image-Konfiguration und den Compose-Installer. Die Übersicht und beide Prüfsummenlisten werden vollständig gelesen. Für die übrigen zugeordneten Dateien vergleicht der schnelle Modus die aufgeführten SHA-256-Werte mit den GitHub-Asset-Metadaten. Ein anonymer Abruf prüft, ob der Download antwortet und die gemeldete Gesamtgröße stimmt. Die Ausgabe trennt diesen Metadatenabgleich vom vollständigen Dateinachweis.
+
+Ergänze `--full`, um alle aufgeführten Anhänge vollständig herunterzuladen. Das Kommando hasht sie in Blöcken und speichert die großen Dateien nicht lokal. Für 0.5.0.0 werden dabei rund 2,4 GB übertragen. Abweichungen und unterbrochene Übertragungen beenden den Lauf mit einem Fehler. Halte den gewählten Modus und das Ergebnis im Abnahmeprotokoll fest. Der Registry-Abgleich bezieht sich auf Manifest und Konfiguration. Prüfe Image-Layer, die Installation und die rechtlichen Begleitnachweise im dafür vorgesehenen Release-Ablauf. [Desk 0.5.0.0](https://github.com/Vemoro/desk/releases/tag/v0.5.0.0) · [OCI-Distribution-Spezifikation](https://github.com/opencontainers/distribution-spec/blob/v1.1.1/spec.md#pulling-manifests) · [GitHub-Release-Anhänge](https://docs.github.com/en/rest/releases/assets?apiVersion=2022-11-28)
+
 ## Quellpaket des Kandidaten
 
 Für Desk 0.1.0.0 stehen das geprüfte Quellarchiv und `SHA256SUMS` unter **Assets** bereit. Erzeuge neue Kandidaten im öffentlichen Repository lokal wie unten beschrieben. Der Workflow **Desk-Quellpaket prüfen** ist auf private Repositories und Commits aus der Historie von `main` beschränkt. [Desk 0.1.0.0](https://github.com/Vemoro/desk/releases/tag/v0.1.0.0)
