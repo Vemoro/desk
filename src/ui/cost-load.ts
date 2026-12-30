@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
+import { observeBrowserSessionChanges } from './browser-session';
 import { api, ApiError } from './client';
 
 type LoadStatus = 'loading'|'ready'|'error';
@@ -25,6 +26,10 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
     }
     const controller=new AbortController();
     const key={session,scope,revision,attempt};
+    const stopObserving=observeBrowserSessionChanges(()=>{
+      controller.abort();
+      expire(session);
+    });
     void load(controller.signal).then(value=>{
       if(!controller.signal.aborted) setRead({...key,status:'ready',value});
     },error=>{
@@ -35,7 +40,10 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
       }
       setRead(previous=>({...key,status:'error',value:previous?.session===session ? previous.value : undefined}));
     });
-    return ()=>controller.abort();
+    return ()=>{
+      stopObserving();
+      controller.abort();
+    };
   },[load,session,scope,revision,attempt]);
 
   const current=read?.session===session && read.scope===scope && read.revision===revision && read.attempt===attempt;

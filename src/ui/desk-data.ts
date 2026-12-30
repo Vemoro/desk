@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, ApiError, type Row } from './client';
-import { observeBrowserSessionChanges, recordBrowserSessionChange } from './browser-session';
+import { recordBrowserSessionChange } from './browser-session';
 import { loadCursorList } from './cursor-list-data';
 import { loadCalculationLines, loadNamedList } from './named-list-data';
 import { loadReservations } from './reservation-list-data';
@@ -110,7 +110,7 @@ export function useDeskData(resetUi:()=>void) {
     },
   );
   const {signIn,logout,restore}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
-  useEffect(()=>{void restore(); return observeBrowserSessionChanges(()=>endSession());},[]);
+  useEffect(()=>{void restore();},[]);
   return {person,data:snapshot.data,dataVersion:snapshot.version,costRevision:snapshot.requestedRead,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
     confirmationRequests,signIn,logout,endSession,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
