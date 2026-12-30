@@ -26,7 +26,7 @@ export function Desk() {
   const [movementFilters,setMovementFilters]=useState(defaultMovementFilters);
   const [planningWeek,setPlanningWeek]=useState<string>();
   const [planningSearch,setPlanningSearch]=useState('');
-  const [theme,setTheme]=useState('light');
+  const [theme,setTheme]=useDeskTheme();
   const contactDraft=useRef<RequestContactSwitch>(null);
   const closeSearch=useRef<()=>void>(null);
   const {person,data,dataVersion,costRevision,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
@@ -50,13 +50,6 @@ export function Desk() {
     data.reservations.some(row=>row.id===warehouseLink?.id && row.project_id===warehouseLink.projectId),appliedRead,failedRead,loadLinkedReservation,true);
 
   useEffect(finishBrowserOidc,[]);
-
-  useEffect(()=>{
-    const current=localStorage.getItem('desk-theme');
-    if(current==='dark')setTheme(current);
-  },[]);
-
-  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('desk-theme',theme);},[theme]);
 
   const requestContactSwitch:RequestContactSwitch=destination=>
     contactDraft.current?.({...destination,closeSearch:()=>closeSearch.current?.()}) ?? false;
@@ -118,6 +111,19 @@ export function Desk() {
         <p className="notice" role="status">Die Einstellungen sind der Administration vorbehalten.</p>)}
     </main>
   </div></ConfirmationRequests>;
+}
+
+function useDeskTheme() {
+  const [theme,setTheme]=useState('light');
+  useEffect(()=>{
+    const current=localStorage.getItem('desk-theme');
+    if(current==='dark')setTheme(current);
+  },[]);
+  useEffect(()=>{
+    document.documentElement.dataset.theme=theme;
+    localStorage.setItem('desk-theme',theme);
+  },[theme]);
+  return [theme,setTheme] as const;
 }
 
 function RefreshNotice({refreshing,onRefresh}:{refreshing:boolean;onRefresh:()=>Promise<void>}) {

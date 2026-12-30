@@ -21,6 +21,12 @@ function loadCollection(collection:typeof collections[number]) {
   return loadNamedList(collection);
 }
 
+async function loadDeskCollections() {
+  const [integrations,...result]=await Promise.all([api('integrations'),...collections.map(loadCollection)]);
+  const data=Object.fromEntries(collections.map((key,index)=>[key,result[index]])) as unknown as Data;
+  return {data,integrations};
+}
+
 export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
   const [snapshot,setSnapshot]=useState({data:initialData,version:0,appliedRead:0,failedRead:0});
@@ -46,10 +52,9 @@ export function useDeskData(resetUi:()=>void) {
     const saved=savedVersion.current;
     const isCurrent=()=>session===sessionVersion.current && request===loadVersion.current && saved===savedVersion.current;
     try {
-      const [integrations,...result]=await Promise.all([api('integrations'),...collections.map(loadCollection)]);
+      const {data,integrations}=await loadDeskCollections();
       if(!isCurrent()) return false;
       setFlags(integrations);
-      const data=Object.fromEntries(collections.map((key,index)=>[key,result[index]])) as unknown as Data;
       visibleProjects.current=data.projects;
       setSnapshot({data,version:saved,appliedRead:request,failedRead:0});
       displayedSavedVersion.current=saved;

@@ -1,10 +1,26 @@
+import pg from 'pg';
 import { expect,test } from '@playwright/test';
 import { chooseObject,holdRoute,project,signIn } from './session';
 
 const costList=(url:URL)=>url.pathname==='/api/v1/costs' && url.searchParams.has('cursor');
 const countPath='**/api/v1/costs/unassigned-count';
 
-test('Anmeldung und Kanban laden keine Kostenbelege und ein fehlerhafter Zähler bleibt separat',async({page})=>{
+async function withCosts(count:number,run:(reference:string)=>Promise<void>) {
+  const database=process.env.DATABASE_URL;
+  if(!database || !new URL(database).pathname.endsWith('_demo')) throw new Error('Isolierte Demo-Datenbank erforderlich.');
+  const client=new pg.Client({connectionString:database});
+  const prefix='DEFERRED-'+crypto.randomUUID();
+  await client.connect();
+  try {
+    await client.query("insert into costs (source,reference,name,cents) select 'muster', $1::text||n, 'Musterbeleg', 1234 from generate_series(1,$2::integer) n",[prefix,count]);
+    await run(prefix+'1');
+  } finally {
+    try { await client.query("delete from costs where source='muster' and reference like $1",[prefix+'%']); }
+    finally { await client.end(); }
+  }
+}
+
+test('Anmeldung und Kanban laden keine Kostenbelege und ein fehlerhafter Zähler bleibt separat',async({page})=>withCosts(1700,async()=>{
   const count=holdRoute();
   let requests=0;
   let counters=0;
@@ -33,9 +49,9 @@ test('Anmeldung und Kanban laden keine Kostenbelege und ein fehlerhafter Zähler
   await page.getByRole('button',{name:'Karte anlegen',exact:true}).click();
   await expect(page.getByText('Musteraufgabe ohne Kostenabruf',{exact:true})).toBeVisible();
   expect(requests).toBe(0);
-});
+}));
 
-test('Überholter Zähler bleibt nach gespeicherter Zuordnung und Ansichtswechsel ohne Wirkung',async({page})=>{
+test('Überholter Zähler bleibt nach gespeicherter Zuordnung und Ansichtswechsel ohne Wirkung',async({page})=>withCosts(1,async reference=>{
   const old=holdRoute();
   let reads=0;
   await page.route(countPath,route=>{
@@ -48,7 +64,7 @@ test('Überholter Zähler bleibt nach gespeicherter Zuordnung und Ansichtswechse
 
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
   await page.getByLabel('Zuordnung filtern').selectOption('unassigned');
-  const choice=page.getByRole('combobox',{name:/^Projekt für /}).first();
+  const choice=page.getByRole('combobox',{name:'Projekt für '+reference,exact:true});
   const saved=page.waitForResponse(response=>response.request().method()==='PATCH' && response.url().includes('/api/v1/costs/'));
   await chooseObject(page,choice,'Büroinstallation Westflügel');
   expect((await saved).ok()).toBe(true);
@@ -57,7 +73,7 @@ test('Überholter Zähler bleibt nach gespeicherter Zuordnung und Ansichtswechse
   await expect(metric).toHaveText(String(before.count-1));
   await previous.fulfill({json:before}).catch(()=>{});
   await expect(metric).toHaveText(String(before.count-1));
-});
+}));
 
 test('Kostenzähler verwendet dieselben Zugriffsrechte wie die Belegliste',async({browser,baseURL})=>{
   const origin=new URL(baseURL!).origin;
