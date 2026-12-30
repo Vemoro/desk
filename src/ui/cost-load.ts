@@ -13,7 +13,7 @@ export function loadUnassignedCosts(signal:AbortSignal) {
   return api<{count:number}>('costs/unassigned-count','GET',undefined,undefined,undefined,signal);
 }
 
-export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:number,
+export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:number|undefined,
   scope:string|undefined,revision:number,onExpired:(session:number)=>void):CostLoad<T> {
   const [read,setRead]=useState<Read<T>>();
   const [attempt,setAttempt]=useState(0);
@@ -21,6 +21,10 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
   const changedSession=useRef<number|undefined>(undefined);
 
   useEffect(()=>{
+    if(session===undefined) {
+      setRead(undefined);
+      return;
+    }
     if(scope===undefined) {
       setRead(undefined);
       return observeBrowserSessionChanges(()=>{changedSession.current=session;});
@@ -52,7 +56,7 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
     };
   },[load,session,scope,revision,attempt]);
 
-  const current=read?.session===session && read.scope===scope && read.revision===revision && read.attempt===attempt;
-  return {status:current?read.status:'loading',value:read?.session===session?read.value:undefined,
+  const current=read && read.session===session && read.scope===scope && read.revision===revision && read.attempt===attempt;
+  return {status:current?read.status:'loading',value:read && read.session===session?read.value:undefined,
     reload:()=>setAttempt(previous=>previous+1)};
 }

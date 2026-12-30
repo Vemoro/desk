@@ -92,6 +92,13 @@ test('Ein Kontowechsel in einem anderen Tab verwirft den ausstehenden Kostenabru
     await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
     await previous.fulfill({json:[{id:'muster',source:'manual',reference:'ALT-1',name:'Beleg aus früherer Sitzung',project_id:null,cents:1000}]}).catch(()=>{});
     await expect(page.getByText('Beleg aus früherer Sitzung',{exact:true})).toHaveCount(0);
+    await page.unroute(costList,old.resolve);
+    const password=process.env.DESK_DEMO_PASSWORD!;
+    await page.getByLabel('E-Mail').fill('mira@example.test');
+    await page.getByLabel('Passwort').fill(password);
+    await page.getByRole('button',{name:'Anmelden',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Ist-Kosten',exact:true})).toBeVisible();
+    await expect(page.getByLabel('Zuordnung filtern')).toBeEnabled();
   } finally { await other.close(); }
 });
 

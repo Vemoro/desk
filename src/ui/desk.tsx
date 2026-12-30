@@ -39,8 +39,8 @@ export function Desk() {
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
   const costScope=person && (section==='costs' || (project && view==='finance')) ? project?.id ?? 'costs' : undefined;
-  const costLoad=useCostLoad(loadActualCosts,session,costScope,costRevision,endSession);
-  const costCount=useCostLoad(loadUnassignedCosts,session,person && section==='dashboard' ? 'dashboard' : undefined,
+  const costLoad=useCostLoad(loadActualCosts,person ? session : undefined,costScope,costRevision,endSession);
+  const costCount=useCostLoad(loadUnassignedCosts,person ? session : undefined,person && section==='dashboard' ? 'dashboard' : undefined,
     costRevision,endSession);
 
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
