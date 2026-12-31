@@ -44,6 +44,19 @@ test('Nach einem Journalfehler zeigt die Wiederholung beide Buchungen einer Umla
   await expect(dialog.getByRole('region',{name:'Zugang',exact:true})).toContainText(firstIn.id);
 });
 
+test('Umlagerungsdialog verbindet Abgang und Zugang über die sichtbare Seitengrenze',async({page})=>{
+  const filler=Array.from({length:49},(_,index)=>({
+    ...common,id:`weiterer-musterwareneingang-${index}`,action:'receive',location_id:'haupt',
+  }));
+  const panel=await open(page,[...filler,firstOut,firstIn]);
+  const pager=panel.getByRole('navigation',{name:'Seiten der Lagerbewegungen'});
+  await expect(pager).toContainText('Bewegungen 1–50 von 51');
+  await expect(rowFor(page,firstIn)).toHaveCount(0);
+  await rowFor(page,firstOut).getByRole('button',{name:action,exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:title,exact:true});
+  await expect(dialog.getByRole('region',{name:'Abgang',exact:true})).toContainText(firstOut.id);
+  await expect(dialog.getByRole('region',{name:'Zugang',exact:true})).toContainText(firstIn.id);
+});
 async function csv(page:Page,trigger:()=>Promise<void>) {
   const pending=page.waitForEvent('download');
   await trigger();

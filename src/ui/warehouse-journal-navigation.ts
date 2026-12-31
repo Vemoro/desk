@@ -59,5 +59,10 @@ export function useMovementPages(visible:Row[],journal:Row[],opened:string,writi
     setLinkTarget(id);
   }
 
-  return {rows,search,positions,pages:{...pages,setPage:selectPage},showOriginal,choice,restore};
+  function prepareRestore(id:string) {
+    const pending={id,before:journal,choice:choice.current};
+    return ()=>{restore.current=pending;};
+  }
+
+  return {rows,search,positions,pages:{...pages,setPage:selectPage},showOriginal,prepareRestore};
 }

@@ -274,16 +274,45 @@ function MovementOriginal({original,visible,showOriginal}:{original:Row;visible:
   }}>{label}</a></small>;
 }
 
+function useMovementCorrection(run:Run) {
+  const [id,setId]=useState('');
+  const [writing,setWriting]=useState('');
+  const [failure,setFailure]=useState('');
+
+  function toggle(rowId:string) {
+    setFailure('');
+    setId(current=>current===rowId?'':rowId);
+  }
+  async function book(rowId:string,input:Record<string,string>,key:string|undefined,restoreFocus:()=>void) {
+    setFailure('');
+    setWriting(rowId);
+    try {
+      const saved=await run(()=>api(`movements/${rowId}/corrections`,'POST',
+        {quantity:Number(input.quantity),reason:input.reason},key),'Korrektur gebucht.',{reportWriteRejection:true});
+      if(saved) {
+        restoreFocus();
+        setId(current=>current===rowId?'':current);
+      }
+      return saved;
+    } catch(error) {
+      setFailure(error instanceof Error?error.message:'Die Korrektur konnte nicht gespeichert werden.');
+      throw error;
+    } finally {
+      setWriting('');
+    }
+  }
+  return {id,writing,failure,toggle,book};
+}
+
 function WarehouseMovements({data,run,accountId,filters,onFilter,movementLoad,savedChange}:WarehouseMovementProps) {
   const [openedCount,setOpenedCount]=useState<{id:string;trigger:HTMLButtonElement}>();
   const [openedTransfer,setOpenedTransfer]=useState<OpenTransferMovement>();
-  const [correctionId,setCorrectionId]=useState('');
-  const [writingCorrection,setWritingCorrection]=useState('');
+  const {id:correctionId,writing:writingCorrection,failure:correctionFailure,toggle,book}=useMovementCorrection(run);
   const journal=movementLoad.value ?? emptyMovements;
   const correctionProgress=writingCorrection ? `korrektur-laeuft-${writingCorrection}` : undefined;
   const projectsById=new Map(data.projects.map(project=>[project.id,project]));
   const {visibleMovements,invalidRange}=filterMovements(journal,data.items,filters);
-  const {rows,search,positions,pages,showOriginal,choice,restore}=useMovementPages(visibleMovements,journal,correctionId,writingCorrection,movementLoad.status);
+  const {rows,search,positions,pages,showOriginal,prepareRestore}=useMovementPages(visibleMovements,journal,correctionId,writingCorrection,movementLoad.status);
   const pageIds=new Set(rows.map(row=>row.id));
   const progressOutsideRow=Boolean(writingCorrection && !pageIds.has(writingCorrection));
   // Keep an open correction mounted until it closes, including while its row is filtered out.
@@ -298,6 +327,8 @@ function WarehouseMovements({data,run,accountId,filters,onFilter,movementLoad,sa
           count={visibleMovements.length} total={movementLoad.value?.length} invalidRange={invalidRange}/>
         <MovementLoadNotice {...movementLoad} savedChange={savedChange}/>
         {progressOutsideRow && <p id={correctionProgress} className="subtle" role="status">Eine ausgeblendete Korrektur wird noch gebucht.</p>}
+        {correctionFailure && correctionId && !pageIds.has(correctionId) &&
+          <p className="inline-error" role="alert">Ausgeblendete Korrektur: {correctionFailure}</p>}
       </div>
       <ListPages {...pages} fallback={search} label="Seiten der Lagerbewegungen" countLabel="Bewegungen"/>
       {renderedMovements.length > 0 && <Table numeric={[5]} hidden={visibleMovements.length===0}
@@ -327,27 +358,13 @@ function WarehouseMovements({data,run,accountId,filters,onFilter,movementLoad,sa
           correctable && (remaining > 0 || hasPendingWrite(correctionScope) ? <div>
             <RowActions><button type="button" data-correction-action aria-expanded={correctionId===row.id} disabled={Boolean(writingCorrection)}
               aria-describedby={correctionProgress??`artikel-bewegung-${row.id} bewegung-${row.id}`}
-              onClick={()=>setCorrectionId(current=>current===row.id?'':row.id)}>{remaining>0?'Korrigieren':'Korrektur prüfen'}</button></RowActions>
+              onClick={()=>toggle(row.id)}>{remaining>0?'Korrigieren':'Korrektur prüfen'}</button></RowActions>
             {writingCorrection===row.id && !progressOutsideRow && <p id={correctionProgress} className="subtle" role="status">Korrektur wird gebucht …</p>}
             {correctionId===row.id && <div className="stock-correction-form"><Form caption="Korrektur buchen"
               retryScope={correctionScope} fields={[
                 {name:'quantity',label:'Korrekturmenge',type:'number',required:true,min:1,max:remaining,value:1},
                 {name:'reason',label:'Begründung',type:'textarea',required:true},
-              ]} submit={async (input,key)=>{
-                const choiceBeforeSave=choice.current;
-                setWritingCorrection(row.id);
-                try {
-                  const saved=await run(()=>api(`movements/${row.id}/corrections`,'POST',
-                    {quantity:Number(input.quantity),reason:input.reason},key),'Korrektur gebucht.',{reportWriteRejection:true});
-                  if(saved) {
-                    restore.current={id:row.id,before:journal,choice:choiceBeforeSave};
-                    setCorrectionId(current=>current===row.id?'':current);
-                  }
-                  return saved;
-                } finally {
-                  setWritingCorrection('');
-                }
-              }}/></div>}
+              ]} submit={(input,key)=>book(row.id,input,key,prepareRestore(row.id))}/></div>}
           </div>
             : <span className="subtle">Vollständig korrigiert</span>),
         ]};
