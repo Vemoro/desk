@@ -1,6 +1,6 @@
 import { useId, useState, type RefObject } from 'react';
 import { missingStageReference } from '../project-references';
-import { api, projectStages, type Row } from './client';
+import { api, ApiError, projectStages, type Row } from './client';
 import { ConfirmDialog, type Confirmation, type Run } from './widgets';
 
 const transitions:Record<string,string[]> = {
@@ -25,7 +25,18 @@ export function ProjectStageActions({project,openTaskCount,run,fallbackFocus}:Pr
   }));
 
   function selectStage(stage:string,trigger:HTMLButtonElement) {
-    const submit=()=>api(`projects/${project.id}/stage`,'PATCH',{stage});
+    const expectedStage=project.stage;
+    const submit=async(isCurrent:()=>boolean)=>{
+      try {
+        return await api(`projects/${project.id}/stage`,'PATCH',{stage,expected_stage:expectedStage});
+      } catch(error) {
+        if(!(error instanceof ApiError) || error.code!=='project_stage_conflict' || !isCurrent()) throw error;
+        const current=(error.data as {current_stage?:string} | undefined)?.current_stage;
+        const label=current && Object.hasOwn(projectStages,current) ? projectStages[current] : undefined;
+        await run(async()=>{},undefined,{kind:'read'});
+        throw new Error(label ? `Der Projektstatus ist inzwischen „${label}“. Prüfe den Auftrag erneut.` : error.message);
+      }
+    };
     const feedback=`Projektstatus: ${projectStages[stage]}.`;
     if(stage!=='complete' && stage!=='cancelled') {
       void run(submit,feedback);

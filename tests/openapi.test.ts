@@ -66,6 +66,17 @@ test('OpenAPI beschreibt Projekt-PATCH mit optionalen Ausgangswerten und einem F
   expect(byPath.get(conflict+'/current_fields')).toMatchObject({type:'object',minProperties:1});
 });
 
+test('OpenAPI beschreibt den optionalen Ausgangsstatus und den aktuellen Status beim Konflikt',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const route='/paths/~1projects~1{id}~1stage/patch';
+  const input=route+'/requestBody/content/application~1json/schema';
+  expect(byPath.get(input+'/properties/expected_stage')).toMatchObject({type:'string',enum:expect.arrayContaining(['offered','confirmed'])});
+  expect(byPath.get(input+'/required')).toEqual(['stage']);
+  const conflict=route+'/responses/409/content/application~1json/schema/anyOf/0/properties';
+  expect(byPath.get(conflict+'/code')).toMatchObject({const:'project_stage_conflict'});
+  expect(byPath.get(conflict+'/current_stage')).toMatchObject({type:'string'});
+});
+
 test('OpenAPI unterscheidet beim Controlling Standardzahlen und exakte Cent-Zeichenketten',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const route='/paths/~1projects~1{id}~1controlling/get';

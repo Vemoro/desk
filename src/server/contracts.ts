@@ -103,7 +103,13 @@ export const locationNameConflictResponse=z.strictObject({
   error:z.string(),code:z.literal('location_name_conflict'),current_name:z.string(),
 });
 export const stages = ['inquiry','planning','offered','confirmed','running','complete','cancelled'] as const;
-export const projectStage = z.strictObject({ stage: z.enum(stages) });
+export const projectStage = z.strictObject({
+  stage:z.enum(stages),
+  expected_stage:z.enum(stages).optional().describe('Projektstatus beim Auslösen des Übergangs.'),
+});
+export const projectStageConflictResponse=z.strictObject({
+  error:z.string(),code:z.literal('project_stage_conflict'),current_stage:projectStage.shape.stage,
+});
 export const habenOfferStatus = z.enum(['entwurf','offen','abgelaufen','angenommen','abgelehnt','abgerechnet']);
 export const projectResponse = z.strictObject({
   id, name:z.string(), contact_id:id, stage:projectStage.shape.stage, notes:z.string(),

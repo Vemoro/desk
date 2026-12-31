@@ -66,6 +66,45 @@ describe('Fachlicher Projektablauf', () => {
     expect(await precise.json()).toEqual(rows.slice(0,1));
   });
 
+  test('Veraltete Statuswechsel ändern weder Auftrag noch feste Reservierung oder Verlauf',async()=>{
+    const data=await fixture(saveCore,'Muster Projektstatus');
+    await saveCore('projects',{offer_ref:'ANG-STATUS'},data.project);
+    const token=await createToken(actor,{label:'Projektstatus prüfen',scope:'write'});
+    const headers={Authorization:`Bearer ${token.token}`,'Content-Type':'application/json'};
+    const path='http://desk.local/api/v1/projects/'+data.project;
+    const stage=(stage:string,expected_stage?:string)=>handle(new Request(path+'/stage',{
+      method:'PATCH',headers,body:JSON.stringify({stage,expected_stage}),
+    }));
+    const history=async()=>await (await handle(new Request(path+'/history',{headers}))).json();
+    expect((await stage('planning','inquiry')).status).toBe(200);
+    expect((await stage('offered')).status).toBe(200);
+
+    const person=getId(await createReservation({
+      project_id:data.project,user_id:actor.id,quantity:1,starts_at:'2042-06-02T10:00:00Z',ends_at:'2042-06-02T11:00:00Z',
+    }));
+    expect((await stage('confirmed','offered')).status).toBe(200);
+    await setReservation(person,'firm',actor.id);
+    const before=await history();
+
+    for(const target of ['cancelled','running']) {
+      const conflict=await stage(target,'offered');
+      expect(conflict.status).toBe(409);
+      expect(await conflict.json()).toMatchObject({code:'project_stage_conflict',current_stage:'confirmed'});
+    }
+    expect((await stage('cancelled','vergessen')).status).toBe(400);
+    expect((await stage('confirmed','offered')).status).toBe(200);
+    expect(await (await handle(new Request(path,{headers}))).json()).toMatchObject({stage:'confirmed'});
+    expect(await first(db,'SELECT status FROM reservations WHERE id=$1',[person])).toMatchObject({status:'firm'});
+    expect(await history()).toEqual(before);
+
+    expect((await stage('cancelled','confirmed')).status).toBe(200);
+    expect(await first(db,'SELECT status FROM reservations WHERE id=$1',[person])).toMatchObject({status:'released'});
+    const after=await history();
+    expect(after).toHaveLength(before.length+2);
+    expect((await stage('cancelled','confirmed')).status).toBe(200);
+    expect(await history()).toEqual(after);
+  });
+
   test('Projektverlauf zeigt erfolgreiche Ereignisse, Altbewegungen und Freigaben nur des Projekts',async()=>{
     const data=await fixture(saveCore,'Muster Projektverlauf');
     const other=await fixture(saveCore,'Muster Parallelauftrag');
