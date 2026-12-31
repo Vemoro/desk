@@ -68,3 +68,54 @@ test('Kalkulationscursor findet alle Positionen trotz Änderungen an Name und Ar
     await db.unsafe('DELETE FROM users WHERE id=$1',[actor.id]);
   }
 });
+
+test('Projektfilter gilt vor beiden Seiteneinteilungen der Kalkulationsliste',async()=>{
+  const password='muster-test-passwort';
+  const actor=required(await createAccount({role:'member',name:'Muster Kalkulationsteam',
+    email:`${crypto.randomUUID()}@example.test`,password}));
+  const contactId=crypto.randomUUID();
+  const projectIds=Array.from({length:3},()=>crypto.randomUUID());
+  const [projectId,otherId,emptyId]=projectIds;
+  const origin=process.env.DESK_ORIGIN ?? 'http://127.0.0.1';
+  const login=await handle(new Request(origin+'/api/v1/login',{
+    method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+    body:JSON.stringify({email:actor.email,password}),
+  }));
+  expect(login.status).toBe(200);
+  const cookie=login.headers.getSetCookie().find(value=>/^(?:__Secure-)?desk-auth\.session_token=/.test(value));
+  expect(cookie).toBeDefined();
+  const options={headers:{Cookie:cookie!.split(';')[0]}};
+  const query=`?project_id=${projectId}`;
+  const list=(suffix:string)=>handle(new Request(origin+'/api/v1/lines'+suffix,options));
+
+  try {
+    expect((await handle(new Request(origin+'/api/v1/lines'+query))).status).toBe(401);
+    expect((await list('?project_id=unbekannt')).status).toBe(400);
+    expect((await list(query)).status).toBe(404);
+    await db.unsafe('INSERT INTO contacts(id,name) VALUES($1,$2)',[contactId,'Muster Auftragsservice']);
+    await db.unsafe("INSERT INTO projects(id,name,contact_id) SELECT id,'Musterprojekt '||id::text,$2 FROM unnest($1::uuid[]) AS id",
+      [projectIds,contactId]);
+    await db.unsafe(`INSERT INTO lines(id,project_id,kind,name,quantity,unit_cents) VALUES
+      ($1,$5,'sell','Verkauf',1,1),($2,$6,'buy','Fremdposition',1,1),
+      ($3,$5,'buy','Z Einkauf',1,1),($4,$5,'buy','A Einkauf',1,1)`,
+      [lineId(1),lineId(2),lineId(3),lineId(4),projectId,otherId]);
+
+    const offset=await list(query+'&limit=2&offset=1');
+    expect(offset.status).toBe(200);
+    expect((await offset.json() as Line[]).map(line=>line.id)).toEqual([lineId(3),lineId(1)]);
+    const firstPage=await list(query+'&limit=2&cursor=start');
+    expect(firstPage.status).toBe(200);
+    expect((await firstPage.json() as Line[]).map(line=>line.id)).toEqual([lineId(1),lineId(3)]);
+    const tail=await list(query+`&limit=2&cursor=${lineId(3)}`);
+    expect(tail.status).toBe(200);
+    expect((await tail.json() as Line[]).map(line=>line.id)).toEqual([lineId(4)]);
+    const empty=await list(`?project_id=${emptyId}&cursor=start`);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual([]);
+  } finally {
+    await db.unsafe('DELETE FROM lines WHERE project_id=ANY($1::uuid[])',[projectIds]);
+    await db.unsafe('DELETE FROM projects WHERE id=ANY($1::uuid[])',[projectIds]);
+    await db.unsafe('DELETE FROM contacts WHERE id=$1',[contactId]);
+    await db.unsafe('DELETE FROM users WHERE id=$1',[actor.id]);
+  }
+});

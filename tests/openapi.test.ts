@@ -271,6 +271,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         ...(operation[1]==='costs' ? ['include','project_id'].map(name=>expect.objectContaining({name,required:false})) : []),
+        ...(operation[1]==='lines' ? [expect.objectContaining({name:'project_id',required:false})] : []),
         ...(operation[1]==='reservations' ? [expect.objectContaining({name:'include',required:false})] : []),
         ...(operation[1]==='projects~1{id}~1activity' ? [expect.objectContaining({name:'category',required:false})] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
@@ -357,6 +358,13 @@ test('OpenAPI beschreibt den Cursor und die unveränderte Antwort der Kalkulatio
   expect(validCursor('start')).toBe(true);
   expect(validCursor(crypto.randomUUID())).toBe(true);
   expect(validCursor('unbekannt')).toBe(false);
+
+  const project=parameters.find(parameter=>parameter.name==='project_id');
+  expect(project?.required).toBe(false);
+  const validProject=schemas.compile(project!.schema);
+  expect(validProject(crypto.randomUUID())).toBe(true);
+  expect(validProject('unbekannt')).toBe(false);
+  expect(byPath.has(operation+'/responses/404')).toBe(true);
 
   const properties=byPath.get(path+'/items/properties') as Record<string,unknown>;
   expect(Object.keys(properties ?? {}).sort()).toEqual(['id','kind','name','project_id','quantity','unit_cents']);
