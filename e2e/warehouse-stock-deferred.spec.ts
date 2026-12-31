@@ -109,6 +109,10 @@ test('Neue Artikel und Lagerorte benötigen aktuelle Stammdaten vor dem Export',
   await expect(csv).toBeDisabled();
   await expect(panel.getByRole('table')).toHaveCount(0);
 
+  await page.route('**/api/v1/items?*',route=>route.fulfill({status:503,json:{error:'Simulierter Stammdatenfehler'}}),{times:1});
+  await retry.press('Enter');
+  await expect(panel.getByRole('alert')).toHaveText('Stammdaten konnten nicht geladen werden.');
+  await expect(csv).toBeDisabled();
   await retry.press('Enter');
   const row=panel.getByRole('row').filter({hasText:article});
   await expect(row.getByRole('cell',{name:locationName,exact:true})).toBeVisible();

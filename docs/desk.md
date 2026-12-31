@@ -257,7 +257,7 @@ War die Antwort auf eine bereits gespeicherte Vollkorrektur unklar, öffne an de
 
 ### Bestand filtern
 
-Desk lädt den Lagerbestand beim Öffnen des Projektlagers. Scheitert der Bestandsabruf, wähle **Lagerbestand erneut laden**. Bereits angezeigte Mengen bleiben mit einem Hinweis sichtbar, wenn sie veraltet sein können. Fehlen Artikel oder Lagerorte, wähle **Stammdaten aktualisieren**. Nach einem Fehler beim allgemeinen Abruf steht **Ansicht aktualisieren** zur Verfügung. **Offene Ausgaben** und **Lagerbewegungen** kannst du bei einem Bestandsfehler weiter öffnen.
+Desk lädt den Lagerbestand beim Öffnen des Projektlagers. Scheitert der Bestandsabruf, wähle **Lagerbestand erneut laden**. Bereits angezeigte Mengen bleiben mit einem Hinweis sichtbar, wenn sie veraltet sein können. Fehlen Artikel oder Lagerorte, wähle **Stammdaten aktualisieren**. Scheitert dieser Abruf, kannst du ihn dort wiederholen. Meldet Desk nach einer Buchung, dass die Ansicht noch aktualisiert werden muss, wähle **Ansicht aktualisieren**. **Offene Ausgaben** und **Lagerbewegungen** kannst du bei einem Bestandsfehler weiter öffnen.
 
 Unter **Bestand je Lagerort** sucht **Bestand suchen** nach Teilen des Artikelnamens, der Artikelnummer oder der Inventarnummer. Groß- und Kleinschreibung spielen dabei keine Rolle. Eine Bestandszeile muss alle aktiven Filter erfüllen. **Nur mit freiem Bestand** zeigt Zeilen mit einem Wert größer als null in der Spalte **Frei**. Ergibt die Filterung keine Treffer, erscheint „Kein Bestand für diese Filter.“ **Filter zurücksetzen** leert Suche und Lagerortwahl und deaktiviert die Option.
 
