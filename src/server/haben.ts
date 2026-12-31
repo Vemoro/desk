@@ -4,7 +4,7 @@ import { DeskError, required } from './errors';
 import { getProject, lockPlanning, type Project } from './core';
 import { recordStage } from './project-history';
 import { integration, RemoteError } from './remote';
-import { habenOfferStatus, schemas, type habenContactInput, type habenContactResponse } from './contracts';
+import { habenOfferStatus, schemas, type HabenContactRequest, type HabenContactResult } from './contracts';
 import { requireHabenContactOrigin } from './haben-contact-origin';
 import { lockOfferTransferUpdate, requireKnownOfferOrigin } from './haben-offer-transfers';
 
@@ -21,7 +21,6 @@ type Fields = { name: string; email: string; phone: string };
 type Local = Fields & {
   id:string; haben_id:string|null; haben_origin:string|null; haben_baseline:Fields|null; haben_export_pending:boolean;
 };
-type ContactSyncResult=z.infer<typeof habenContactResponse>;
 const sharedFields = schemas.contacts.pick({name:true,email:true,phone:true});
 const incompatibleContact = 'Name, E-Mail oder Telefon entsprechen nicht den Desk-Kontaktfeldern. Prüfe auch, ob mehrere E-Mail-Adressen eingetragen sind.';
 const exportClaimed = Symbol('exportClaimed');
@@ -101,14 +100,14 @@ async function requireAvailableHabenContact(query:Query, remoteId:string, localI
 }
 
 async function storeContact(query:Query, id:string, remoteId:string, origin:string, value:Fields,
-  action:'exported' | 'linked' | 'pulled' | 'pushed'):Promise<ContactSyncResult> {
+  action:'exported' | 'linked' | 'pulled' | 'pushed'):Promise<HabenContactResult> {
   await query.unsafe(`UPDATE contacts SET haben_id=$2,haben_baseline=($3::text)::jsonb,haben_export_pending=false,
     name=$4,email=$5,phone=$6,haben_origin=$7 WHERE id=$1`, [id,remoteId,JSON.stringify(value),value.name,value.email,value.phone,origin]);
   return { action };
 }
 
-async function finishContactExport(haben:ReturnType<typeof integration>, id:string):Promise<ContactSyncResult> {
-  return db.begin(async (transaction):Promise<ContactSyncResult>=>{
+async function finishContactExport(haben:ReturnType<typeof integration>, id:string):Promise<HabenContactResult> {
+  return db.begin(async (transaction):Promise<HabenContactResult>=>{
     const local = await lockContact(transaction,id);
     requireHabenContactOrigin(local.haben_origin,haben.origin);
     // An explicit recovery may have linked the contact since the export was claimed.
@@ -136,13 +135,13 @@ async function finishContactExport(haben:ReturnType<typeof integration>, id:stri
   });
 }
 
-export async function syncContact(id: string, input: z.infer<typeof habenContactInput>):Promise<ContactSyncResult> {
+export async function syncContact(id: string, input: HabenContactRequest):Promise<HabenContactResult> {
   const haben = integration('HABEN');
   if (input.prefer && input.expected_origin!==haben.origin) {
     throw new DeskError(409,'Vergleiche die Kontakte erneut. Die angezeigte Haben-Adresse muss bestätigt sein.');
   }
   const linkId = input.link_id?.toLowerCase();
-  const prepared = await db.begin(async (transaction):Promise<ContactSyncResult | typeof exportClaimed | { linkForWrite:string }> => {
+  const prepared = await db.begin(async (transaction):Promise<HabenContactResult | typeof exportClaimed | { linkForWrite:string }> => {
     const local = await lockContact(transaction,id);
     if (local.haben_id || local.haben_export_pending) requireHabenContactOrigin(local.haben_origin,haben.origin);
     const data = deskFields(local);
@@ -160,6 +159,11 @@ export async function syncContact(id: string, input: z.infer<typeof habenContact
     await requireAvailableHabenContact(transaction,linked,id);
     const remote = readContact(await haben.request(`/kontakte/${linked}`),linked);
     const remoteFields = fields(remote);
+    const comparison={action:'conflict' as const,haben_id:linked,origin:haben.origin,desk:data,haben:remoteFields};
+    const expected=input.expected_comparison;
+    if(expected && (!same(data,expected.desk) || !same(remoteFields,expected.haben))) {
+      return {...comparison,comparison_changed:true};
+    }
     if (same(local, remoteFields)) return storeContact(transaction,id,linked,haben.origin,remoteFields,'linked');
     if (input.prefer === 'haben' || (!input.prefer && same(local,local.haben_baseline))) {
       return storeContact(transaction,id,linked,haben.origin,remoteFields,'pulled');
@@ -176,10 +180,10 @@ export async function syncContact(id: string, input: z.infer<typeof habenContact
       }),linked);
       return storeContact(transaction,id,linked,haben.origin,fields(saved),'pushed');
     }
-    return { action:'conflict',haben_id:linked,origin:haben.origin,desk:data,haben:remoteFields };
+    return comparison;
   });
   if (prepared === exportClaimed) return finishContactExport(haben,id);
-  if ('linkForWrite' in prepared) return syncContact(id,{link_id:prepared.linkForWrite,prefer:'desk',expected_origin:haben.origin});
+  if ('linkForWrite' in prepared) return syncContact(id,{...input,link_id:prepared.linkForWrite,prefer:'desk',expected_origin:haben.origin});
   return prepared;
 }
 

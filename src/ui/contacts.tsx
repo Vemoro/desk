@@ -1,6 +1,6 @@
 import { phoneMatcher } from './contact-search';
 import { Field } from './field';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
@@ -10,6 +10,7 @@ import { ContactCreation } from './contact-creation';
 import { ContactEditForm } from './contact-edit';
 import { ContactProjectCreation,type CreatedContactProject,type OpenContactProject } from './project-creation';
 import type { RequestContactSwitch } from './contact-draft-navigation';
+import type { HabenContactRequest, HabenContactResult } from '../server/contracts';
 
 type ProjectRelation='all'|'none'|'open'|'closed';
 
@@ -24,7 +25,7 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
   const [relation,setRelation]=useState<ProjectRelation>('all');
-  const [comparisons,setComparisons]=useState(()=>new Map<string,any>());
+  const [comparisons,setComparisons]=useState(()=>new Map<string,HabenContactResult>());
   const contactPanel=useRef<HTMLElement>(null);
   const contactSearch=useRef<HTMLInputElement>(null);
   const projectRelation=useRef<HTMLSelectElement>(null);
@@ -63,14 +64,14 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
     if(!requestContactSwitch({name:project.name,open,trigger})) open();
   }
 
-  async function sync(input:unknown) {
+  async function sync(input:HabenContactRequest) {
     if(!contact)return;
     const contactId=contact.id;
     const requests=comparisonRequests.current;
     const request=(requests.get(contactId)??0)+1;
     requests.set(contactId,request);
     return run(async(isCurrent)=>{
-      const result=await api(`contacts/${contactId}/haben`,'POST',input);
+      const result=await api<HabenContactResult>(`contacts/${contactId}/haben`,'POST',input);
       if(result.action==='error')throw new Error(result.message);
       if(isCurrent() && isOpen.current && requests.get(contactId)===request) {
         setComparisons(previous=>new Map(previous).set(contactId,result));
@@ -155,8 +156,8 @@ function ContactResults({visible,hasContacts,relationFiltered,openContact,openCr
 }
 
 function ContactDetail({accountId,contact,dataVersion,projects,run,haben,comparison,sync,detailRef,draftNavigation,openProject}:{
-  accountId:string; contact:Row; dataVersion:number; projects:Row[]; run:Run; haben:boolean; comparison?:Row;
-  sync:(input:unknown)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>;
+  accountId:string; contact:Row; dataVersion:number; projects:Row[]; run:Run; haben:boolean; comparison?:HabenContactResult;
+  sync:(input:HabenContactRequest)=>Promise<boolean|undefined>; detailRef:RefObject<HTMLElement|null>;
   draftNavigation:RefObject<RequestContactSwitch|null>; openProject:OpenContactProject;
 }) {
   const [createdProjects,setCreatedProjects]=useState(()=>new Map<string,CreatedContactProject>());
@@ -165,22 +166,47 @@ function ContactDetail({accountId,contact,dataVersion,projects,run,haben,compari
       {haben&&<Expand title="Haben-Kontakt">
         <Form key={contact.id} caption="Abgleichen" fields={[{name:'link_id',label:'Vorhandene Haben-Kontakt-ID',value:contact.haben_id ?? ''}]}
           submit={({link_id})=>sync(link_id?{link_id}:{})}/>
-        {comparison?.action==='conflict' && <div className="conflict">
-          <p>Beide Stände unterscheiden sich. Welcher soll übernommen werden?</p>
-          {comparison.origin&&<p>Abgeglichen mit {comparison.origin}</p>}
-          <Table headers={['Quelle','Name','E-Mail','Telefon']} rows={[
-            {key:'desk',cells:['Desk',comparison.desk.name,comparison.desk.email,comparison.desk.phone]},
-            {key:'haben',cells:['Haben',comparison.haben.name,comparison.haben.email,comparison.haben.phone]},
-          ]}/>
-          <div className="actions"><button onClick={()=>sync({prefer:'desk',link_id:comparison.haben_id,expected_origin:comparison.origin})}>Desk übernehmen</button>
-            <button onClick={()=>sync({prefer:'haben',link_id:comparison.haben_id,expected_origin:comparison.origin})}>Haben übernehmen</button></div>
-        </div>}
+        {comparison?.action==='conflict' && <ContactComparison comparison={comparison} sync={sync}/>}
         {comparison&&comparison.action!=='conflict'&&<p role="status">Abgleich abgeschlossen.</p>}
       </Expand>}
     </div>
       <ContactProjects key={contact.id} accountId={accountId} contact={contact} projects={projects} run={run} openProject={openProject}
         created={createdProjects.get(contact.id)} onCreated={project=>setCreatedProjects(previous=>new Map(previous).set(contact.id,project))}/>
     </Panel>;
+}
+
+function ContactComparison({comparison,sync}:{
+  comparison:Extract<HabenContactResult,{action:'conflict'}>;
+  sync:(input:HabenContactRequest)=>Promise<boolean|undefined>;
+}) {
+  const status=useRef<HTMLParagraphElement>(null);
+  const actions=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const active=document.activeElement;
+    if(comparison.comparison_changed && (active===document.body || actions.current?.contains(active))) {
+      status.current?.focus();
+    }
+  },[comparison]);
+  const choose=(prefer:'desk'|'haben')=>sync({
+    prefer,link_id:comparison.haben_id,expected_origin:comparison.origin,
+    expected_comparison:{desk:comparison.desk,haben:comparison.haben},
+  });
+  return <div className="conflict">
+    <p role="status" tabIndex={-1} ref={status}>{comparison.comparison_changed
+      ? 'Die Kontaktdaten wurden inzwischen geändert. Prüfe den neuen Vergleich.'
+      : 'Beide Stände unterscheiden sich. Welcher soll übernommen werden?'}</p>
+    <p>Abgeglichen mit {comparison.origin}</p>
+    <Table headers={['Quelle','Name','E-Mail','Telefon']} rows={[
+      {key:'desk',cells:['Desk',comparison.desk.name,comparison.desk.email,comparison.desk.phone]},
+      {key:'haben',cells:['Haben',comparison.haben.name,comparison.haben.email,comparison.haben.phone]},
+    ]}/>
+    <div className="actions" ref={actions} onKeyDown={event=>{
+      if(event.repeat && (event.key==='Enter' || event.key===' ')) event.preventDefault();
+    }}>
+      <button type="button" onClick={event=>{if(event.detail<=1) void choose('desk');}}>Desk übernehmen</button>
+      <button type="button" onClick={event=>{if(event.detail<=1) void choose('haben');}}>Haben übernehmen</button>
+    </div>
+  </div>;
 }
 
 function ContactProjects({accountId,contact,projects,run,openProject,created,onCreated}:{

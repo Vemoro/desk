@@ -207,3 +207,103 @@ test('Eine bestätigte Zuordnung oder Konfliktauswahl adressiert keine zweite Ha
     expect(await contactState(unlinked.id)).toMatchObject({haben_id:null,haben_origin:null});
   });
 });
+
+test('Eine neue E-Mail auf beiden Seiten verlangt erneut eine Entscheidung und löst keine externe Änderung aus',async()=>{
+  const local=await newContact('Muster Auftragsservice Zentrale');
+  const remoteId=crypto.randomUUID();
+  let remote={id:remoteId,name:local.name,email:local.email,telefon:'',archived:false};
+  let writes=0;
+  const stored=()=>first(db,'SELECT name,email,phone,haben_id,haben_origin,haben_baseline FROM contacts WHERE id=$1',[local.id]);
+  await withHaben(async request=>{
+    if(request.method!=='GET') {
+      writes++;
+      remote={...remote,...await request.json() as object};
+    }
+    return Response.json(remote);
+  },async(origin)=>{
+    const link_id=remoteId;
+    expect(await syncContact(local.id,{link_id})).toEqual({action:'linked'});
+    await saveCore('contacts',{email:'desk-alt@example.test'},local.id);
+    remote.email='haben-alt@example.test';
+    const initial=await syncContact(local.id,{link_id});
+    if(initial.action!=='conflict') throw new Error('Kontaktvergleich fehlt');
+    const confirm=(prefer:'desk'|'haben',expected_comparison:{desk:typeof initial.desk;haben:typeof initial.haben})=>
+      syncContact(local.id,{link_id,prefer,expected_origin:origin,expected_comparison:{
+        desk:expected_comparison.desk,haben:expected_comparison.haben,
+      }});
+    remote.email='haben-neu@example.test';
+    const afterRemote=await confirm('desk',initial);
+    expect(afterRemote).toMatchObject({action:'conflict',comparison_changed:true,haben:{email:remote.email}});
+    if(afterRemote.action!=='conflict') throw new Error('Aktualisierter Kontaktvergleich fehlt');
+    await saveCore('contacts',{email:'desk-neu@example.test'},local.id);
+    const beforeDecision=await stored();
+    const afterLocal=await confirm('haben',afterRemote);
+    expect(afterLocal).toMatchObject({action:'conflict',comparison_changed:true,desk:{email:'desk-neu@example.test'}});
+    expect(await stored()).toEqual(beforeDecision);
+    expect(writes).toBe(0);
+
+    await saveCore('contacts',{email:remote.email},local.id);
+    const beforeEqual=await stored();
+    const equal=await confirm('haben',afterRemote);
+    expect(equal).toMatchObject({action:'conflict',comparison_changed:true,desk:{email:remote.email},haben:{email:remote.email}});
+    expect(await stored()).toEqual(beforeEqual);
+    expect(writes).toBe(0);
+    if(equal.action!=='conflict') throw new Error('Aktualisierter Kontaktvergleich fehlt');
+    expect(await confirm('haben',equal)).toEqual({action:'linked'});
+  });
+});
+
+test('Bei einer vorbereiteten Erstverknüpfung gilt der Vergleich auch nach dem zweiten Haben-Abruf',async()=>{
+  const local=await newContact('Muster Erstverknüpfung mit Vergleich');
+  const link_id=crypto.randomUUID();
+  let remote={id:link_id,name:'Haben Altname',email:'haben@example.test',telefon:'123',archived:false};
+  let reads=0;
+  let writes=0;
+  await withHaben(async request=>{
+    if(request.method==='GET') {
+      if(++reads===3) remote.telefon='456';
+    } else {
+      writes++;
+      remote={...remote,...await request.json() as object};
+    }
+    return Response.json(remote);
+  },async(origin)=>{
+    const comparison=await syncContact(local.id,{link_id});
+    if(comparison.action!=='conflict') throw new Error('Kontaktvergleich fehlt');
+    const confirm=(current:typeof comparison)=>syncContact(local.id,{
+      link_id,prefer:'desk',expected_origin:origin,expected_comparison:{desk:current.desk,haben:current.haben},
+    });
+    const changed=await confirm(comparison);
+    expect(changed).toMatchObject({action:'conflict',comparison_changed:true,haben:{phone:'456'}});
+    expect(await first(db,'SELECT haben_id,haben_origin,haben_baseline,name,email,phone FROM contacts WHERE id=$1',[local.id]))
+      .toEqual({haben_id:link_id,haben_origin:origin,haben_baseline:null,name:local.name,email:local.email,phone:''});
+    expect(writes).toBe(0);
+    if(changed.action!=='conflict') throw new Error('Aktualisierter Kontaktvergleich fehlt');
+    expect(await confirm(changed)).toEqual({action:'pushed'});
+    expect(writes).toBe(1);
+    expect(remote).toMatchObject({name:local.name,email:local.email,telefon:''});
+  });
+});
+
+test('Ein abweichender Originalname verhindert auch bei passenden E-Mail- und Telefonwerten das Verknüpfen',async()=>{
+  const local=await newContact('Muster Neuer Name');
+  const link_id=crypto.randomUUID();
+  const remote={id:link_id,name:'Muster Haben',email:'',telefon:'',archived:false};
+  let writes=0;
+  await withHaben(request=>{
+    if(request.method!=='GET') writes++;
+    return Response.json(remote);
+  },async(origin)=>{
+    const comparison=await syncContact(local.id,{link_id});
+    if(comparison.action!=='conflict') throw new Error('Kontaktvergleich fehlt');
+    await saveCore('contacts',{name:'Muster Korrigierter Name'},local.id);
+    const result=await syncContact(local.id,{link_id,prefer:'haben',expected_origin:origin,
+      expected_comparison:{desk:comparison.desk,haben:comparison.haben}});
+    expect(result).toMatchObject({action:'conflict',comparison_changed:true,desk:{name:'Muster Korrigierter Name'}});
+    expect(await contactState(local.id)).toMatchObject({name:'Muster Korrigierter Name',haben_id:null,haben_origin:null});
+    expect(writes).toBe(0);
+    if(result.action!=='conflict') throw new Error('Aktualisierter Kontaktvergleich fehlt');
+    expect(await syncContact(local.id,{link_id,prefer:'haben',expected_origin:origin,
+      expected_comparison:{desk:result.desk,haben:result.haben}})).toEqual({action:'pulled'});
+  });
+});
