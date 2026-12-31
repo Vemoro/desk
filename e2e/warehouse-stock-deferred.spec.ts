@@ -124,12 +124,13 @@ test('Ein später Bestandsabruf überschreibt nach Ansichts- und Kontowechsel ke
   await signIn(page);
   const stock=await page.request.get('/api/v1/stock');
   expect(stock.ok()).toBeTruthy();
-  const [sample]=await stock.json() as {item_id:string;location_id:string}[];
+  const [{item_id,location_id}]=await stock.json() as {item_id:string;location_id:string}[];
+  const sample={item_id,location_id,reserved:0,minimum:null,below_minimum:false};
   const old=holdRoute();
   let requests=0;
   await page.route(stockPath,route=>{
     if(++requests===1) return old.resolve(route);
-    return route.fulfill({json:[{...sample,physical:21,reserved:0,free:21}]});
+    return route.fulfill({json:[{...sample,physical:21,free:21}]});
   });
 
   const panel=await openStock(page);
@@ -143,7 +144,7 @@ test('Ein später Bestandsabruf überschreibt nach Ansichts- und Kontowechsel ke
   await openStock(page);
   const quantity=panel.locator('[data-label="Physisch"]');
   await expect(quantity).toHaveText('21');
-  await Promise.allSettled([pending.fulfill({json:[{...sample,physical:99,reserved:0,free:99}]})]);
+  await Promise.allSettled([pending.fulfill({json:[{...sample,physical:99,free:99}]})]);
   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   await expect(quantity).toHaveText('21');
   expect(requests).toBe(2);
