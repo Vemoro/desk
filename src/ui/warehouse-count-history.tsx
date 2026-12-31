@@ -21,13 +21,15 @@ export function CountHistory({articles,data}:{articles:CountPairFieldsProps['art
 }
 
 function CountHistoryPage({path,data}:{path:string;data:Data}) {
-  const [page,setPage]=useState(0);
+  const [anchors,setAnchors]=useState(['start']);
   const [request,setRequest]=useState(0);
   const heading=useRef<HTMLHeadingElement>(null);
-  const read=useCountRead<StockCountEntry[]>(`${path}/history?limit=${pageSize+1}&offset=${page*pageSize}`,request);
+  const cursor=anchors[anchors.length-1];
+  const read=useCountRead<StockCountEntry[]>(`${path}/history?limit=${pageSize+1}&cursor=${encodeURIComponent(cursor)}`,request);
   const entries=read?.data;
-  function show(next:number) {
-    setPage(next);
+  const hasNewer=anchors.length>1;
+  function show(next:string[]) {
+    setAnchors(next);
     setRequest(current=>current+1);
     heading.current?.focus();
   }
@@ -35,9 +37,10 @@ function CountHistoryPage({path,data}:{path:string;data:Data}) {
     <h3 ref={heading} tabIndex={-1}>Zählungen am gewählten Lagerort</h3>
     {!entries ? <CountReadStatus failed={read?.failed} retry={()=>setRequest(current=>current+1)}/> :
       <CountHistoryList entries={entries.slice(0,pageSize)} data={data}/>}
-    {(page>0 || (entries && entries.length>pageSize)) && <div className="actions">
-      {page>0 && <button type="button" onClick={()=>show(page-1)}>Neuere Zählungen</button>}
-      {entries && entries.length>pageSize && <button type="button" onClick={()=>show(page+1)}>Ältere Zählungen</button>}
+    {(hasNewer || (entries && entries.length>pageSize)) && <div className="actions">
+      {hasNewer && <button type="button" onClick={()=>show(anchors.slice(0,-1))}>Neuere Zählungen</button>}
+      {entries && entries.length>pageSize &&
+        <button type="button" onClick={()=>show([...anchors,entries[pageSize-1].id])}>Ältere Zählungen</button>}
     </div>}
   </div>;
 }

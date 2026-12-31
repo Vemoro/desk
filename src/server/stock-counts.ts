@@ -38,10 +38,21 @@ export async function readStockCountEntry(query:Query,countId:string) {
   return required(await first<StockCountEntry>(query,countLedger+' WHERE c.id=$1',[countId]),'Zählung fehlt.');
 }
 
-export async function listStockCountHistory(query:Query,itemId:string,locationId:string,limit:number,offset:number) {
+export async function listStockCountHistory(query:Query,itemId:string,locationId:string,limit:number,offset:number,cursor?:string) {
   await countTarget(query,itemId,locationId);
-  return rows<StockCountEntry>(query,`${countLedger} WHERE c.item_id=$1 AND c.location_id=$2
-    ORDER BY c.created_at DESC,c.id LIMIT $3 OFFSET $4`,[itemId,locationId,limit,offset]);
+  const history=`${countLedger} WHERE c.item_id=$1 AND c.location_id=$2`;
+  const order='ORDER BY c.created_at DESC,c.id LIMIT $3';
+  if(cursor===undefined || cursor==='start') {
+    return rows<StockCountEntry>(query,`${history} ${order} OFFSET $4`,[itemId,locationId,limit,offset]);
+  }
+
+  // Der SQL-Zeitstempel behält die Mikrosekunden der gespeicherten Zählung.
+  const anchor=await first<{created_at:string}>(query,`SELECT created_at::text FROM stock_counts
+    WHERE item_id=$1 AND location_id=$2 AND id=$3`,[itemId,locationId,cursor]);
+  if(!anchor) throw new DeskError(400,'Die Zählung für die Fortsetzung wurde an diesem Artikel und Lagerort nicht gefunden.');
+  return rows<StockCountEntry>(query,`${history}
+    AND (c.created_at<$4::timestamptz OR (c.created_at=$4::timestamptz AND c.id>$5))
+    ${order}`,[itemId,locationId,limit,anchor.created_at,cursor]);
 }
 
 export function confirmStockCount(query:Query,itemId:string,locationId:string,input:StockCountInput,actorId:string,key?:string) {
