@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { expectedAccountHeader, requestKeyHeader } from '../write-headers';
-import { calculationLineListEntry, contactListEntry, habenContactResponse, projectActivityResponse, projectTimelineResponse, reservationListResponse, reservationPeriodInput, reservationPeriodResponse } from './contracts';
+import { calculationLineListEntry, contactListEntry, habenContactResponse, projectActivityResponse, projectTimelineResponse, reservationListResponse, reservationMovementHistory, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -181,9 +181,10 @@ get('/projects/{id}/offer-positions','Verkaufspositionen für das Angebot',async
   await getProject(path[1]);
   return rows(db,"SELECT name,quantity,unit_cents FROM lines WHERE project_id=$1 AND kind='sell' ORDER BY id",[path[1]]);
 });
-get('/reservations','Reservierungen auflisten',context=>listReservations(context.limit,context.offset,readListCursor(context)),{
+get('/reservations','Reservierungen auflisten',context=>listReservations(context.limit,context.offset,readListCursor(context),
+  reservationMovementHistory.parse(context.searchParams.get('include') ?? undefined)==='movement-history'),{
   pageOrder:'Startzeit, bei gleichem Start Personal vor Geräten und Material, ID ohne cursor',
-  queryParameters:{cursor:listCursor},
+  queryParameters:{cursor:listCursor,include:reservationMovementHistory},
   response:reservationListResponse,
 });
 get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',context=>{

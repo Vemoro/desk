@@ -1,5 +1,6 @@
 import { expect,test } from '@playwright/test';
-import { projectByName,signIn } from './session';
+import pg from 'pg';
+import { project,projectByName,signIn } from './session';
 
 test('Feste Personalbuchung lässt sich ohne Freigabe und ohne konkurrierendes Überschreiben verschieben',async({page})=>{
   await signIn(page);
@@ -92,4 +93,75 @@ test('Gerätekonflikt im Zielzeitraum lässt Buchung, Revision und Verlauf stehe
   const adjacent=await move('10','11');
   expect(adjacent.status(),await adjacent.text()).toBe(200);
   expect(await adjacent.json()).toMatchObject({id,starts_at:time('10'),ends_at:time('11')});
+});
+
+test('Bewegungsbezug sperrt auch vollständig zurückgegebene Reservierungen und schützt vor späterem Verbrauch',async({page,request})=>{
+  const database=process.env.DATABASE_URL;
+  if(!database || !new URL(database).pathname.endsWith('_demo')) {
+    throw new Error('Der Browserfall benötigt eine isolierte DATABASE_URL mit Endung _demo.');
+  }
+  await signIn(page);
+  const api=page.request;
+  const headers={Origin:new URL(page.url()).origin};
+  const name='Büroinstallation Westflügel';
+  const {id:projectId}=await projectByName(page,name);
+  const {id:actor}=await (await api.get('/api/v1/me')).json();
+  const [device,supply,location,returned,unused]=Array.from({length:5},()=>crypto.randomUUID());
+  const tag=device.slice(0,8);
+  const deviceName='Mustergerät bereits zurückgegeben '+tag;
+  const supplyName='Musterverbrauch für Vormerkung '+tag;
+  const day=new Date(Date.now()+60*86400000).toISOString().slice(0,10);
+  const client=new pg.Client({connectionString:database});
+  await client.connect();
+  try {
+    await client.query('insert into locations(id,name) values($1,$2)',[location,'Musterlager Bewegungsbezug '+tag]);
+    await client.query(`insert into items(id,name,code,kind)
+      values($1,$2,$3,'equipment'),($4,$5,$6,'consumable')`,[device,deviceName,'G-'+tag,supply,supplyName,'M-'+tag]);
+    await client.query(`insert into reservations(id,project_id,item_id,location_id,quantity,starts_at,ends_at,status)
+      values($1,$3,$4,$6,1,$7,$8,'firm'),($2,$3,$5,$6,1,$7,$8,'firm')`,
+      [returned,unused,projectId,device,supply,location,day+'T08:00:00Z',day+'T09:00:00Z']);
+    await client.query(`insert into movements(item_id,location_id,project_id,reservation_id,actor_id,action,quantity)
+      values($1,$3,null,null,$4,'receive',1),($2,$3,null,null,$4,'receive',1),
+        ($1,$3,$5,$6,$4,'issue',1),($1,$3,$5,$6,$4,'return',1)`,[device,supply,location,actor,projectId,returned]);
+
+    const reservations='/api/v1/reservations';
+    const regular=await (await api.get(reservations+'?limit=200')).json();
+    expect(regular.find((row:{id:string})=>row.id===returned)).toMatchObject({checked_out:0});
+    expect(regular.find((row:{id:string})=>row.id===returned)).not.toHaveProperty('has_movements');
+    const extended=await (await api.get(reservations+'?limit=200&include=movement-history')).json();
+    expect(extended.find((row:{id:string})=>row.id===returned)).toMatchObject({checked_out:0,has_movements:true});
+    expect(extended.find((row:{id:string})=>row.id===unused)).toMatchObject({has_movements:false});
+
+    await page.reload();
+    await project(page,name);
+    await page.getByRole('link',{name:'Ressourcen & Kalkulation',exact:true}).click();
+    const change=(itemName:string)=>page.getByRole('row').filter({hasText:itemName})
+      .getByRole('button',{name:'Zeitraum ändern',exact:true});
+    await expect(change(deviceName)).toHaveCount(0);
+    const period=reservations+'/'+unused+'/period';
+    const before=await (await api.get(period)).json();
+    await change(supplyName).click();
+
+    const login=await request.post('/api/v1/login',{headers,
+      data:{email:'noah@example.test',password:process.env.DESK_DEMO_PASSWORD}});
+    expect(login.status(),await login.text()).toBe(200);
+    const booked=await request.post('/api/v1/movements',{headers,data:{action:'consume',reservation_id:unused,quantity:1}});
+    expect(booked.status(),await booked.text()).toBe(201);
+
+    const dialog=page.getByRole('dialog',{name:'Zeitraum ändern',exact:true});
+    const save=dialog.getByRole('button',{name:'Zeitraum speichern',exact:true});
+    await dialog.getByLabel('Bis',{exact:true}).fill(day+'T15:00');
+    const rejected=page.waitForResponse(response=>response.request().method()==='PATCH' && new URL(response.url()).pathname===period);
+    await save.click();
+    expect((await rejected).status()).toBe(409);
+    await expect(save).toHaveAccessibleDescription('Für diese Reservierung gibt es bereits eine Lagerbewegung.');
+    expect(await (await api.get(period)).json()).toEqual(before);
+  } finally {
+    try {
+      await client.query('delete from movements where location_id=$1',[location]);
+      await client.query('delete from reservations where id in ($1,$2)',[returned,unused]);
+      await client.query('delete from items where id in ($1,$2)',[device,supply]);
+      await client.query('delete from locations where id=$1',[location]);
+    } finally { await client.end(); }
+  }
 });

@@ -1,20 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { observeBrowserSessionChanges } from './browser-session';
-import { api, ApiError } from './client';
+import { ApiError } from './client';
 
 type LoadStatus = 'loading'|'ready'|'error';
-export type CostLoad<T> = {status:LoadStatus;value?:T;reload:()=>void};
+export type ScopedRead<T> = {status:LoadStatus;value?:T;reload:()=>void};
 
 type Read<T> = {
   session:number;scope:string;revision:number;attempt:number;status:'ready'|'error';value?:T;
 };
 
-export function loadUnassignedCosts(signal:AbortSignal) {
-  return api<{count:number}>('costs/unassigned-count','GET',undefined,undefined,undefined,signal);
-}
-
-export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:number|undefined,
-  scope:string|undefined,revision:number,onExpired:(session:number)=>void):CostLoad<T> {
+export function useScopedRead<T>(load:(signal:AbortSignal)=>Promise<T>,session:number|undefined,
+  scope:string|undefined,revision:number,onExpired:(session:number)=>void):ScopedRead<T> {
   const [read,setRead]=useState<Read<T>>();
   const [attempt,setAttempt]=useState(0);
   const expire=useEffectEvent(onExpired);

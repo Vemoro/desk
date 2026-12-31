@@ -1,4 +1,4 @@
-import type { Row } from './client';
+import { api, type Row } from './client';
 import { loadCursorList } from './cursor-list-data';
 
 type NamedRow = Row & { name: string };
@@ -28,4 +28,8 @@ export async function loadActualCosts(signal?:AbortSignal,projectId?:string) {
   if(projectId!==undefined) query.project_id=projectId;
   return (await loadCursorList<ActualCost>('costs',listLabels.costs,query,'id',signal)).sort((left,right)=>
     Number(Boolean(left.project_id))-Number(Boolean(right.project_id)) || compareNames(left,right));
+}
+
+export function loadUnassignedCosts(signal:AbortSignal) {
+  return api<{count:number}>('costs/unassigned-count','GET',undefined,undefined,undefined,signal);
 }

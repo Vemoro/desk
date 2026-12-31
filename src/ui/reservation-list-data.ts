@@ -11,5 +11,5 @@ function compareReservations(left:Reservation,right:Reservation) {
 }
 
 export async function loadReservations() {
-  return (await loadCursorList<Reservation>('reservations','Reservierungen')).sort(compareReservations);
+  return (await loadCursorList<Reservation>('reservations','Reservierungen',{include:'movement-history'})).sort(compareReservations);
 }

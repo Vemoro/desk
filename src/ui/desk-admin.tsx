@@ -5,7 +5,7 @@ import { ListEmpty } from './list-page';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, euros, type Row } from './client';
 import type { Data } from './projects';
-import type { CostLoad } from './cost-load';
+import type { ScopedRead } from './scoped-read';
 import { CostLoadNotice } from './cost-load-notice';
 import { Expand, Form, ConfirmDialog, noWrite, Panel, Pill, Table, type Confirmation, type Run } from './widgets';
 import { SettingsLayout, type SettingsArea } from './settings-navigation';
@@ -17,7 +17,7 @@ import { CostReference, costSourceLabel } from './haben-cost-details';
 import { HabenCostImport } from './haben-cost-import';
 import { HabenCostGroupDialog, type OpenCostGroup } from './haben-cost-group';
 
-export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLoad:CostLoad<Row[]>;run:Run;habenCosts:boolean;accountId:string}) {
+export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLoad:ScopedRead<Row[]>;run:Run;habenCosts:boolean;accountId:string}) {
   const [query,setQuery]=useState('');
   const [savingAssignments,setSavingAssignments]=useState(0);
   const [costGroup,setCostGroup]=useState<OpenCostGroup>();

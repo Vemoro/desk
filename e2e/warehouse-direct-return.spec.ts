@@ -51,12 +51,14 @@ test('Direkte Rückgabe im abgesagten Auftrag übernimmt die richtige Ausgabe un
   await planning(page,office);
   await expect(rowFor(page,item.name).getByText('Freigegeben',{exact:true})).toBeVisible();
   await expect(rowFor(page,item.name).getByRole('link',{name:'Ausgabe vorbereiten'})).toHaveCount(0);
+  await page.route('**/api/v1/movements?*',route=>route.fulfill({status:503}));
   await prepare(page,item.name).press('Enter');
   await expect(action(page)).toHaveValue('return');
   await expect(booking(page)).toHaveValue(office.reservation);
   await expect(booking(page)).toHaveAccessibleDescription(new RegExp(office.name));
   await expect(quantity(page)).toBeFocused();
   await expect(quantity(page)).toHaveAccessibleDescription('Noch 3 buchbar');
+  await expect(page.getByText('Lagerbewegungen konnten nicht vollständig geladen werden.',{exact:true})).toBeVisible();
   expect(sent).toEqual([]);
 
   await quantity(page).fill('2');

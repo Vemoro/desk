@@ -302,7 +302,7 @@ export async function listStock() {
     FROM balances p LEFT JOIN reserved r USING(item_id,location_id) JOIN items i ON i.id=p.item_id JOIN locations l ON l.id=p.location_id ORDER BY i.name,l.name,p.item_id,p.location_id`);
 }
 
-export function listReservations(limit:number,offset:number,cursor?:string) {
+export function listReservations(limit:number,offset:number,cursor?:string,includeMovementHistory=false) {
   const continuation=cursor!==undefined && cursor!=='start';
   const order=cursor===undefined?'r.starts_at,(r.user_id IS NULL),r.id':'r.id';
   const values=cursor===undefined?[limit,offset]:continuation?[limit,cursor]:[limit];
@@ -317,14 +317,14 @@ export function listReservations(limit:number,offset:number,cursor?:string) {
       SELECT ${physicalCount} AS physical FROM movements WHERE item_id=k.item_id AND location_id=k.location_id
     ) p
   )
-  SELECT r.*, (m.issued-m.returned)::integer AS checked_out,
+  SELECT r.*, (m.issued-m.returned)::integer AS checked_out${includeMovementHistory?', m.has_movements':''},
     CASE WHEN r.status='firm' AND r.item_id IS NOT NULL THEN
       greatest(0,least(COALESCE(p.physical,0),r.quantity-m.issued-m.consumed))::integer ELSE 0 END AS bookable_quantity,
     EXTRACT(MICROSECONDS FROM r.starts_at)::integer % 1000 AS starts_at_submillisecond,
     EXTRACT(MICROSECONDS FROM r.ends_at)::integer % 1000 AS ends_at_submillisecond,
     div(EXTRACT(EPOCH FROM (r.ends_at - r.starts_at)),60)::double precision AS duration_minutes
     FROM page r LEFT JOIN stock p USING(item_id,location_id) CROSS JOIN LATERAL (
-      SELECT ${movementTotals} FROM movements WHERE reservation_id=r.id
+      SELECT ${movementTotals}${includeMovementHistory?', count(*)>0 AS has_movements':''} FROM movements WHERE reservation_id=r.id
     ) m ORDER BY ${order}`,values);
 }
 

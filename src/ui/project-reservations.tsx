@@ -34,7 +34,6 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
 
   const itemKinds=new Map(data.items.map(item=>[item.id,item.kind]));
   const equipmentIds=new Set(data.items.filter(item=>item.kind==='equipment').map(item=>item.id));
-  const usedReservations=new Set(data.movements.map(movement=>movement.reservation_id));
   const filter=reservationFilter(filters,data,equipmentIds);
   const reservations=data.reservations.filter(row=>row.project_id===project.id);
   const visibleReservations=reservations.filter(filter.matches);
@@ -90,7 +89,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
         <ReservationActions row={row} resource={row.user_id?name(data.users,row.user_id):inventoryName(data.items,row.item_id)}
           location={row.item_id?name(data.locations,row.location_id):undefined} preparation={warehouseAction(row,itemKinds.get(row.item_id))}
           canReturn={equipmentIds.has(row.item_id) && row.checked_out>0} canBook={['confirmed','running'].includes(project.stage)} blocked={blockedPeople.has(row.user_id)}
-          canReschedule={isOpenProject(project.stage) && !usedReservations.has(row.id)}
+          canReschedule={isOpenProject(project.stage) && row.has_movements===false}
           onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation} editPeriod={setPeriodEdit}/>],
     }))}/>}{confirmation && <ConfirmDialog confirmation={confirmation} run={run}
       dismiss={()=>setConfirmation(undefined)} fallbackFocus={resourceSelector}/>}

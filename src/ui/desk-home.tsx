@@ -5,7 +5,7 @@ import { OidcLogin } from './oidc-login';
 import { useRef, useState } from 'react';
 import { api, calendarDate, euros, isOpenProject, name, projectStages } from './client';
 import type { Data } from './projects';
-import type { CostLoad } from './cost-load';
+import type { ScopedRead } from './scoped-read';
 import { Form, Panel, Pill, Table } from './widgets';
 import { useLocalDayWithFocus } from './local-day';
 import { DashboardTasks, dashboardOpenTasks } from './dashboard-tasks';
@@ -43,7 +43,7 @@ function SourceLink() {
     : null;
 }
 
-export function Dashboard({data,costCount,accountId,select,open}:{data:Data;costCount:CostLoad<{count:number}>;accountId:string;select:(id:string)=>void;open:()=>void}) {
+export function Dashboard({data,costCount,accountId,select,open}:{data:Data;costCount:ScopedRead<{count:number}>;accountId:string;select:(id:string)=>void;open:()=>void}) {
   const active=data.projects.filter(project=>isOpenProject(project.stage));
   const taskList=useRef<HTMLDivElement>(null);
   const periodField=useRef<HTMLSelectElement>(null);

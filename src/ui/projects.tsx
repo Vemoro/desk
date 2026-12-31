@@ -15,7 +15,7 @@ import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type KanbanCardLink, type ProjectView } from './project-views';
 import { OpenEquipmentReturns } from './project-open-returns';
 import { Controlling } from './project-controlling';
-import type { CostLoad } from './cost-load';
+import type { ScopedRead } from './scoped-read';
 import { useLocalDay } from './local-day';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
 import type { ReservationLookup } from './linked-reservation';
@@ -26,7 +26,7 @@ import { ProjectCreation } from './project-creation';
 import { ProjectEditForm } from './project-edit-form';
 import type { ProjectFieldWriter } from './project-field-write';
 
-export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'movements'|'stock',Row[]>;
+export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
 
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };
@@ -158,7 +158,7 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
 }
 
 export function Project({project,data,dataVersion,costLoad,planCurrent,run,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
-  project:Row;data:Data;dataVersion:number;costLoad:CostLoad<Row[]>;planCurrent:boolean;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
+  project:Row;data:Data;dataVersion:number;costLoad:ScopedRead<Row[]>;planCurrent:boolean;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
   tab:ProjectView;cardLink?:KanbanCardLink;reservationLookup?:ReservationLookup;
 }) {
   const title=useRef<HTMLHeadingElement>(null);
