@@ -11,11 +11,20 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 - Ordne gespeicherten Aufwand und zugehörige Gegenbuchungen einem Projekt gemeinsam zu. Desk zeigt auch die Buchungen der Gruppe an, die der aktuelle Listenfilter ausblendet.
 - Blättere in der globalen Ist-Kosten-Ansicht und im Projektcontrolling durch bis zu 50 Belege je Seite. Die Suche berücksichtigt in beiden Ansichten alle passenden Belege. Im Projektcontrolling gilt das auch für die gefilterte Teilsumme und den CSV-Export. Die Projektkennzahlen berücksichtigen den gesamten Auftrag.
 
+- Die Übersicht lädt zunächst nur die Anzahl nicht zugeordneter Kosten. Desk lädt Belege beim Öffnen von **Ist-Kosten** oder **Controlling**. Bei einem Ladefehler kannst du den Abruf in der betroffenen Ansicht wiederholen.
+
 ### Projekte, Suche und Lager
 
 - Finde Projekte auch über Teile der Rechnungsreferenz und Kontakte über Telefonnummern mit oder ohne übliche Trennzeichen. Füge einen Zammad-Ticketlink in die globale Suche ein, um die Kommunikation des zugehörigen Projekts zu öffnen.
 - Grenze die Projektliste auf Termine der nächsten sieben Tage ein. Wenn du aus einem geänderten Kontaktdetail ein Projekt öffnest, fragt Desk vor dem Verwerfen der Kontaktänderungen nach. Beim Wechsel zwischen Ansichten desselben Projekts bleiben ungespeicherte Projektdaten erhalten.
 - Erkenne ausstehende Geräterückgaben ab dem vorgesehenen Einsatzende in der Übersicht und springe zur gefilterten Lageransicht.
+
+- **Desk durchsuchen** zeigt die Trefferzahl direkt über der Liste. Bei mehr als 40 Treffern nennt Desk zusätzlich die Gesamtzahl. Der Fokus bleibt beim Tippen im Suchfeld.
+- Hell-Dunkel-Design und Seitenleistenbreite lassen sich in der laufenden Ansicht auch ändern, wenn der Browser Anzeigeoptionen nicht speichern kann.
+
+### Kommunikation
+
+- Desk bestätigt einen Zammad-Versuch, wenn die Artikelantwort zum Ticket und zum konkreten Versuch passt. Bei unklarer Antwort bleiben PDF-Daten für die Prüfung erhalten. Der Ticketverlauf kann den gespeicherten Artikel später ohne erneuten Versand bestätigen.
 
 ### Installation und Aktualisierung
 
