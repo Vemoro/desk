@@ -70,3 +70,25 @@ test('Beim Projektwechsel bleibt eine verspätete Kalkulationsseite ohne Wirkung
   await expect(calculation.getByText('Musterposition erstes Projekt',{exact:true})).toHaveCount(0);
   await expect(calculation.getByRole('group',{name:'Kalkulationssummen'}).locator('strong')).toHaveText(['8,00 €','0,00 €']);
 });
+
+test('Ein später Positionsabruf aus dem alten Konto wird verworfen',async({page,context})=>{
+  await signIn(page);
+  const target=await projectByName(page,projectName);
+  const held=holdRoute();
+  await page.route(url=>url.pathname===linesPath && url.searchParams.get('project_id')===target.id,held.resolve,{times:1});
+  await page.goto('/#projects/'+target.id+'/planning');
+  const pending=await held.request;
+  const other=await context.newPage();
+  try {
+    await other.goto('/');
+    await other.getByRole('button',{name:'Abmelden',exact:true}).click();
+    await expect(other.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+    await signIn(other,'noah@example.test');
+    await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+    await pending.fulfill({json:[{
+      id:'position-frueheres-konto',project_id:target.id,kind:'buy',name:'Musterposition aus früherer Sitzung',quantity:1,unit_cents:800,
+    }]}).catch(()=>{});
+    await expect(page.getByText('Musterposition aus früherer Sitzung',{exact:true})).toHaveCount(0);
+    await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+  } finally { await other.close(); }
+});

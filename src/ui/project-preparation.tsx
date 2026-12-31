@@ -42,6 +42,8 @@ export function useProjectPreparation(data?:PreparationSources) {
   };
   const count=selected.cards.length+selected.lines.length;
   const linesUnavailable=lineRead.status!=='ready';
+  const missingCards=selected.cards.length<cardIds.length;
+  const missingLines=!linesUnavailable && selected.lines.length<lineIds.length;
 
   useEffect(()=>{
     if(!refreshing || taskRead.status==='loading' || lineRead.status==='loading') return;
@@ -49,11 +51,13 @@ export function useProjectPreparation(data?:PreparationSources) {
     setTaskError(taskRead.status==='error');
     if(taskRead.status==='ready' && lineRead.status==='ready') {
       setCards(sourceCards(taskRead.value ?? [],source));
-      setCardIds([]);
-      setLineIds([]);
-      setStale(false);
+      if(stale) {
+        setCardIds([]);
+        setLineIds([]);
+        setStale(false);
+      }
     }
-  },[refreshing,taskRead.status,taskRead.value,lineRead.status,source]);
+  },[refreshing,taskRead.status,taskRead.value,lineRead.status,source,stale]);
 
   function choose(project:string) {
     setSource(project);
@@ -80,8 +84,14 @@ export function useProjectPreparation(data?:PreparationSources) {
     lineRead.reload();
   }
 
-  return {source,entries,cardIds,lineIds,setCardIds,setLineIds,selected,count,stale,refreshing,taskError,lineRead,linesUnavailable,hintId,choose,invalidate,refresh};
+  function discardMissing() {
+    if(missingCards) setCardIds(selected.cards.map(card=>card.id));
+    if(missingLines) setLineIds(selected.lines.map(line=>line.id));
+  }
+
+  return {source,entries,cardIds,lineIds,setCardIds,setLineIds,selected,count,stale,refreshing,taskError,lineRead,linesUnavailable,missingCards,missingLines,discardMissing,hintId,choose,invalidate,refresh};
 }
+
 function toggle(ids:string[],id:string,checked:boolean) {
   return checked ? [...ids,id] : ids.filter(value=>value!==id);
 }
@@ -96,8 +106,9 @@ function HeldPreparation({selection}:{selection:ProjectPreparation}) {
 export function ProjectPreparationOptions({draft,projects,contacts,locked,pending}:{draft:ReturnType<typeof useProjectPreparation>;
   projects:Row[];contacts:Row[];locked:boolean;pending?:ProjectPreparation;
 }) {
-  const {source,entries,cardIds,lineIds,setCardIds,setLineIds,count,stale,refreshing,taskError,lineRead,linesUnavailable,hintId,choose,refresh}=draft;
+  const {source,entries,cardIds,lineIds,setCardIds,setLineIds,count,stale,refreshing,taskError,lineRead,linesUnavailable,missingCards,missingLines,discardMissing,hintId,choose,refresh}=draft;
   const busy=locked || refreshing;
+  const missing=missingCards || missingLines;
   const choices=projectChoices(projects,contacts);
   const displayedSource=pending?.source_project_id ?? source;
   if(!choices.length && !displayedSource) return null;
@@ -109,9 +120,14 @@ export function ProjectPreparationOptions({draft,projects,contacts,locked,pendin
         emptyLabel="Ohne Quellprojekt" onChoose={value=>choose(value)}/>
     </div>
     {pending ? <HeldPreparation selection={pending}/> : source && <>
-      <p className="subtle" id={hintId}>{stale ? 'Aktualisiere die Vorschau oder wähle ein anderes Quellprojekt.'
+      <p className="subtle" id={hintId} role={missing && !stale ? "alert" : undefined}>{stale ? 'Aktualisiere die Vorschau oder wähle ein anderes Quellprojekt.'
+        : missingCards ? 'Ausgewählte Aufgabentitel oder Positionen fehlen in der aktualisierten Vorschau.'
+        : missingLines ? 'Ausgewählte Positionen fehlen in der aktualisierten Vorschau.'
         : !linesUnavailable && !entries.cards.length && !entries.lines.length ? 'Dieses Projekt hat keine Aufgabentitel oder Kalkulationspositionen.'
         : 'Wähle die Angaben für das neue Projekt. Aufgabentitel beginnen in „Offen“.'}</p>
+      {missing && !stale && <button type="button" disabled={busy} onClick={discardMissing}>
+        {missingCards?'Fehlende Einträge aus Auswahl entfernen':'Fehlende Positionen aus Auswahl entfernen'}
+      </button>}
       {!stale && <div className="form-grid">
         {entries.cards.length>0 && <ChecklistOptions cards={entries.cards} selected={cardIds} disabled={busy}
           toggle={(id,value)=>setCardIds(previous=>toggle(previous,id,value))}/>}

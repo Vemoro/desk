@@ -229,3 +229,31 @@ test('Ein später Positionsabruf bleibt nach Auswahl ohne Quellprojekt wirkungsl
   expect(await targetTasks(page,saved.id)).toEqual([]);
   expect(await (await page.request.get('/api/v1/lines',{params:{project_id:saved.id}})).json()).toEqual([]);
 });
+
+test('Eine fehlende vorgemerkte Position muss nach einem Abruf explizit abgewählt werden',async({page})=>{
+  const {headers,title,newContact,source,purchase}=await fixture(page,'Quelle mit entfernter Position','Projekt mit geprüfter Auswahl');
+  await fillProjectForm(page,title,newContact);
+  await chooseObject(page,sourceChoice(page),source.name);
+  await card(page,'Abnahme vorbereiten').check();
+  await line(page,'Montagematerial').check();
+  const removed=await page.request.delete('/api/v1/lines/'+purchase.id,{headers});
+  expect(removed.status()).toBe(200);
+  const retry=page.getByRole('button',{name:'Vorschau aktualisieren',exact:true});
+  await page.route(url=>url.pathname==='/api/v1/lines' && url.searchParams.get('project_id')===source.id,
+    route=>route.fulfill({status:503}),{times:1});
+  await retry.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Die Vorschau konnte nicht aktualisiert werden.');
+  await expect(save(page)).toBeDisabled();
+  await retry.press('Enter');
+  await expect(line(page,'Montagematerial')).toHaveCount(0);
+  await expect(card(page,'Abnahme vorbereiten')).toBeChecked();
+  await expect(save(page)).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('Ausgewählte Positionen fehlen in der aktualisierten Vorschau.');
+  await page.getByRole('button',{name:'Fehlende Positionen aus Auswahl entfernen',exact:true}).press('Enter');
+  await expect(save(page)).toBeEnabled();
+  const response=projectPost(page);
+  await save(page).press('Enter');
+  const target=await created<CreatedProject>(await response);
+  expect((await targetTasks(page,target.id)).map(task=>task.name)).toEqual(['Abnahme vorbereiten']);
+  expect(await (await page.request.get('/api/v1/lines',{params:{project_id:target.id}})).json()).toEqual([]);
+});

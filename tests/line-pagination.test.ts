@@ -46,6 +46,10 @@ test('Kalkulationscursor findet alle Positionen trotz Änderungen an Name und Ar
     expect([...firstPage,...secondPage].map(line=>line.id)).toEqual(expected);
     expect(firstPage[0]).toEqual({...target,id:lineId(1),name:'000 Einkauf 001',unit_cents:1000});
 
+    const scoped=await page(`?project_id=${projectId}&limit=200&cursor=start`);
+    expect(scoped.map(line=>line.id)).toEqual(expected.slice(0,200));
+    expect(await page(`?project_id=${projectId}&limit=200&cursor=${scoped.at(-1)!.id}`)).toEqual([target]);
+
     const legacy=await page('?limit=200&offset=1');
     expect(legacy).toEqual(await rows<Line>(db,'SELECT * FROM lines ORDER BY kind,name,id LIMIT 200 OFFSET 1'));
     const start=await page('?limit=2&cursor=start&offset=0');
@@ -59,6 +63,9 @@ test('Kalkulationscursor findet alle Positionen trotz Änderungen an Name und Ar
     expect(fullPage.map(line=>line.id)).toEqual(expected.slice(0,200));
     expect(fullPage[0]).toMatchObject({name:'Zulieferung Einkauf 001'});
     expect(fullPage[1]).toMatchObject({kind:'sell'});
+    const scopedFull=await page(`?project_id=${projectId}&limit=200&cursor=start`);
+    expect(scopedFull).toEqual(fullPage);
+    expect(await page(`?project_id=${projectId}&limit=200&cursor=${scopedFull.at(-1)!.id}`)).toEqual([]);
     expect(await page(`?limit=200&cursor=${fullPage.at(-1)!.id}`)).toEqual([]);
   } finally {
     await db.unsafe('DELETE FROM lines WHERE project_id=$1',[projectId]);

@@ -1,6 +1,6 @@
 import { expect,test,type Page,type Route } from '@playwright/test';
 import pg from 'pg';
-import { signIn } from './session';
+import { holdRoute,signIn } from './session';
 
 const linesPath='/api/v1/lines';
 const pageSize=200;
@@ -158,12 +158,23 @@ test('Bestätigte Eingaben überstehen einen fehlerhaften Positionsabruf nach de
       if(request.method()==='PATCH' && new URL(request.url()).pathname===linesPath+'/'+line.id) writes.push(request.postDataJSON());
     });
     let failPage=true;
-    await page.route(isLinePage,route=>failPage && !isFirstPage(route)
-      ? route.fulfill({status:503,json:{error:'Musterfehler auf der Positionsfolgeseite'}})
-      : route.continue());
+    let firstRead=true;
+    const held=holdRoute();
+    const failure={status:503,json:{error:'Musterfehler auf der Positionsfolgeseite'}};
+    await page.route(isLinePage,route=>{
+      if(!failPage || isFirstPage(route)) return route.continue();
+      if(firstRead) {
+        firstRead=false;
+        return held.resolve(route);
+      }
+      return route.fulfill(failure);
+    });
     await price.fill('12,35');
     await save.press('Enter');
+    const pending=await held.request;
     await expect(page.getByText('Position aktualisiert.',{exact:true})).toBeVisible();
+    await expect(price).toHaveValue('12,35');
+    await pending.fulfill(failure);
     await expect(calculation(page).getByRole('alert')).toContainText('Die angezeigten Planwerte können veraltet sein.');
     await expect(totals(page)).toHaveText(['2.500,00 €','75,00 €']);
     await expect(price).toHaveValue('12,35');

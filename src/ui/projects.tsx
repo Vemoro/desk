@@ -175,7 +175,7 @@ export function Project({project,data,dataVersion,costLoad,lineLoad,calculationA
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} projects={data.projects} contacts={data.contacts} dataVersion={dataVersion}
       users={data.users} run={run} cardLink={cardLink}/>}
     {tab==='planning' && <Planning project={project} data={data} lineLoad={lineLoad} calculationAccess={calculationAccess} run={run} runCalculation={runCalculation} accountId={accountId} lookup={reservationLookup}/>}
-    {tab==='finance' && <Controlling project={project} lineLoad={lineLoad} costLoad={costLoad} run={runCalculation}/>}
+    {tab==='finance' && <Controlling project={project} lineLoad={lineLoad} costLoad={costLoad} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
     {tab==='history' && <ProjectHistory key={project.id} projectId={project.id}/>}
   </>;
