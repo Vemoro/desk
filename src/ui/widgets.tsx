@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { Row } from './client';
 
 export const noWrite = Symbol('noWrite');
@@ -168,6 +168,13 @@ export function ConfirmationFrame({dialogRef,cancelRef,title,description,detail,
     cancelRef.current?.focus();
     return ()=>dialog?.close();
   },[dialogRef,cancelRef]);
+
+  useLayoutEffect(()=>{
+    const dialog=dialogRef.current;
+    if(!blocked || !dialog?.open) return;
+    const active=dialog.ownerDocument.activeElement;
+    if(active===confirmRef.current || !dialog.contains(active)) cancelRef.current?.focus();
+  },[blocked,dialogRef,cancelRef]);
 
   return <dialog ref={dialogRef} className="confirm-dialog action-confirmation" aria-labelledby={titleId} aria-describedby={detail ? `${descriptionId} ${detailId}` : descriptionId}
     onCancel={event=>{event.preventDefault();cancel();}}

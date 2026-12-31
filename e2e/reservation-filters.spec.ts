@@ -252,6 +252,8 @@ test('Ein parallel abgelehnter Stand sperrt auch einen bereits geöffneten Freig
   const dialog=page.getByRole('dialog',{name:'Reservierung freigeben'});
   const confirm=dialog.getByRole('button',{name:'Reservierung freigeben',exact:true});
   await expect(confirm).toBeEnabled();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
   await page.route('**/api/v1/reservations?*',route=>route.fulfill({status:503,json:{error:'Prüfausfall'}}),{times:1});
   await settleResponse(page,pending,{
     error:'Der Zeitraum wurde inzwischen geändert.',
@@ -259,6 +261,7 @@ test('Ein parallel abgelehnter Stand sperrt auch einen bereits geöffneten Freig
   },409);
   await expect(dialog.getByRole('alert')).toContainText('inzwischen geändert');
   await expect(confirm).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Schließen',exact:true})).toBeFocused();
   await confirm.evaluate(button=>button.click());
   expect(requests).toBe(1);
   await dialog.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
