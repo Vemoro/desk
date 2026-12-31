@@ -70,7 +70,7 @@ Exportierte Shell-Variablen haben auch mit `--env-file` Vorrang. Führe den folg
 bash scripts/check-selfhost-env.sh
 ```
 
-Den [Check](../scripts/check-selfhost-env.sh) findest du im Repository. Fehlt er in einem älteren Quellpaket, speichere die verlinkte Datei im entpackten Ordner unter `scripts/check-selfhost-env.sh`. Wenn du nur das Installer-ZIP verwendest, speichere das Skript separat und führe es in derselben Bash mit seinem Speicherpfad aus. Übergebe beabsichtigte Build-Metadaten nach dem Check direkt beim jeweiligen Build-Befehl. Das Administrationspasswort gibst du wie unten beschrieben erst bei der Kontoanlage ein.
+Den [Check](../scripts/check-selfhost-env.sh) findest du im Repository. Fehlt er in einem älteren Quellpaket oder stellst du die Compose-Dateien selbst zusammen, speichere die verlinkte Datei im Ordner mit `compose.selfhost.yaml` unter `scripts/check-selfhost-env.sh`. Wenn du nur das Installer-ZIP verwendest, speichere das Skript separat und führe es in derselben Bash mit seinem Speicherpfad aus. Übergebe beabsichtigte Build-Metadaten nach dem Check direkt beim jeweiligen Build-Befehl. Das Administrationspasswort gibst du wie unten beschrieben erst bei der Kontoanlage ein.
 
 #### Freigegebenes Image verwenden
 
