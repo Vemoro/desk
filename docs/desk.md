@@ -559,7 +559,7 @@ Wende die Migrationen vor dem [Dienststart](#betrieb) an. `021_task_create_reque
 
 ### Projektfelder ändern
 
-`PATCH /api/v1/projects/{id}` akzeptiert optional `expected_fields` mit den gespeicherten Ausgangswerten für genau die gesendeten Felder. Für `due` verwende `YYYY-MM-DD` oder `null`. Wurde eines der Felder zwischenzeitlich anders geändert, liefert Desk HTTP 409 mit `project_fields_conflict` und den betroffenen Werten in `current_fields`. Der gesamte Schreibvorgang bleibt ausstehend. Bereits gespeicherte Sollwerte werden bei einem wiederholten PATCH akzeptiert. Aufrufe ohne `expected_fields` verwenden den bisherigen Teil-PATCH.
+`PATCH /api/v1/projects/{id}` akzeptiert optional `expected_fields` mit den gespeicherten Ausgangswerten für genau die gesendeten Felder. Für `due` verwende `YYYY-MM-DD` oder `null`. Wurde eines der Felder zwischenzeitlich anders geändert, liefert Desk HTTP 409 mit `project_fields_conflict` und den betroffenen Werten in `current_fields`. Desk speichert in diesem Fall keines der gesendeten Felder. Bereits gespeicherte Sollwerte werden bei einem wiederholten PATCH akzeptiert. Aufrufe ohne `expected_fields` verwenden den bisherigen Teil-PATCH.
 
 ### Kontaktfelder ändern
 
