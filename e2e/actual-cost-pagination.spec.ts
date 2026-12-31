@@ -183,7 +183,7 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
   } finally { await data.cleanup(); }
 });
 
-test('Fehler auf einer Belegfolgeseite zeigt keine Teilsumme und erlaubt erneutes Laden',async({page})=>{
+test('Projektbelege bleiben nach Seitenfehler, Wiederholung und neuer Zuordnung konsistent',async({page,baseURL})=>{
   const data=await seedCosts({planned:10_000,extraProjectCosts:200});
   try {
     await signIn(page);
@@ -204,11 +204,23 @@ test('Fehler auf einer Belegfolgeseite zeigt keine Teilsumme und erlaubt erneute
     await expect(metric(page,'Ist-Kosten')).toHaveText('500,00 €');
     await expect(metric(page,'Abweichung')).toHaveText('400,00 €');
     await expect(panel.getByRole('navigation',{name:'Belegseiten'})).toContainText('Belege 1–50 von 201');
+    await panel.getByLabel('Kostenquelle filtern').selectOption('haben-export');
     await panel.getByRole('searchbox',{name:'Belege suchen'}).fill(data.target.reference);
     await expect(panel.locator('tbody tr')).toHaveCount(1);
+    await expect(panel.locator('.cost-subtotal')).toHaveText('500,00 €');
     const downloading=page.waitForEvent('download');
     await download.click();
     expect(await readFile((await (await downloading).path())!,'utf8')).toContain(data.target.reference);
+
+    const assigned=await page.request.patch(costsPath+'/'+data.target.id,{
+      headers:{Origin:new URL(baseURL!).origin},
+      data:{project_id:data.otherId,expected_assignment:{project_id:data.projectId,auto_assignment_blocked:false}},
+    });
+    expect(assigned.ok(),await assigned.text()).toBe(true);
+    await page.reload();
+    await expect(metric(page,'Ist-Kosten')).toHaveText('0,00 €');
+    await expect(panel.getByRole('navigation',{name:'Belegseiten'})).toContainText('Belege 1–50 von 200');
+    await expect(panel.locator('option[value="haben-export"]')).toHaveCount(0);
   } finally { await data.cleanup(); }
 });
 
@@ -245,9 +257,16 @@ test('Projektwechsel blendet frühere Belegquellen und Haben-Hinweise sofort aus
     await page.route(inProject(data.projectId),late.resolve,{times:1});
     await navigate(firstHash);
     const previous=await late.request;
+    const finished=Promise.race([
+      page.waitForEvent('requestfinished',request=>request===previous.request()),
+      page.waitForEvent('requestfailed',request=>request===previous.request()),
+    ]);
     await navigate(emptyHash);
     await expect(metric(page,'Ist-Kosten')).toHaveText('0,00 €');
-    await previous.fulfill({json:[data.target]});
+    const delivered=await previous.fulfill({json:[data.target]}).then(()=>true,()=>false);
+    const request=await finished;
+    if(!delivered) expect(request.failure()?.errorText).toContain('ERR_ABORTED');
+    await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
     await expect(metric(page,'Ist-Kosten')).toHaveText('0,00 €');
     await expect(habenHint).toHaveCount(0);
     await expect(panel.locator('tbody tr')).toHaveCount(0);

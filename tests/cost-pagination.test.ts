@@ -39,7 +39,9 @@ test('Projektfilter begrenzt Belegseiten vor dem Cursor und meldet unbekannte Pr
     expect((await request(project,'',false)).status).toBe(401);
     expect((await request('ungültig')).status).toBe(400);
     expect((await request(crypto.randomUUID())).status).toBe(404);
-    expect(await (await request(other)).json()).toEqual([]);
+    const empty=await request(other);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual([]);
     await db.unsafe(`INSERT INTO costs(project_id,source,reference,name,cents)
       SELECT CASE WHEN n<=3 THEN $1::uuid WHEN n%2=0 THEN $2::uuid END,$3,n::text,
         'Materialbeleg ' || n,CASE WHEN n=2 THEN -500 ELSE 1000 END
