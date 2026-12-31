@@ -21,7 +21,8 @@ function reservationTimes(values:Record<string,string>) {
 export function ProjectReservations({project,data,run,accountId,lookup}:{
   project:Row;data:Data;run:Run;accountId:string;lookup?:ReservationLookup;
 }) {
-  const [confirmation,setConfirmation]=useState<Confirmation>();
+  const [confirmation,setConfirmation]=useState<ReservationRelease>();
+  const {rejected}=useContext(ReservationStatusContext);
   const [periodEdit,setPeriodEdit]=useState<PeriodEdit>();
   const [filters,setFilters]=useState(emptyReservationFilters);
   const resourceSelector=useRef<HTMLSelectElement>(null);
@@ -92,6 +93,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
           canReschedule={isOpenProject(project.stage) && row.has_movements===false}
           onFocus={rememberStatusFocus} onBlur={forgetStatusFocus} run={run} confirm={setConfirmation} editPeriod={setPeriodEdit}/>],
     }))}/>}{confirmation && <ConfirmDialog confirmation={confirmation} run={run}
+      blockedReason={rejected.has(confirmation.snapshotKey)?staleStatusMessage:undefined}
       dismiss={()=>setConfirmation(undefined)} fallbackFocus={resourceSelector}/>}
     {periodEdit && <ReservationPeriodDialog edit={periodEdit} run={run}
       dismiss={()=>setPeriodEdit(undefined)} fallbackFocus={resourceSelector}/>}
@@ -132,18 +134,30 @@ function staleReservation(error:unknown):error is ApiError {
   return error instanceof ApiError && error.code==='reservation_status_conflict';
 }
 
-const ReservationStatusContext=createContext<{rejected:ReadonlySet<string>;reject:(key:string)=>void}>({
-  rejected:new Set(),reject:()=>{},
+type ReservationRelease=Confirmation & {snapshotKey:string};
+const staleStatusMessage='Der Zeitraum oder Status wurde inzwischen geändert. Prüfe die Reservierung erneut.';
+const ReservationStatusContext=createContext<{
+  rejected:ReadonlySet<string>;reject:(key:string)=>void;isRejected:(key:string)=>boolean;
+}>({
+  rejected:new Set(),reject:()=>{},isRejected:()=>false,
 });
 
 export function ReservationStatusProvider({children}:{children:ReactNode}) {
   const [rejected,setRejected]=useState<ReadonlySet<string>>(()=>new Set());
-  const reject=(key:string)=>setRejected(previous=>previous.has(key)?previous:new Set([...previous,key]));
-  return <ReservationStatusContext value={{rejected,reject}}>{children}</ReservationStatusContext>;
+  const current=useRef(rejected);
+
+  function reject(key:string) {
+    if(current.current.has(key)) return;
+    const updated=new Set([...current.current,key]);
+    current.current=updated;
+    setRejected(updated);
+  }
+
+  return <ReservationStatusContext value={{rejected,reject,isRejected:key=>current.current.has(key)}}>{children}</ReservationStatusContext>;
 }
 
 function useReservationStatusAction(row:Row,run:Run) {
-  const {rejected,reject}=useContext(ReservationStatusContext);
+  const {rejected,reject,isRejected}=useContext(ReservationStatusContext);
   const [conflict,setConflict]=useState<{target:'firm'|'released';message:string}>();
   const [refreshing,setRefreshing]=useState(false);
   const snapshotKey=`${row.id}:${row.status}:${row.period_revision}`;
@@ -156,6 +170,7 @@ function useReservationStatusAction(row:Row,run:Run) {
   }
 
   async function changeStatus(status:'firm'|'released',isCurrent:()=>boolean) {
+    if(isRejected(snapshotKey)) throw new ApiError(409,staleStatusMessage,'reservation_status_conflict');
     setConflict(undefined);
     const expected={status:row.status,period_revision:row.period_revision};
     try {
@@ -170,18 +185,18 @@ function useReservationStatusAction(row:Row,run:Run) {
     }
   }
 
-  return {changeStatus,conflict,needsRefresh,refresh,refreshing};
+  return {changeStatus,conflict,needsRefresh,refresh,refreshing,snapshotKey};
 }
 
 function ReservationActions({row,resource,location,preparation,canReturn,canBook,canReschedule,blocked,onFocus,onBlur,run,confirm,editPeriod}:{
   row:Row;resource:string;location?:string;preparation?:WarehousePreparationAction;canReturn:boolean;canBook:boolean;canReschedule:boolean;blocked:boolean;run:Run;
-  confirm:(confirmation:Confirmation)=>void;editPeriod:(edit:PeriodEdit)=>void;
+  confirm:(confirmation:ReservationRelease)=>void;editPeriod:(edit:PeriodEdit)=>void;
   onFocus:(event:FocusEvent<HTMLButtonElement>)=>void;onBlur:(event:FocusEvent<HTMLButtonElement>)=>void;
 }) {
   const context=useId();
   const errorId=useId();
   const conflictId=useId();
-  const {changeStatus,conflict,needsRefresh,refresh,refreshing}=useReservationStatusAction(row,run);
+  const {changeStatus,conflict,needsRefresh,refresh,refreshing,snapshotKey}=useReservationStatusAction(row,run);
   const [rejection,setRejection]=useState<{revision:string;message:string}>();
   const bookingError=rejection?.revision===row.period_revision ? rejection?.message : undefined;
   const bookingAttempt=useRef(0);
@@ -227,7 +242,7 @@ function ReservationActions({row,resource,location,preparation,canReturn,canBook
         onClick={event=>editPeriod({id:row.id,resource,trigger:event.currentTarget})}>Zeitraum ändern</button>}
     {!released && <button type="button" className="danger" aria-describedby={statusDescription} disabled={needsRefresh || refreshing}
       onFocus={onFocus} onBlur={onBlur} onClick={event=>confirm({
-      actionKey:`reservation-release:${row.id}`,title:'Reservierung freigeben',actionLabel:'Reservierung freigeben',danger:true,
+      actionKey:`reservation-release:${row.id}`,title:'Reservierung freigeben',actionLabel:'Reservierung freigeben',danger:true,snapshotKey,
       description:`Die Reservierung „${reservation}“ wird freigegeben. Wenn du die Ressource wieder einplanen möchtest, lege eine neue Reservierung an.`,
       detail:`Angezeigter Status: ${reservationStages[row.status]}.`,
       trigger:event.currentTarget,submit:isCurrent=>changeStatus('released',isCurrent),feedback:'Reservierung freigegeben.',

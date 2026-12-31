@@ -185,11 +185,12 @@ export function ConfirmationFrame({dialogRef,cancelRef,title,description,detail,
   </dialog>;
 }
 
-export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
+export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus,blockedReason}:{
   confirmation:Confirmation;
   run:Run;
   dismiss:(confirmed:boolean)=>void;
   fallbackFocus:RefObject<HTMLElement|null>;
+  blockedReason?:string;
 }) {
   const dialogRef=useRef<HTMLDialogElement>(null);
   const cancelRef=useRef<HTMLButtonElement>(null);
@@ -198,7 +199,7 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
   const [request,setRequest]=useState(()=>requests.get(confirmation.actionKey));
   const [problem,setProblem]=useState('');
   const pending=Boolean(request) && submitting.current;
-  const message=problem || (request && !pending ? alreadyRunning : '');
+  const message=problem || blockedReason || (request && !pending ? alreadyRunning : '');
 
   function close(confirmed=false) {
     if(submitting.current) return;
@@ -229,7 +230,7 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
   },[request]);
 
   function confirm() {
-    if(request || problem) return;
+    if(request || problem || blockedReason) return;
     const key=confirmation.actionKey;
     const inFlight=requests.get(key);
     if(inFlight) {
@@ -248,5 +249,5 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
   return <ConfirmationFrame dialogRef={dialogRef} cancelRef={cancelRef} title={confirmation.title} description={confirmation.description}
     detail={confirmation.detail}
     cancelLabel={message?'Schließen':'Abbrechen'} actionLabel={pending?'Wird ausgeführt …':confirmation.actionLabel}
-    danger={confirmation.danger} pending={pending} blocked={Boolean(request || problem)} message={message} cancel={()=>close()} confirm={confirm}/>;
+    danger={confirmation.danger} pending={pending} blocked={Boolean(request || problem || blockedReason)} message={message} cancel={()=>close()} confirm={confirm}/>;
 }

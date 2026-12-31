@@ -145,7 +145,8 @@ test('Freigabe bleibt nach fehlgeschlagenem Abruf gesperrt und erhält den Filte
   const type=panel.getByLabel('Ressourcentyp');
   await type.selectOption('user');
   await panel.getByLabel('Status filtern').selectOption('tentative');
-  const release=panel.getByRole('button',{name:'Freigeben',exact:true});
+  const person=panel.getByRole('row').filter({hasText:'Mira Muster'});
+  const release=person.getByRole('button',{name:'Freigeben',exact:true});
   const dialog=page.getByRole('dialog',{name:'Reservierung freigeben'});
   await release.press('Enter');
   await page.route('**/api/v1/reservations?*',route=>route.fulfill({status:503,json:{error:'Prüfausfall'}}),{times:1});
@@ -231,6 +232,37 @@ test('Eine verspätete Ablehnung gibt einen neueren veralteten Reservierungsstan
   await expect(book).toBeDisabled();
   await expect(release).toBeDisabled();
   expect(revisions).toEqual([before,before,after]);
+});
+
+test('Ein parallel abgelehnter Stand sperrt auch einen bereits geöffneten Freigabedialog',async({page})=>{
+  const {panel}=await planning(page);
+  await panel.getByLabel('Ressourcentyp').selectOption('user');
+  await panel.getByLabel('Status filtern').selectOption('tentative');
+  const book=panel.getByRole('button',{name:'Fest reservieren',exact:true});
+  const release=panel.getByRole('button',{name:'Freigeben',exact:true});
+  const held=holdRoute();
+  let requests=0;
+  await page.route('**/api/v1/reservations/r1',route=>{
+    if(++requests===1) return held.resolve(route);
+    return route.fulfill({status:409,json:{error:'Unerwartete Freigabe'}});
+  });
+  await book.press('Enter');
+  const pending=await held.request;
+  await release.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Reservierung freigeben'});
+  const confirm=dialog.getByRole('button',{name:'Reservierung freigeben',exact:true});
+  await expect(confirm).toBeEnabled();
+  await page.route('**/api/v1/reservations?*',route=>route.fulfill({status:503,json:{error:'Prüfausfall'}}),{times:1});
+  await settleResponse(page,pending,{
+    error:'Der Zeitraum wurde inzwischen geändert.',
+    code:'reservation_status_conflict',
+  },409);
+  await expect(dialog.getByRole('alert')).toContainText('inzwischen geändert');
+  await expect(confirm).toBeDisabled();
+  await confirm.evaluate(button=>button.click());
+  expect(requests).toBe(1);
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
+  await expect(panel.getByRole('button',{name:'Reservierungen aktualisieren',exact:true})).toBeEnabled();
 });
 
 test('Reservierungsfreigabe bestätigt einmal und gibt den Fokus bei Abbruch oder Fehler zurück',async({page})=>{
