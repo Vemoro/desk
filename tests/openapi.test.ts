@@ -54,6 +54,18 @@ test('Der ausgelieferte API-Vertrag entspricht dem Schema seiner OpenAPI-Version
   expect(await specificationErrors(await servedSpecification())).toEqual([]);
 });
 
+test('OpenAPI beschreibt Projekt-PATCH mit optionalen Ausgangswerten und einem Feldkonflikt',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const route='/paths/~1projects~1{id}/patch';
+  const input=route+'/requestBody/content/application~1json/schema';
+  const expected=byPath.get(input+'/properties/expected_fields');
+  expect(expected).toMatchObject({type:'object',properties:{notes:{type:'string'},invoice_ref:{type:'string'}}});
+  expect(byPath.get(input+'/required')??[]).not.toContain('expected_fields');
+  const conflict=route+'/responses/409/content/application~1json/schema/anyOf/0/properties';
+  expect(byPath.get(conflict+'/code')).toMatchObject({const:'project_fields_conflict'});
+  expect(byPath.get(conflict+'/current_fields')).toMatchObject({type:'object',minProperties:1});
+});
+
 test('OpenAPI unterscheidet beim Controlling Standardzahlen und exakte Cent-Zeichenketten',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const route='/paths/~1projects~1{id}~1controlling/get';

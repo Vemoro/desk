@@ -80,7 +80,7 @@ test('Projektdetail öffnet den tatsächlich gespeicherten Kontakt per ID',async
   await search.press('Enter');
   await save.click();
   await expect(action).toHaveAttribute('href','#contacts/second');
-  expect(writes).toEqual([{projectId:'assigned',body:{contact_id:'second'}}]);
+  expect(writes).toEqual([{projectId:'assigned',body:{contact_id:'second',expected_fields:{contact_id:'first'}}}]);
   await page.reload();
   await expect(action).toHaveAttribute('href','#contacts/second');
   await expect(choice).toHaveValue(secondLabel);
@@ -108,7 +108,7 @@ test('Fehlender Kontakt erfordert eine neue Auswahl vor dem Speichern',async({pa
   await expect(action).toHaveCount(0);
   await save.click();
   await expect(action).toHaveAttribute('href','#contacts/second');
-  expect(writes).toEqual([{projectId:'missing',body:{contact_id:'second'}}]);
+  expect(writes).toEqual([{projectId:'missing',body:{contact_id:'second',expected_fields:{contact_id:'unknown'}}}]);
 });
 
 test.describe('Kontaktauswahl per Touch',()=>{

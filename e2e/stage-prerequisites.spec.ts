@@ -202,7 +202,9 @@ test('Veraltetes Referenzformular meldet den Abrechnungskonflikt am Smartphone b
     const write=page.waitForResponse(response=>new URL(response.url()).pathname===path && response.request().method()==='PATCH');
     await page.getByLabel('Angebotsreferenz').fill('ANG-295-Korrektur');
     await save.press('Enter');
-    expect((await write).request().postDataJSON()).toEqual({offer_ref:'ANG-295-Korrektur'});
+    expect((await write).request().postDataJSON()).toEqual({
+      offer_ref:'ANG-295-Korrektur',expected_fields:{offer_ref:'ANG-295'},
+    });
     expect(await (await colleague.request.get(path)).json()).toMatchObject({
       stage:'complete',invoice_ref:'RE-295-Neuer',offer_ref:'ANG-295-Korrektur',
     });

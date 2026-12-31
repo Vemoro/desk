@@ -1,12 +1,15 @@
-import { api, type Row } from './client';
+import { projectFieldConflictResponse } from '../server/project-field-contract';
+import { api, ApiError, type Row } from './client';
 import { noWrite, type Run } from './widgets';
 
 const feedback={
   details:'Projekt gespeichert.',
   reference:'Verweis gespeichert.',
+  billing:'Referenzen gespeichert.',
 };
+type Values=Record<string,string|null>;
 export type ProjectFieldGroup=keyof typeof feedback;
-export type ProjectFieldWriter=(group:ProjectFieldGroup,changes:Record<string,string|null>)=>Promise<boolean>;
+export type ProjectFieldWriter=(group:ProjectFieldGroup,changes:Values,expected:Values)=>Promise<boolean>;
 
 export function applyConfirmedProjectFields(projects:Row[],id:string,before:Row|undefined,confirmed:Record<string,unknown>) {
   const current=projects.find(project=>project.id===id);
@@ -20,7 +23,7 @@ export function applyConfirmedProjectFields(projects:Row[],id:string,before:Row|
 export function projectFieldWriter(projectId:string,run:Run,pending:Map<string,Promise<void>>,
   read:()=>Row|undefined, apply:(before:Row|undefined,values:Record<string,unknown>)=>void,
 ):ProjectFieldWriter {
-  return (group,changes)=>{
+  return (group,changes,expected)=>{
     const key=`${projectId}:${group}`;
     const previous=pending.get(key);
     let release!:()=>void;
@@ -39,7 +42,18 @@ export function projectFieldWriter(projectId:string,run:Run,pending:Map<string,P
       await previous;
       if(!isCurrent()) return noWrite;
       before=read();
-      confirmed=await api<Row>(`projects/${projectId}`,'PATCH',changes);
+      try {
+        confirmed=await api<Row>(`projects/${projectId}`,'PATCH',{...changes,expected_fields:expected});
+      } catch(error) {
+        if(isCurrent() && error instanceof ApiError && error.status===409) {
+          const parsed=projectFieldConflictResponse.safeParse(error.data);
+          if(parsed.success) {
+            const fields=parsed.data.current_fields;
+            apply(before,typeof fields.due==='string' ? {...fields,due:fields.due+'T00:00:00.000Z'} : fields);
+          }
+        }
+        throw error;
+      }
     },feedback[group],{reportInlineError:true,onSaved:()=>{
       apply(before,Object.fromEntries(Object.keys(changes).map(field=>[field,confirmed[field]])));
       finish();
