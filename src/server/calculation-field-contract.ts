@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { calculationLineListEntry, schemas } from './contracts';
 
-const storedCalculationFields=calculationLineListEntry.omit({id:true,project_id:true}).partial();
+const storedCalculationLine=calculationLineListEntry.omit({id:true,project_id:true});
+const storedCalculationFields=storedCalculationLine.partial();
 export const calculationFieldNames=storedCalculationFields.keyof().options;
 export type CalculationFieldValues=z.infer<typeof storedCalculationFields>;
+
+export const calculationLineRemoval=z.strictObject({
+  expected_fields:storedCalculationLine.describe('Zuletzt bestätigte Originalwerte der vollständigen Kalkulationsposition.'),
+});
 
 export const calculationLinePatch=schemas.lines.partial().extend({
   expected_fields:storedCalculationFields.optional().describe('Zuletzt gelesene Originalwerte für genau die gesendeten Positionsfelder.'),

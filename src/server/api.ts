@@ -30,7 +30,7 @@ import { registerIntegrationRoutes } from './api-integration-routes';
 import { readJson } from './request-body';
 import { activityCategory,activityCursor,listProjectActivity,listProjectHistory,timelineCursor } from './project-history';
 import { CalculationFieldsConflict,deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
-import { calculationFieldsConflictResponse,calculationLinePatch } from './calculation-field-contract';
+import { calculationFieldsConflictResponse,calculationLinePatch,calculationLineRemoval } from './calculation-field-contract';
 import { checkedManualCostInput, checkedManualCostResponse, controllingAmountFormat, controllingResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
 import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse, costListHabenLinks, costListResponse } from './contracts';
@@ -110,6 +110,11 @@ action('PATCH','/lines/{id}','Eintrag ändern',calculationLinePatch,({actor,path
   saveCalculationLine(actor.id,fields,path[1],expected_fields),{conflictResponse:calculationFieldsConflictResponse});
 operations.push({method:'DELETE',path:'/lines/{id}',summary:'Kalkulationsposition entfernen',
   run:({actor,path})=>deleteCalculationLine(path[1],actor.id)});
+action('POST','/lines/{id}/remove','Bestätigten Stand einer Kalkulationsposition entfernen',calculationLineRemoval,
+  ({actor,path},input)=>deleteCalculationLine(path[1],actor.id,input.expected_fields),{
+    expectAccount:true,successStatus:200,response:z.strictObject({id}),
+    conflictResponse:calculationFieldsConflictResponse,notFound:'Die Position wurde nicht gefunden.',
+  });
 get('/me','Aktuelles Konto',async ({actor})=>actor);
 action('PATCH','/me/password','Eigenes Passwort ändern',passwordChangeInput,
   ({actor,sessionId,query},input)=>{

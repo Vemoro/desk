@@ -115,6 +115,64 @@ test('Ein veralteter Verkaufspreis bleibt bis zum bewussten Speichern als Entwur
   } finally { await second.close(); }
 });
 
+test('Eine veraltete Löschbestätigung braucht erfolgreich nachgeladene Werte und eine neue Bestätigung',async({page,browser,baseURL})=>{
+  await signIn(page);
+  const project=await createProject(page);
+  const line=await createLine(page,project,'Verkauf Montage','sell',10000);
+  const second=await browser.newContext({baseURL});
+  try {
+    const coworker=await second.newPage();
+    await signIn(coworker,'noah@example.test');
+    await openCalculation(page,project);
+    const row=await editLine(page,line);
+    const trigger=row.getByRole('button',{name:'Position entfernen',exact:true});
+    const dialog=page.getByRole('dialog',{name:'Kalkulationsposition entfernen'});
+    const confirmation=dialog.getByRole('button',{name:'Position entfernen',exact:true});
+    await trigger.press('Enter');
+    await expect(dialog).toHaveAccessibleDescription(/100,00\s€/);
+
+    const headers={Origin:new URL(page.url()).origin};
+    const linePath='/api/v1/lines/'+line.id;
+    expect((await coworker.request.patch(linePath,{headers,data:{unit_cents:12500}})).status()).toBe(200);
+    const held=holdRoute();
+    await page.route('**/api/v1/lines?*',held.resolve,{times:1});
+
+    const removal=()=>page.waitForResponse(response=>response.request().method()==='POST' &&
+      requestPath(response.url())===linePath+'/remove');
+    const rejected=removal();
+    await confirmation.press('Enter');
+    expect((await rejected).status()).toBe(409);
+    const reload=await held.request;
+    await expect(dialog.getByRole('alert')).toContainText('inzwischen geändert');
+    await expect(confirmation).toBeDisabled();
+    await dialog.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
+    await expect(calculation(page)).toBeFocused();
+    await expect(trigger).toBeDisabled();
+    await reload.fulfill({status:503,json:{error:'Prüfausfall'}});
+    const retry=calculation(page).getByRole('button',{name:'Kalkulationspositionen erneut laden',exact:true});
+    await expect(retry).toBeVisible();
+    await expect(trigger).toBeDisabled();
+    await retry.press('Enter');
+    await expect(trigger).toBeEnabled();
+    await expect(row.getByRole('cell',{name:'250,00 €',exact:true})).toBeVisible();
+
+    await page.getByRole('button',{name:'Angebotspositionen exportieren',exact:true}).press('Enter');
+    const offer=page.getByRole('dialog',{name:'Angebotspositionen'});
+    await expect(offer.getByText('125,00 €',{exact:true})).toBeVisible();
+    await expect(offer.getByText('Netto-Summe')).toContainText('250,00 €');
+    await page.keyboard.press('Escape');
+    await expect(offer).toBeHidden();
+
+    await trigger.press('Enter');
+    await expect(dialog).toHaveAccessibleDescription(/125,00\s€/);
+    const accepted=removal();
+    await confirmation.press('Enter');
+    expect((await accepted).status()).toBe(200);
+    await expect(dialog).toBeHidden();
+    await expect(row).toHaveCount(0);
+  } finally { await second.close(); }
+});
+
 test('Parallele Mengen- und Preisänderungen erreichen Controlling und Angebotsvorschau',async({page,browser,baseURL},info)=>{
   await signIn(page);
   const project=await createProject(page);

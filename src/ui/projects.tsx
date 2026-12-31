@@ -1,6 +1,6 @@
 import { Field } from './field';
 import { Activity, useEffect, useId, useRef, useState } from 'react';
-import { api, calendarDate, downloadBlob, euros, isOpenProject, money, name, projectStages, type Row } from './client';
+import { api, ApiError, calendarDate, downloadBlob, euros, isOpenProject, money, name, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import { CalculationAmount, calculationTotals } from './calculation-money';
 import { CalculationLineEditor, calculationLineKinds } from './calculation-line-editor';
@@ -229,6 +229,26 @@ function CalculationTotals({lines}:{lines:Row[]}) {
   </div>;
 }
 
+function calculationRemoval(row:Row,trigger:HTMLButtonElement,accountId:string,reload:()=>void):Confirmation {
+  const {kind,name,quantity,unit_cents}=row;
+  return {
+    actionKey:`lines:${row.id}`,
+    title:'Kalkulationsposition entfernen',
+    description:`„${name}“ wird aus der Kalkulation dieses Projekts entfernt.`,
+    detail:`${kind==='buy'?'Einkauf':'Verkauf'} · Menge ${quantity} · ${euros(unit_cents)} je Einheit netto`,
+    actionLabel:'Position entfernen',danger:true,trigger,
+    submit:async()=>{
+      try {
+        await api(`lines/${row.id}/remove`,'POST',{expected_fields:{kind,name,quantity,unit_cents}},undefined,accountId);
+      } catch(error) {
+        if(error instanceof ApiError && (error.status===409 || error.status===404)) reload();
+        throw error;
+      }
+    },
+    feedback:'Position entfernt.',
+  };
+}
+
 function ProjectCalculation({project,data,lineLoad,calculationAccess,run,runCalculation,accountId,lookup}:ProjectPlanningProps) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const link=lookup?.link;
@@ -258,15 +278,11 @@ function ProjectCalculation({project,data,lineLoad,calculationAccess,run,runCalc
       {lines && <Table numeric={[2,3,4]} headers={['Art','Position','Menge','Einzelpreis','Gesamt','Aktion']} rows={lines.map((row)=>({key:row.id,cells:[
         row.kind==='buy'?'Einkauf':'Verkauf',row.name,row.quantity,euros(row.unit_cents),euros(row.unit_cents*row.quantity),
         <Expand title="Position bearbeiten">
-          <div className="actions"><button type="button" className="danger" onClick={event=>setConfirmation({
-            actionKey:`lines:${row.id}`,
-            title:'Kalkulationsposition entfernen',
-            description:`„${row.name}“ wird aus der Kalkulation dieses Projekts entfernt.`,
-            actionLabel:'Position entfernen',danger:true,
-            trigger:event.currentTarget,
-            submit:()=>api(`lines/${row.id}`,'DELETE'),
-            feedback:'Position entfernt.',
-          })}>Position entfernen</button></div>
+          <div className="actions">
+            <button type="button" className="danger" disabled={lineLoad.status!=='ready'}
+              onClick={event=>setConfirmation(calculationRemoval(row,event.currentTarget,accountId,lineLoad.reload))}>Position entfernen</button>
+            {lineLoad.status!=='ready' && <span className="subtle">Erst nach erfolgreichem Abruf verfügbar.</span>}
+          </div>
           <CalculationLineEditor line={{id:row.id,kind:row.kind,name:row.name,quantity:row.quantity,unit_cents:row.unit_cents}}
             dataVersion={lineLoad.loadedRevision ?? 0} run={runCalculation} refresh={lineLoad.reload}/>
         </Expand>,

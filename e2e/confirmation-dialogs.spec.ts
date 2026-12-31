@@ -33,8 +33,11 @@ test('Kalkulationsposition erst nach einer Bestätigung entfernen',async({page})
   let release!:()=>void;
   const gate=new Promise<void>((resolve)=>{release=resolve;});
   await page.route('**/api/v1/lines?*',route=>route.fulfill({json:removed?[]:[position]}));
-  await page.route('**/api/v1/lines/position',async(route)=>{
-    expect(route.request().method()).toBe('DELETE');
+  await page.route('**/api/v1/lines/position/remove',async(route)=>{
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON()).toEqual({expected_fields:{
+      kind:position.kind,name:position.name,quantity:position.quantity,unit_cents:position.unit_cents,
+    }});
     requests++;
     await gate;
     removed=true;
@@ -127,7 +130,7 @@ for(const status of ['sent','failed','unknown','http'] as const){
 }
 
 for(const scenario of [
-  {name:'Kalkulation',tab:'Ressourcen & Kalkulation',action:'Position entfernen',path:'**/api/v1/lines/position',method:'DELETE',result:{id:position.id},error:'Die Position wurde zwischenzeitlich geändert.'},
+  {name:'Kalkulation',tab:'Ressourcen & Kalkulation',action:'Position entfernen',path:'**/api/v1/lines/position/remove',method:'POST',result:{id:position.id},error:'Die Position wurde zwischenzeitlich geändert.'},
   {name:'Zammad',tab:'Kommunikation',action:'Erneut senden',path:'**/api/v1/projects/projekt/zammad/outgoing/versuch',method:'POST',result:{id:attempt.id,status:'sent'},error:'Mindestens eine Minute warten und den Ticketverlauf erneut prüfen.'},
 ] as const) {
   for(const outcome of ['Erfolg','Konflikt'] as const) {
