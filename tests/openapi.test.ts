@@ -97,6 +97,23 @@ test('OpenAPI beschreibt Konflikte mit Referenzen beim Haben-Angebotsabgleich',a
   expect(byPath.get(conflict+'/required')).toEqual(['error']);
 });
 
+test('OpenAPI beschreibt das Entfernen einer vollständig bestätigten Kalkulationsposition',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const route='/paths/~1lines~1{id}~1remove/post';
+  const input=route+'/requestBody/content/application~1json/schema';
+  expect(byPath.get(input+'/required')).toEqual(['expected_fields']);
+  expect(byPath.get(input+'/properties/expected_fields')).toMatchObject({
+    required:['kind','name','quantity','unit_cents'],additionalProperties:false,
+  });
+  expect(byPath.get(route+'/responses/200/content/application~1json/schema/required')).toEqual(['id']);
+  expect(byPath.has(route+'/responses/404')).toBe(true);
+  expect(byPath.get(route+'/responses/409/content/application~1json/schema/properties/code'))
+    .toMatchObject({const:'calculation_fields_conflict'});
+  expect(byPath.get(route+'/responses/409/content/application~1json/schema/properties/current_fields/required'))
+    .toEqual(['kind','name','quantity','unit_cents']);
+  expect(byPath.has('/paths/~1lines~1{id}/delete')).toBe(true);
+});
+
 test('OpenAPI beschreibt lokale Sendeversuche bei nicht verfügbarem Zammad-Verlauf',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const reply='/paths/~1projects~1{id}~1zammad/get/responses/502/content/application~1json/schema';

@@ -33,6 +33,8 @@ Desk zeigt bis zu zehn passende Aufgaben pro Seite. Mit **Zurück** und **Weiter
 
 Hat jemand dasselbe Positionsfeld inzwischen anders gespeichert, zeigt Desk im Formular den aktuellen Wert, behält deinen Entwurf und lädt die Kalkulation neu. Wähle **Aktuellen Stand als Grundlage verwenden**, prüfe die Eingaben und verwende **Position aktualisieren** erneut, wenn du sie speichern willst.
 
+Mit **Position entfernen** bestätigst du Bezeichnung, Art, Menge und Netto-Einzelpreis. Wurde die Position inzwischen geändert, bleibt sie erhalten. Wähle **Schließen** und prüfe die Werte nach dem erneuten Abruf. **Position entfernen** ist erst nach erfolgreichem Abruf wieder verfügbar. Bei einem Ladefehler hilft **Kalkulationspositionen erneut laden**.
+
 Desk lädt die Positionen dieses Projekts beim Öffnen von **Ressourcen & Kalkulation** oder **Controlling**. Bei einem Ladefehler hilft **Kalkulationspositionen erneut laden**. Bereits angezeigte Planwerte können währenddessen veraltet sein.
 
 Wähle unter **Kalkulation** die Aktion **Positionen aus Projekt übernehmen**. Wähle das **Quellprojekt**, markiere die gewünschten Positionen und prüfe Art, Menge, Netto-Einzelpreis und Gesamtsumme. Desk lädt die Positionen, sobald du die Quelle gewählt hast. Schlägt der Abruf fehl, wähle **Vorschau aktualisieren**. **Ausgewählte Positionen übernehmen** fügt nur diese Zeilen in die Kalkulation des geöffneten Projekts ein. Die übernommenen Positionen lassen sich dort bearbeiten. Das Quellprojekt behält seine eigenen Werte. Verkaufspositionen erscheinen anschließend auch unter **Angebotspositionen exportieren**.
@@ -572,6 +574,8 @@ Wende die Migrationen vor dem [Dienststart](#betrieb) an. `021_task_create_reque
 ### Kalkulationspositionen ändern
 
 Bei `PATCH /api/v1/lines/{id}` kannst du die gespeicherten Werte für genau die gesendeten Felder `kind`, `name`, `quantity` und `unit_cents` als `expected_fields` übergeben. Ein anders geänderter Feldwert führt zu HTTP 409 mit `calculation_fields_conflict` und den betroffenen Werten in `current_fields`. Desk speichert dann keines der gesendeten Felder und ergänzt den Projektverlauf nicht. Ein bereits gespeicherter Zielwert kann erneut bestätigt werden. Aufrufe ohne Ausgangswerte behalten das bisherige Verhalten.
+
+Mit `POST /api/v1/lines/{id}/remove` übergibst du alle vier zuletzt bestätigten Werte als `expected_fields` und erhältst bei Erfolg HTTP 200 mit `id`. Bei einem abweichenden Feld liefert Desk HTTP 409 mit `calculation_fields_conflict` und dem aktuellen Stand in `current_fields`. Die Position und der Projektverlauf bleiben dabei unverändert. Eine fehlende Position ergibt HTTP 404. Der bisherige `DELETE`-Aufruf bleibt für bestehende Schnittstellennutzung verfügbar.
 
 ### Projektstatus ändern
 

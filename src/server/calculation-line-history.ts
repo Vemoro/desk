@@ -21,9 +21,13 @@ export function recordCalculationChanges(query:Query,projectId:string,actorId:st
 }
 
 export class CalculationFieldsConflict extends DeskError {
-  constructor(public readonly currentFields:CalculationFieldValues) {
-    super(409,'Kalkulationsfelder wurden inzwischen geändert.','calculation_fields_conflict');
+  constructor(public readonly currentFields:CalculationFieldValues,message='Kalkulationsfelder wurden inzwischen geändert.') {
+    super(409,message,'calculation_fields_conflict');
   }
+}
+
+async function lockCalculationLine(query:Query,id:string) {
+  return required(await first<CalculationLine>(query,'SELECT * FROM lines WHERE id=$1 FOR UPDATE',[id]));
 }
 
 function checkCalculationFields(prior:CalculationLine,fields:CalculationFieldValues,expected:CalculationFieldValues) {
@@ -41,8 +45,7 @@ export function saveCalculationLine(actorId:string,fields:Partial<Omit<Calculati
     throw new DeskError(400,'Die Projektzuordnung ist nach der Anlage fest.');
   }
   return db.begin(async transaction=>{
-    const prior=id ? required(await first<CalculationLine>(transaction,
-      'SELECT * FROM lines WHERE id=$1 FOR UPDATE',[id])) : undefined;
+    const prior=id ? await lockCalculationLine(transaction,id) : undefined;
     if(prior && expected) checkCalculationFields(prior,fields,expected);
     if(prior && Object.entries(fields).every(([key,value])=>prior[key as keyof CalculationLine]===value)) return prior;
     const saved=await saveCoreRow<CalculationLine>(transaction,'lines',fields,id);
@@ -53,8 +56,15 @@ export function saveCalculationLine(actorId:string,fields:Partial<Omit<Calculati
   });
 }
 
-export function deleteCalculationLine(id:string,actorId:string) {
+export function deleteCalculationLine(id:string,actorId:string,expected?:LineState) {
   return db.begin(async transaction=>{
+    if(expected) {
+      const current=await lockCalculationLine(transaction,id);
+      if(calculationFieldNames.some(name=>expected[name]!==current[name])) {
+        throw new CalculationFieldsConflict(calculationLineState(current),
+          'Die Position wurde inzwischen geändert. Schließe diesen Dialog und prüfe die aktuellen Werte.');
+      }
+    }
     const removed=required(await first<CalculationLine>(transaction,'DELETE FROM lines WHERE id=$1 RETURNING *',[id]));
     await recordCalculationChanges(transaction,removed.project_id,actorId,'deleted',[{
       line_id:removed.id,previous_state:calculationLineState(removed),current_state:null,

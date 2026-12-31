@@ -113,6 +113,36 @@ test('Bedingte Positionsänderungen akzeptieren lesbare Legacy-Werte als Grundla
   expect(await updated.json()).toMatchObject({name:'Aktuell',unit_cents:100000000});
 });
 
+test('Entfernung verlangt den bestätigten Stand und protokolliert nur eine erfolgreiche Löschung',async()=>{
+  const {project,owner}=await fixture();
+  const coworker=await account();
+  const {token:readToken}=await createToken(owner.profile,{label:'Kalkulation lesen',scope:'read'});
+  const line=await addLine(project.id,owner.token);
+  const path=`lines/${line.id}/remove`;
+  const remove=(expected_fields:object,token=owner.token)=>request(path,token,'POST',{expected_fields});
+  const current={kind:'sell',name:'Montage und Abnahme',quantity:3,unit_cents:12500};
+  expect((await request(`lines/${line.id}`,coworker.token,'PATCH',current)).status).toBe(200);
+  for(const field of Object.keys(position) as (keyof typeof position)[]) {
+    const conflict=await remove({...current,[field]:position[field]});
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({code:'calculation_fields_conflict',current_fields:current});
+  }
+  expect((await request(path,owner.token,'POST',{})).status).toBe(400);
+  expect((await remove({kind:'sell'})).status).toBe(400);
+  expect((await remove({...current,quantity:0})).status).toBe(400);
+  expect((await remove({...current,id:line.id})).status).toBe(400);
+  expect((await remove(current,readToken)).status).toBe(403);
+  expect((await activity(project.id,owner.token)).map(event=>event.status)).toEqual(['updated','created']);
+  expect(await (await request(`projects/${project.id}/offer-positions`,owner.token)).json())
+    .toEqual([{name:current.name,quantity:current.quantity,unit_cents:current.unit_cents}]);
+  const attempts=await Promise.all([remove(current),remove(current,coworker.token)]);
+  expect(attempts.map(result=>result.status).sort()).toEqual([200,404]);
+  expect(await attempts.find(result=>result.ok)?.json()).toEqual({id:line.id});
+  const history=await activity(project.id,owner.token);
+  expect(history.map(event=>event.status)).toEqual(['deleted','updated','created']);
+  expect(history[0].calculation_change).toMatchObject({before:current,after:null});
+});
+
 test('Übernahme protokolliert Zielpositionen nur einmal je Vorgangsschlüssel',async()=>{
   const {source,project,owner}=await fixture();
   const line=await addLine(source.id,owner.token);
