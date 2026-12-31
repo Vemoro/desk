@@ -69,7 +69,7 @@ test('Der Projektverlauf zeigt den neuen Status und die ausgelöste Freigabe',as
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Projektstatus: Abgesagt.')).toBeVisible();
   await expect(page.locator('.project-head').getByText('Abgesagt',{exact:true})).toBeVisible();
-  expect(patches).toEqual([{stage:'cancelled'}]);
+  expect(patches).toEqual([{stage:'cancelled',expected_stage:'inquiry'}]);
   expect(await activeBooking()).toBeUndefined();
   await views.getByRole('link',{name:'Verlauf'}).click();
   const rows=page.getByRole('table').getByRole('row');
