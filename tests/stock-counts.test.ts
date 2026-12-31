@@ -138,12 +138,15 @@ test('Cursor setzt den Zählverlauf trotz späterer Zählung in stabiler Reihenf
       : `2026-01-09T10:${String(number).padStart(2,'0')}:00Z`;
     await db.unsafe('UPDATE stock_counts SET created_at=$2 WHERE id=$1',[id,timestamp]);
   }
-  const cursorPage=(anchor:string)=>desk.history(desk.source,'?limit=10&cursor='+anchor).then(entries=>entries.map(entry=>entry.id));
+  const cursorPage=(anchor:string,limit=10)=>desk.history(desk.source,`?limit=${limit}&cursor=${anchor}`).then(entries=>entries.map(entry=>entry.id));
   const first=await cursorPage('start');
   expect(first).toEqual(ids.slice(12).reverse());
   const added=await count(23);
   const middle=await cursorPage(first.at(-1)!);
-  expect(middle).toEqual([...ids.slice(10,12).sort(),...ids.slice(2,10).reverse()]);
+  const [firstTie,secondTie]=ids.slice(10,12).sort();
+  expect(middle).toEqual([firstTie,secondTie,...ids.slice(2,10).reverse()]);
+  expect(await cursorPage(first.at(-1)!,1)).toEqual([firstTie]);
+  expect(await cursorPage(firstTie,1)).toEqual([secondTie]);
   expect(await cursorPage(middle.at(-1)!)).toEqual(ids.slice(0,2).reverse());
   expect(await cursorPage(first.at(-1)!)).toEqual(middle);
   expect((await cursorPage('start'))[0]).toBe(added);

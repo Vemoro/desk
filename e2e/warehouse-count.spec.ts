@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect,test,type Locator,type Page } from '@playwright/test';
+import { expect,test,type Locator,type Page,type Route } from '@playwright/test';
 import type { StockCountEntry,StockCountResult,StockCountState } from '../src/server/stock-count-contracts';
 import { holdRoute,settleResponse,signIn } from './session';
 
@@ -134,7 +134,6 @@ for(const {width,height,theme,phone} of [
       await expect(movement.getByRole('button',{name:'Zählung ansehen',exact:true})).toBeFocused();
     });
 
-
     test('Zählverlauf behält die Seitengrenze bei einer neuen Zählung',async({page})=>{
       await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
       await signIn(page);
@@ -189,22 +188,27 @@ test('Zählverlauf ignoriert verspätete Antworten und erlaubt Wiederholung nach
   const history=await openCountHistory(page,ui,item);
   const location=history.getByRole('combobox',{name:'Lagerort',exact:true});
   const first=holdRoute();
-  let failures=0;
+  const stale:Route[]=[];
+  let failRead=true;
   await page.route('**/api/v1/stock/counts/**/history?*',route=>{
     const routePath=new URL(route.request().url()).pathname;
-    if(routePath===`/api/v1/${path(stocked)}/history`) return first.resolve(route);
-    if(failures++===0) return route.fulfill({status:503,json:{error:'Synthetischer Ladefehler'}});
+    if(routePath===`/api/v1/${path(stocked)}/history`) {
+      stale.push(route);
+      return first.resolve(route);
+    }
+    if(failRead) return route.fulfill({status:503,json:{error:'Synthetischer Ladefehler'}});
     return route.fulfill({json:[]});
   });
   await location.selectOption(stocked.id);
-  const stale=await first.request;
+  await first.request;
   await location.selectOption(empty.id);
   await expect(history.getByRole('alert')).toHaveText('Die Zähldaten konnten nicht geladen werden.');
-  await settleResponse(page,stale,[{
+  await Promise.all(stale.map(route=>settleResponse(page,route,[{
     id:'alter-eintrag',created_at:'2026-01-09T10:00:00Z',physical:0,counted:0,reason:'Verspätete Musterzählung',
-  }]);
+  }])));
   await expect(history.getByText('Begründung: Verspätete Musterzählung')).toHaveCount(0);
   await expect(history.getByRole('alert')).toBeVisible();
+  failRead=false;
   await activate(history.getByRole('button',{name:'Erneut laden',exact:true}));
   await expect(history.getByRole('status')).toContainText('gibt es keine Zählungen');
 });
