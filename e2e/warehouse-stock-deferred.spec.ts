@@ -13,6 +13,13 @@ async function openStock(page:Page) {
   return page.locator('section.panel').filter({has:page.getByRole('heading',{name:'Bestand je Lagerort',exact:true})});
 }
 
+async function create(page:Page,path:string,data:object) {
+  const headers={Origin:new URL(page.url()).origin};
+  const response=await page.request.post('/api/v1/'+path,{headers,data});
+  expect(response.status(),await response.text()).toBe(201);
+  return await response.json() as {id:string};
+}
+
 test('Bestand lädt erst im Lager und sein Fehler bleibt von Projektarbeit und Journal getrennt',async({page})=>{
   const first=holdRoute();
   let requests=0;
@@ -58,19 +65,13 @@ test('Bestand lädt erst im Lager und sein Fehler bleibt von Projektarbeit und J
 test('Eine feste Materialreservierung verändert den Bestand beim nächsten Lagerbesuch',async({page})=>{
   await signIn(page);
   const selectedProject=await projectByName(page,projectName);
-  const headers={Origin:new URL(page.url()).origin};
-  async function create(path:string,data:object) {
-    const response=await page.request.post('/api/v1/'+path,{headers,data});
-    expect(response.status(),await response.text()).toBe(201);
-    return await response.json() as {id:string};
-  }
   const suffix=crypto.randomUUID().slice(0,8);
   const article='Musterkabel '+suffix;
-  const item=await create('items',{name:article,code:'MUSTER-526-'+suffix,kind:'consumable'});
-  const location=await create('locations',{name:'Musterlager '+suffix});
-  await create('movements',{action:'receive',item_id:item.id,location_id:location.id,quantity:6});
+  const item=await create(page,'items',{name:article,code:'MUSTER-526-'+suffix,kind:'consumable'});
+  const location=await create(page,'locations',{name:'Musterlager '+suffix});
+  await create(page,'movements',{action:'receive',item_id:item.id,location_id:location.id,quantity:6});
   const day='2090-06-07';
-  await create('reservations',{project_id:selectedProject.id,item_id:item.id,location_id:location.id,
+  await create(page,'reservations',{project_id:selectedProject.id,item_id:item.id,location_id:location.id,
     quantity:2,starts_at:day+'T09:00:00Z',ends_at:day+'T13:00:00Z'});
   await page.reload();
   await expect(page.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
@@ -90,6 +91,29 @@ test('Eine feste Materialreservierung verändert den Bestand beim nächsten Lage
   await openStock(page);
   await expect(row.locator('[data-label="Reserviert"]')).toHaveText('2');
   await expect(row.locator('[data-label="Frei"]')).toHaveText('4');
+});
+
+test('Neue Artikel und Lagerorte benötigen aktuelle Stammdaten vor dem Export',async({page})=>{
+  await signIn(page);
+  const suffix=crypto.randomUUID().slice(0,8);
+  const article='Neuer Musterartikel '+suffix;
+  const locationName='Neues Musterlager '+suffix;
+  const item=await create(page,'items',{name:article,code:'MUSTER-NEU-'+suffix,kind:'consumable'});
+  const location=await create(page,'locations',{name:locationName});
+  await create(page,'movements',{action:'receive',item_id:item.id,location_id:location.id,quantity:7});
+
+  const panel=await openStock(page);
+  const csv=panel.getByRole('button',{name:'Sichtbaren Bestand als CSV herunterladen',exact:true});
+  const retry=panel.getByRole('button',{name:'Stammdaten aktualisieren',exact:true});
+  await expect(retry).toBeVisible();
+  await expect(csv).toBeDisabled();
+  await expect(panel.getByRole('table')).toHaveCount(0);
+
+  await retry.press('Enter');
+  const row=panel.getByRole('row').filter({hasText:article});
+  await expect(row.getByRole('cell',{name:locationName,exact:true})).toBeVisible();
+  await expect(row.locator('[data-label="Physisch"]')).toHaveText('7');
+  await expect(csv).toBeEnabled();
 });
 
 test('Ein später Bestandsabruf überschreibt nach Ansichts- und Kontowechsel keine neuen Mengen',async({page})=>{
