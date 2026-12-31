@@ -2,7 +2,7 @@ import { Field } from './field';
 import { Activity, useEffect, useId, useRef, useState } from 'react';
 import { api, calendarDate, downloadBlob, euros, isOpenProject, money, name, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
-import { calculationLineCents, formatCalculationTotal } from './calculation-money';
+import { CalculationAmount, calculationTotals } from './calculation-money';
 import { CalculationLineEditor, calculationLineKinds } from './calculation-line-editor';
 import { ConfirmDialog, Expand, Form, options, Panel, Pill, Table, type Confirmation, type Run } from './widgets';
 import { ProjectHistory } from './project-history';
@@ -222,16 +222,10 @@ function Planning(props:ProjectPlanningProps) {
 }
 
 function CalculationTotals({lines}:{lines:Row[]}) {
-  let buy=0n;
-  let sell=0n;
-  for(const line of lines){
-    const cents=calculationLineCents(line.quantity,line.unit_cents);
-    if(line.kind==='buy') buy+=cents;
-    if(line.kind==='sell') sell+=cents;
-  }
+  const {buy,sell}=calculationTotals(lines);
   return <div className="metrics calculation-totals" role="group" aria-label="Kalkulationssummen">
-    <div className="metric"><span>Einkauf netto</span><strong>{formatCalculationTotal(buy)}</strong></div>
-    <div className="metric"><span>Verkauf netto</span><strong>{formatCalculationTotal(sell)}</strong></div>
+    <div className="metric"><span>Einkauf netto</span><strong><CalculationAmount cents={buy}/></strong></div>
+    <div className="metric"><span>Verkauf netto</span><strong><CalculationAmount cents={sell}/></strong></div>
   </div>;
 }
 

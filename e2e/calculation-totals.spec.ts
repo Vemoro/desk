@@ -55,7 +55,7 @@ test('Kalkulationssummen folgen bestätigten Änderungen im geöffneten Projekt'
   await expect(material).toHaveCount(0);
 });
 
-test('Kalkulationssummen sind über mehrere API-Seiten centgenau',async({page})=>{
+test('Kalkulation und Controlling behalten den letzten Cent über Positionsseiten',async({page})=>{
   const id='rechnung';
   const position=(name:string,kind:'buy'|'sell',quantity:number,unit_cents:number,project_id=id)=>
     ({name,kind,quantity,unit_cents,project_id});
@@ -78,6 +78,7 @@ test('Kalkulationssummen sind über mehrere API-Seiten centgenau',async({page})=
     const limit=Number(search.get('limit'));
     return route.fulfill({json:matching.slice(previous+1,previous+1+limit)});
   });
+  await page.route('**/api/v1/costs?*',route=>route.fulfill({json:[]}));
   await signIn(page);
   const panel=await openCalculation(page,'Musterkalkulation');
   const sums=panel.getByRole('group',{name:'Kalkulationssummen'});
@@ -86,4 +87,11 @@ test('Kalkulationssummen sind über mehrere API-Seiten centgenau',async({page})=
   await page.setViewportSize({width:375,height:812});
   await expect(sums).toBeVisible();
   expect(await sums.evaluate(group=>group.scrollWidth<=group.clientWidth)).toBe(true);
+
+  await page.getByRole('link',{name:'Controlling',exact:true}).click();
+  const metrics=page.locator('main > .metrics');
+  await expect(metrics.locator('strong')).toHaveText([
+    '91.000.000.000.000,01 €','0,00 €','-91.000.000.000.000,01 €','71.000.000.000.000,01 €',
+  ]);
+  expect(await metrics.evaluate(group=>group.scrollWidth<=group.clientWidth)).toBe(true);
 });
