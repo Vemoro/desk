@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FocusEvent, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type RefObject } from 'react';
 import { api, ApiError, inventoryLabel, inventoryName, isOpenProject, moment, name, reservationDurationLabel, reservationStages, type Row } from './client';
 import { ReservationLookupNotice, useLinkedReservationRow, type ReservationLookup } from './linked-reservation';
 import { useReservationBatch } from './reservation-batch';
@@ -132,10 +132,22 @@ function staleReservation(error:unknown):error is ApiError {
   return error instanceof ApiError && error.code==='reservation_status_conflict';
 }
 
+const ReservationStatusContext=createContext<{rejected:ReadonlySet<string>;reject:(key:string)=>void}>({
+  rejected:new Set(),reject:()=>{},
+});
+
+export function ReservationStatusProvider({children}:{children:ReactNode}) {
+  const [rejected,setRejected]=useState<ReadonlySet<string>>(()=>new Set());
+  const reject=(key:string)=>setRejected(previous=>previous.has(key)?previous:new Set([...previous,key]));
+  return <ReservationStatusContext value={{rejected,reject}}>{children}</ReservationStatusContext>;
+}
+
 function useReservationStatusAction(row:Row,run:Run) {
-  const [conflict,setConflict]=useState<{status:string;revision:string;message:string}>();
+  const {rejected,reject}=useContext(ReservationStatusContext);
+  const [conflict,setConflict]=useState<{target:'firm'|'released';message:string}>();
   const [refreshing,setRefreshing]=useState(false);
-  const needsRefresh=!row.period_revision || (conflict?.status===row.status && conflict?.revision===row.period_revision);
+  const snapshotKey=`${row.id}:${row.status}:${row.period_revision}`;
+  const needsRefresh=!row.period_revision || rejected.has(snapshotKey);
 
   async function refresh() {
     setRefreshing(true);
@@ -150,7 +162,8 @@ function useReservationStatusAction(row:Row,run:Run) {
       return await api(`reservations/${row.id}`,'PATCH',{status,expected});
     } catch(error) {
       if(staleReservation(error) && isCurrent()) {
-        setConflict({status:expected.status,revision:expected.period_revision,message:error.message});
+        reject(snapshotKey);
+        setConflict({target:status,message:error.message});
         await refresh();
       }
       throw error;
@@ -173,9 +186,17 @@ function ReservationActions({row,resource,location,preparation,canReturn,canBook
   const bookingError=rejection?.revision===row.period_revision ? rejection?.message : undefined;
   const bookingAttempt=useRef(0);
   const errorNotice=useRef<HTMLParagraphElement>(null);
+  const conflictNotice=useRef<HTMLParagraphElement>(null);
+  const bookButton=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
     if(bookingError) errorNotice.current?.scrollIntoView({block:'nearest'});
   },[bookingError]);
+  useLayoutEffect(()=>{
+    const active=document.activeElement;
+    if(conflict?.target==='firm' && (active===document.body || active===bookButton.current)) {
+      conflictNotice.current?.focus();
+    }
+  },[conflict]);
 
   async function book() {
     const attempt=++bookingAttempt.current;
@@ -214,11 +235,13 @@ function ReservationActions({row,resource,location,preparation,canReturn,canBook
     {preparation && <a className="reservation-action-link" href={warehousePreparationHash(preparation,row.project_id,row.id)} aria-describedby={context}>{warehousePreparationLabels[preparation]}</a>}
     {canReturn && <a className="reservation-action-link" href={warehousePreparationHash('return',row.project_id,row.id)} aria-describedby={context}>{warehousePreparationLabels.return}</a>}
     {row.status==='tentative' && canBook && (blocked ? <span className="subtle">Konto gesperrt</span>
-      : <button type="button" aria-describedby={bookingError?`${statusDescription} ${errorId}`:statusDescription} disabled={needsRefresh || refreshing}
+      : <button type="button" ref={bookButton} aria-describedby={bookingError?`${statusDescription} ${errorId}`:statusDescription} disabled={needsRefresh || refreshing}
         onFocus={onFocus} onBlur={onBlur} onClick={book}>Fest reservieren</button>)}
   </RowActions>
     {!released && (conflict || needsRefresh) && <div>
-      <p className="inline-error" id={conflictId} role="alert">{conflict?.message ?? 'Der Reservierungsstand fehlt.'}</p>
+      <p className="inline-error" id={conflictId} ref={conflictNotice} role="alert" tabIndex={-1}>
+        {conflict?.message ?? 'Der angezeigte Reservierungsstand ist veraltet.'}
+      </p>
       {needsRefresh && <button type="button" disabled={refreshing} onFocus={onFocus} onBlur={onBlur} onClick={()=>void refresh()}>
         {refreshing?'Reservierungen werden aktualisiert …':'Reservierungen aktualisieren'}
       </button>}

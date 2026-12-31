@@ -14,6 +14,7 @@ import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
 import { Costs, Settings } from './desk-admin';
 import { WeeklyPlanning } from './weekly-planning';
 import { ConfirmationRequests } from './widgets';
+import { ReservationStatusProvider } from './project-reservations';
 import { PageHeading } from './list-page';
 import { Icon } from './icons';
 import { Navigation, sections, type Section } from './navigation';
@@ -75,7 +76,7 @@ export function Desk() {
   if(person===undefined) return <main className="login"><p>Desk wird geladen …</p></main>;
   if(!person) return <DeskLogin alert={alert} themeButton={themeButton} signIn={signIn}/>;
 
-  return <ConfirmationRequests value={confirmationRequests.current}><div className="frame">
+  return <ConfirmationRequests value={confirmationRequests.current}><ReservationStatusProvider key={session}><div className="frame">
     <SkipLink/>
     <Navigation person={person} section={section} themeButton={themeButton} onNavigate={navigate} onLogout={logout}
       projects={data.projects} contacts={data.contacts} stale={refreshRequired} onSearch={openSearchResult} closeSearch={closeSearch}/>
@@ -114,7 +115,7 @@ export function Desk() {
         <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)}/> :
         <p className="notice" role="status">Die Einstellungen sind der Administration vorbehalten.</p>)}
     </main>
-  </div></ConfirmationRequests>;
+  </div></ReservationStatusProvider></ConfirmationRequests>;
 }
 
 function useDeskCosts(projectId:string|undefined,section:Section,session:number|undefined,revision:number,endSession:(session:number)=>void) {
