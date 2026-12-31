@@ -33,7 +33,7 @@ async function seedMovements(count=201) {
     const ids=Array.from({length:count},(_,index)=>id(index+1));
     const correctionId=ids[beforeCorrection];
     const originalId=id(0);
-    ids[beforeCorrection+1]=originalId;
+    ids[ids.length-1]=originalId;
     const {rows:accounts}=await client.query<{id:string}>(`
       select id from users where email in ('mira@example.test','noah@example.test') order by email`);
     expect(accounts).toHaveLength(2);
@@ -42,7 +42,7 @@ async function seedMovements(count=201) {
       [itemId,itemName,tag+'-M',fillerId,'Musterartikel für weitere Eingänge',tag+'-F']);
     await client.query('insert into locations(id,name) values($1,$2)',[locationId,'Musterlager für Teilkorrektur']);
     await client.query(`insert into movements(id,item_id,location_id,actor_id,action,quantity,created_at,delivery_reference)
-      values($1,$2,$3,$4,'receive',2,$5::timestamptz+interval '100001 microseconds',$6)`,
+      values($1,$2,$3,$4,'receive',2,$5::timestamptz+interval '100000 microseconds',$6)`,
     [originalId,itemId,locationId,mira.id,time,receivedReference]);
     await client.query(`insert into movements(id,item_id,location_id,actor_id,action,quantity,created_at,corrects_movement_id,correction_reason)
       values($1,$2,$3,$4,'correct_receive',1,$5::timestamptz+interval '100002 microseconds',$6,'Beim Eingang nachgezählt')`,
@@ -52,7 +52,7 @@ async function seedMovements(count=201) {
     const fillers=ids.flatMap((id,index)=>id===originalId || id===correctionId ? [] : [{id,earlier:index>beforeCorrection}]);
     await client.query(`insert into movements(id,item_id,location_id,actor_id,action,quantity,created_at)
       select id,$1,$2,$3,'receive',1,$4::timestamptz+
-        case when earlier then interval '100000 microseconds' else interval '100002 microseconds' end
+        case when earlier then interval '100001 microseconds' else interval '100002 microseconds' end
       from jsonb_to_recordset($5::jsonb) as row(id uuid,earlier boolean)`,
     [fillerId,locationId,mira.id,time,JSON.stringify(fillers)]);
     await client.query('commit');
@@ -258,9 +258,33 @@ test('Wareneingang zwischen Bewegungsseiten erhält alle IDs, CSV und die buchba
     expect.soft([...new Set(fixtureIds)],'Exakte PostgreSQL-Reihenfolge über die Seitengrenze').toEqual(data.ids);
     expect(delivered).not.toContain(newReceipt!.id);
 
-    const displayed=await ledger.locator('tbody span[id^="bewegung-"]').evaluateAll(
-      anchors=>anchors.map(anchor=>anchor.id.slice('bewegung-'.length)));
-    expect.soft(displayed.filter(id=>expected.has(id)),'Die Liste enthält jede der 201 Bewegungen genau einmal').toEqual(data.ids);
+    await ledger.getByRole('combobox',{name:'Lagerort filtern'}).selectOption(data.locationId);
+    const pager=ledger.getByRole('navigation',{name:'Seiten der Lagerbewegungen'});
+    const next=pager.getByRole('button',{name:'Weiter'});
+    const previous=pager.getByRole('button',{name:'Zurück'});
+    const displayed:string[]=[];
+    for(const [index,count] of [50,50,50,50,1].entries()) {
+      if(index) {
+        await next.click();
+        await expect(next).toBeFocused();
+      }
+      await expect(pager).toContainText(`Bewegungen ${index*50+1}–${index*50+count} von 201`);
+      await expect(ledger.locator('tbody tr')).toHaveCount(count);
+      displayed.push(...await ledger.locator('tbody span[id^="bewegung-"]').evaluateAll(
+        anchors=>anchors.map(anchor=>anchor.id.slice('bewegung-'.length))));
+    }
+    expect(displayed,'Alle 201 gefilterten Bewegungen erscheinen genau einmal').toEqual(data.ids);
+    const allMatches=await downloadCsv(page,ledger);
+    expect(allMatches.trimEnd().split('\n')).toHaveLength(202);
+    expect(allMatches).toContain(receivedReference);
+    expect(allMatches).not.toContain(newReference);
+    expect(allMatches).not.toContain('Hauptlager');
+    await previous.click();
+    await expect(previous).toBeFocused();
+    const jump=movementRow(ledger,data.correctionId).getByRole('link',{name:/Original vom/});
+    await jump.click();
+    await expect(movementRow(ledger,data.originalId).locator('#bewegung-'+data.originalId)).toBeFocused();
+    await expect(pager).toContainText('Bewegungen 201–201 von 201');
     const original=movementRow(ledger,data.originalId);
     const correction=movementRow(ledger,data.correctionId);
     const search=ledger.getByRole('searchbox',{name:'Lagerbewegungen suchen'});
@@ -298,6 +322,40 @@ test('Wareneingang zwischen Bewegungsseiten erhält alle IDs, CSV und die buchba
   } finally { await data.cleanup(); }
 });
 
+test('Korrekturentwurf und gewählte Seite bleiben beim Blättern und beim Neuabruf erhalten',async({page})=>{
+  const data=await seedMovements();
+  try {
+    await signIn(page);
+    const ledger=await openLedger(page);
+    await ledger.getByRole('combobox',{name:'Lagerort filtern'}).selectOption(data.locationId);
+    const pager=ledger.getByRole('navigation',{name:'Seiten der Lagerbewegungen'});
+    const next=pager.getByRole('button',{name:'Weiter'});
+    const previous=pager.getByRole('button',{name:'Zurück'});
+    for(let i=0;i<4;i++) await next.click();
+    await expect(pager).toContainText('Bewegungen 201–201 von 201');
+    const original=movementRow(ledger,data.originalId);
+    await original.getByRole('button',{name:'Korrigieren',exact:true}).click();
+    await original.getByLabel('Begründung').fill('Menge im Musterlager gezählt');
+    await previous.click();
+    await expect(ledger.locator('tbody tr')).toHaveCount(51);
+    await expect(original).toBeHidden();
+    await next.click();
+    await expect(original.getByLabel('Begründung')).toHaveValue('Menge im Musterlager gezählt');
+
+    const held=holdRoute();
+    await page.route(isMovementPage,held.resolve,{times:1});
+    await submitRemainder(page,original,data.originalId);
+    const firstPage=await held.request;
+    await expect(ledger.getByText('Lagerbewegungen werden geladen …',{exact:false})).toBeVisible();
+    await previous.click();
+    await expect(previous).toBeFocused();
+    const response=await firstPage.fetch();
+    await firstPage.fulfill({response});
+    await expect(pager).toContainText('Bewegungen 151–200 von 202');
+    await expect(previous).toBeFocused();
+    expect(await data.corrections()).toEqual([1,1]);
+  } finally { await data.cleanup(); }
+});
 test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte vollständige Ansicht',async({page})=>{
   const data=await seedMovements();
   try {

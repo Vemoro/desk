@@ -3,7 +3,7 @@ import { downloadBlob, euros, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import { CostReference, costSourceLabel } from './haben-cost-details';
 import { Field } from './field';
-import { CostPages, useCostPages } from './cost-pages';
+import { ListPages, useListPages } from './list-pages';
 import { ListEmpty } from './list-page';
 import type { Data } from './projects';
 import type { ScopedRead } from './scoped-read';
@@ -31,7 +31,7 @@ export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row
   const visibleCosts=costs.filter(row=>
     (!selectedSource || row.source===selectedSource)
     && (!term || [row.reference,row.name].some(value=>value.toLowerCase().includes(term))));
-  const {rows:pageCosts,...pages}=useCostPages(visibleCosts);
+  const {rows:pageCosts,...pages}=useListPages(visibleCosts);
   const {setPage}=pages;
   useEffect(()=>{
     if(costLoad.status!=='ready' || source===selectedSource) return;
@@ -71,7 +71,7 @@ export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row
         {sources.includes('haben-api') && <p className="subtle">Haben liefert gebuchten Aufwand, einschließlich Gegenbuchungen.</p>}
         <ManualCostForm projectId={project.id} run={run}/></div>
       <CostLoadNotice {...costLoad}/>
-      {costLoad.status==='ready' && <><CostPages {...pages} fallback={searchInput}/>
+      {costLoad.status==='ready' && <><ListPages {...pages} label="Belegseiten" countLabel="Belege" fallback={searchInput}/>
       {term && costs.length>0 && !visibleCosts.length
         ? <ListEmpty action={<button type="button" onClick={clearSearch}>Suche leeren</button>}>
           Keine Belege für diese Filter.

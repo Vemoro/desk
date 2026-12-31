@@ -1,5 +1,5 @@
 import { Field } from './field';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { deliveryReferenceError } from '../delivery-reference';
 import { api, downloadBlob, inventoryLabel, inventoryName, moment, movementStages, name, type Row } from './client';
 import { csvFile, csvText } from './csv';
@@ -21,6 +21,8 @@ import { downloadWarehouseStock } from './warehouse-stock-export';
 import { OpenCheckouts } from './warehouse-open-checkouts';
 import type { ReservationLookup } from './linked-reservation';
 import type { WarehousePreparationLink } from './warehouse-preparation-link';
+import { useMovementPages } from './warehouse-journal-navigation';
+import { ListPages } from './list-pages';
 
 type WarehouseProps={data:Data;run:Run;accountId:string;preparationLookup?:ReservationLookup<WarehousePreparationLink>};
 type WarehouseMovementProps=WarehouseProps & {
@@ -143,11 +145,11 @@ function WarehouseStock({data,run,accountId,bookings,prepareReturn,preparationLo
 export const defaultMovementFilters={query:'',kind:'',project:'',location:'',from:'',to:''};
 type MovementFilterValues=typeof defaultMovementFilters;
 
-function MovementFilters({filters,onChange,projects,locations,count,total,invalidRange}:{
+function MovementFilters({filters,onChange,projects,locations,count,total,invalidRange,search}:{
   filters:MovementFilterValues;onChange:(filters:MovementFilterValues)=>void;
   projects:Data['projects'];locations:Data['locations'];count:number;total?:number;invalidRange:boolean;
+  search:React.RefObject<HTMLInputElement|null>;
 }) {
-  const search=useRef<HTMLInputElement>(null);
   const timeZoneId=useId();
   const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -226,21 +228,6 @@ function downloadMovements(rows:Row[],data:Data) {
   ]));
 }
 
-function useCorrectionFocus(movements:Row[],opened:string,writing:string,status:ScopedRead<Row[]>['status']) {
-  const restore=useRef<{id:string;before:Row[]}|undefined>(undefined);
-  useEffect(()=>{
-    const pending=restore.current;
-    if(!pending || opened===pending.id || writing || status==='loading') return;
-    if(status==='ready') restore.current=undefined;
-    const anchor=document.getElementById(`bewegung-${pending.id}`);
-    if(!anchor?.getClientRects().length) return;
-    if(document.activeElement!==document.body && document.activeElement!==anchor) return;
-    const action=movements===pending.before?null:anchor.closest('tr')?.querySelector<HTMLButtonElement>('[data-correction-action]:not(:disabled)');
-    (action??anchor).focus();
-  },[movements,opened,writing,status]);
-  return restore;
-}
-
 function correctionTotals(movements:Row[]) {
   const totals=new Map<string,number>();
   for(const row of movements) {
@@ -278,14 +265,12 @@ function MovementLoadNotice({status,value,reload,savedChange}:ScopedRead<Row[]> 
   </div>;
 }
 
-function MovementOriginal({original,visible}:{original:Row;visible:boolean}) {
+function MovementOriginal({original,visible,showOriginal}:{original:Row;visible:boolean;showOriginal:(id:string)=>void}) {
   const label=`Original vom ${moment(original.created_at)}`;
   if(!visible) return <small>{label}</small>;
   return <small><a href={`#bewegung-${original.id}`} onClick={event=>{
     event.preventDefault();
-    const target=document.getElementById(`bewegung-${original.id}`);
-    target?.focus({preventScroll:true});
-    target?.scrollIntoView({block:'center'});
+    showOriginal(original.id);
   }}>{label}</a></small>;
 }
 
@@ -295,36 +280,38 @@ function WarehouseMovements({data,run,accountId,filters,onFilter,movementLoad,sa
   const [correctionId,setCorrectionId]=useState('');
   const [writingCorrection,setWritingCorrection]=useState('');
   const journal=movementLoad.value ?? emptyMovements;
-  const restoreFocus=useCorrectionFocus(journal,correctionId,writingCorrection,movementLoad.status);
   const correctionProgress=writingCorrection ? `korrektur-laeuft-${writingCorrection}` : undefined;
   const projectsById=new Map(data.projects.map(project=>[project.id,project]));
   const {visibleMovements,invalidRange}=filterMovements(journal,data.items,filters);
-  const visibleMovementIds=new Set(visibleMovements.map(row=>row.id));
-  const progressOutsideRow=Boolean(writingCorrection && !visibleMovementIds.has(writingCorrection));
+  const {rows,search,positions,pages,showOriginal,choice,restore}=useMovementPages(visibleMovements,journal,correctionId,writingCorrection,movementLoad.status);
+  const pageIds=new Set(rows.map(row=>row.id));
+  const progressOutsideRow=Boolean(writingCorrection && !pageIds.has(writingCorrection));
   // Keep an open correction mounted until it closes, including while its row is filtered out.
-  const renderedMovements=journal.filter(row=>visibleMovementIds.has(row.id) || row.id===correctionId);
   const movements=new Map(journal.map(row=>[row.id,row]));
+  const openRow=movements.get(correctionId);
+  const renderedMovements=openRow && !pageIds.has(correctionId) ? [...rows,openRow] : rows;
   const corrected=correctionTotals(journal);
   return <Panel title="Lagerbewegungen" action={<button type="button" disabled={!visibleMovements.length}
     onClick={()=>downloadMovements(visibleMovements,data)}>CSV herunterladen</button>}>
       <div className="panel-body">
-          <MovementFilters filters={filters} onChange={onFilter} projects={data.projects} locations={data.locations}
+        <MovementFilters filters={filters} search={search} onChange={next=>{pages.setPage(0);onFilter(next);}} projects={data.projects} locations={data.locations}
           count={visibleMovements.length} total={movementLoad.value?.length} invalidRange={invalidRange}/>
         <MovementLoadNotice {...movementLoad} savedChange={savedChange}/>
         {progressOutsideRow && <p id={correctionProgress} className="subtle" role="status">Eine ausgeblendete Korrektur wird noch gebucht.</p>}
       </div>
+      <ListPages {...pages} fallback={search} label="Seiten der Lagerbewegungen" countLabel="Bewegungen"/>
       {renderedMovements.length > 0 && <Table numeric={[5]} hidden={visibleMovements.length===0}
       headers={['Zeitpunkt','Bewegung','Artikel','Lagerort','Projekt','Menge','Lieferschein','Erfasst durch','Aktion']}
       rows={renderedMovements.map(row=>{
-          const linkedProject=projectsById.get(row.project_id);
+        const linkedProject=projectsById.get(row.project_id);
         const remaining=row.quantity-(corrected.get(row.id) ?? 0);
         const original=movements.get(row.corrects_movement_id);
         const correctable=['receive','consume'].includes(row.action);
         const correctionScope=`movements:${accountId}:correction:${row.id}`;
-        return {key:row.id,hidden:!visibleMovementIds.has(row.id),cells:[
+        return {key:row.id,hidden:!pageIds.has(row.id),cells:[
           <span id={`bewegung-${row.id}`} tabIndex={-1}>{moment(row.created_at)}</span>,
           <div><span>{movementStages[row.action]}</span>
-            {original && <MovementOriginal original={original} visible={visibleMovementIds.has(original.id)}/>}
+            {original && <MovementOriginal original={original} visible={positions.has(original.id)} showOriginal={showOriginal}/>}
             {row.transfer_location_id && <small>{row.action==='transfer_out'?'Nach':'Aus'} {name(data.locations,row.transfer_location_id)}</small>}
             {row.correction_reason && <small>{row.correction_reason}</small>}</div>,
           <span id={`artikel-bewegung-${row.id}`}>{inventoryName(data.items,row.item_id)}</span>,name(data.locations,row.location_id),
@@ -347,12 +334,13 @@ function WarehouseMovements({data,run,accountId,filters,onFilter,movementLoad,sa
                 {name:'quantity',label:'Korrekturmenge',type:'number',required:true,min:1,max:remaining,value:1},
                 {name:'reason',label:'Begründung',type:'textarea',required:true},
               ]} submit={async (input,key)=>{
+                const choiceBeforeSave=choice.current;
                 setWritingCorrection(row.id);
                 try {
                   const saved=await run(()=>api(`movements/${row.id}/corrections`,'POST',
                     {quantity:Number(input.quantity),reason:input.reason},key),'Korrektur gebucht.',{reportWriteRejection:true});
                   if(saved) {
-                    restoreFocus.current={id:row.id,before:journal};
+                    restore.current={id:row.id,before:journal,choice:choiceBeforeSave};
                     setCorrectionId(current=>current===row.id?'':current);
                   }
                   return saved;

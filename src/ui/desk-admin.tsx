@@ -1,6 +1,6 @@
 import { Field } from './field';
 import { CostImport } from './cost-import';
-import { CostPages, useCostPages } from './cost-pages';
+import { ListPages, useListPages } from './list-pages';
 import { ListEmpty } from './list-page';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, euros, type Row } from './client';
@@ -36,7 +36,7 @@ export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLo
     && (!source || row.source===source)
     && (!assignment || Boolean(stateFor(row).project_id)===(assignment==='assigned')));
   const filterActive=Boolean(term || source || assignment);
-  const {rows:pageCosts,...pages}=useCostPages(visibleCosts);
+  const {rows:pageCosts,...pages}=useListPages(visibleCosts);
 
   function resetFilters() {
     setQuery('');
@@ -75,7 +75,7 @@ export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLo
         }} onDismiss={()=>{dismiss(row.id);assignmentFilter.current?.focus();}}/>
     </div>;
   })}
-  <CostPages {...pages} fallback={assignmentFilter} saving={savingAssignments>0} loading={stale}/>
+  <ListPages {...pages} label="Belegseiten" countLabel="Belege" fallback={assignmentFilter} savingLabel={savingAssignments>0?'Zuordnung wird gespeichert':undefined} loading={stale}/>
   {pageCosts.length ? <Table numeric={[3]} headers={['Beleg','Bezeichnung','Quelle','Netto','Kostenstelle','Projektzuordnung']} rows={pageCosts.map(row=>({key:row.id,cells:[
     <CostReference row={row} run={run}/>,row.name,costSourceLabel(row.source),euros(row.cents),
     <span className="cost-center-value">{row.cost_center?.trim() ? row.cost_center : '–'}</span>,
