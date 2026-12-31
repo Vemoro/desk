@@ -23,7 +23,9 @@ export async function loadCalculationLines() {
     left.kind.localeCompare(right.kind,'de-DE') || compareNames(left,right));
 }
 
-export async function loadActualCosts(signal?:AbortSignal) {
-  return (await loadCursorList<ActualCost>('costs',listLabels.costs,{include:'haben-links'},'id',signal)).sort((left,right)=>
+export async function loadActualCosts(signal?:AbortSignal,projectId?:string) {
+  const query:Record<string,string>={include:'haben-links'};
+  if(projectId!==undefined) query.project_id=projectId;
+  return (await loadCursorList<ActualCost>('costs',listLabels.costs,query,'id',signal)).sort((left,right)=>
     Number(Boolean(left.project_id))-Number(Boolean(right.project_id)) || compareNames(left,right));
 }

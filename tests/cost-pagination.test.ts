@@ -15,6 +15,57 @@ type Cost = {
 const endpoint='http://desk.local/api/v1/costs';
 const costId=(index:number)=>`ffffffff-ffff-4fff-bfff-${String(index).padStart(12,'0')}`;
 
+test('Projektfilter begrenzt Belegseiten vor dem Cursor und meldet unbekannte Projekte',async()=>{
+  const origin=process.env.DESK_ORIGIN || 'http://desk.local';
+  const email=`${crypto.randomUUID()}@example.test`;
+  const password='muster-test-passwort';
+  const member=required(await createAccount({role:'member',name:'Muster Projektleitung',email,password}));
+  const contact=crypto.randomUUID();
+  const project=crypto.randomUUID();
+  const other=crypto.randomUUID();
+  const source=`muster-projektbelege-${crypto.randomUUID()}`;
+  try {
+    const session=await handle(new Request(origin+'/api/v1/login',{
+      method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},
+      body:JSON.stringify({email,password}),
+    }));
+    expect(session.status).toBe(200);
+    const cookie=session.headers.get('set-cookie')!.split(';')[0];
+    const request=(filter:string,query='',authenticated=true)=>handle(new Request(
+      `${origin}/api/v1/costs?project_id=${filter}${query}`,{headers:authenticated?{Cookie:cookie}:{}}));
+    await db.unsafe('INSERT INTO contacts(id,name) VALUES($1,$2)',[contact,'Muster Auftragsservice']);
+    await db.unsafe('INSERT INTO projects(id,name,contact_id) VALUES($1,$2,$3),($4,$5,$3)',
+      [project,'Büroinstallation',contact,other,'Veranstaltungsbetreuung']);
+    expect((await request(project,'',false)).status).toBe(401);
+    expect((await request('ungültig')).status).toBe(400);
+    expect((await request(crypto.randomUUID())).status).toBe(404);
+    const empty=await request(other);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual([]);
+    await db.unsafe(`INSERT INTO costs(project_id,source,reference,name,cents)
+      SELECT CASE WHEN n<=3 THEN $1::uuid WHEN n%2=0 THEN $2::uuid END,$3,n::text,
+        'Materialbeleg ' || n,CASE WHEN n=2 THEN -500 ELSE 1000 END
+      FROM generate_series(1,1700) AS n`,[project,other,source]);
+    const first=await request(project,'&limit=2&cursor=start&include=haben-links');
+    expect(first.status).toBe(200);
+    const firstPage=await first.json() as Cost[];
+    expect(firstPage).toHaveLength(2);
+    await db.unsafe('UPDATE costs SET project_id=NULL WHERE id=$1',[firstPage[0].id]);
+    const secondPage=await (await request(project,`&limit=2&include=haben-links&cursor=${firstPage[1].id}`)).json() as Cost[];
+    expect(secondPage).toHaveLength(1);
+    const entries=[...firstPage,...secondPage];
+    expect(entries.map(cost=>cost.reference).sort()).toEqual(['1','2','3']);
+    expect(entries.every(cost=>cost.project_id===project && cost.haben_linked===false)).toBe(true);
+    expect(entries.find(cost=>cost.reference==='2')?.cents).toBe(-500);
+    expect((await (await request(project,'&offset=1')).json()) as Cost[]).toHaveLength(1);
+  } finally {
+    await db.unsafe('DELETE FROM costs WHERE source=$1',[source]);
+    await db.unsafe('DELETE FROM projects WHERE id IN ($1,$2)',[project,other]);
+    await db.unsafe('DELETE FROM contacts WHERE id=$1',[contact]);
+    await db.unsafe('DELETE FROM users WHERE id=$1',[member.id]);
+  }
+});
+
 test('Ist-Kosten-Cursor findet alle Belege nach einer neuen Zuordnung an der Seitengrenze',async()=>{
   const account=required(await createAccount({role:'admin',name:'Muster Controllingteam',
     email:`${crypto.randomUUID()}@example.test`,password:'muster-test-passwort'}));

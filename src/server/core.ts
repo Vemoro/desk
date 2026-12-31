@@ -11,7 +11,7 @@ import { contactFieldNames, taskFieldNames, type ContactFieldValues, type TaskFi
 import { protectGeneralCostImport, protectHabenCostAssignment } from './haben-cost-mode';
 
 export type Collection = keyof typeof schemas;
-export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'|'items'|'locations'> | 'costs';
+export type CursorCollection = Extract<Collection,'contacts'|'projects'|'lines'|'items'|'locations'>;
 type Stage = typeof stages[number];
 export type Project = {
   id: string; name: string; stage: Stage; offer_ref: string; invoice_ref: string;
@@ -38,9 +38,8 @@ export async function listCore(table: Collection, limit: number, offset: number)
   return rows(db, `SELECT ${selected[table]} FROM ${table} ORDER BY ${table === 'lines' ? 'kind,name' : 'name'},id LIMIT $1 OFFSET $2`, [limit, offset]);
 }
 
-export async function listCoreById(table:CursorCollection,limit:number,cursor:string,includeHabenLinks=false) {
-  const columns=table==='costs' && includeHabenLinks ? costsWithHabenLinks : selected[table];
-  const selection=`SELECT ${columns} FROM ${table}`;
+export async function listCoreById(table:CursorCollection,limit:number,cursor:string) {
+  const selection=`SELECT ${selected[table]} FROM ${table}`;
   if(cursor==='start') return rows(db,`${selection} ORDER BY id LIMIT $1`,[limit]);
   return rows(db,`${selection} WHERE id>$1 ORDER BY id LIMIT $2`,[cursor,limit]);
 }
@@ -336,8 +335,20 @@ export async function assignCost(id:string,project:string|null,expected?:CostAss
   });
 }
 
-export async function listCosts(limit: number, offset: number, includeHabenLinks=false) {
-  return rows(db, `SELECT ${includeHabenLinks ? costsWithHabenLinks : selected.costs} FROM costs ORDER BY (project_id IS NULL) DESC,name,id LIMIT $1 OFFSET $2`, [limit, offset]);
+export async function listCosts({limit,offset,cursor,includeHabenLinks,projectId}:{
+  limit:number;offset:number;cursor?:string;includeHabenLinks:boolean;projectId?:string;
+}) {
+  const parameters:(string|number)[]=[limit,offset];
+  const filters:string[]=[];
+  if(projectId!==undefined) {
+    await getProject(projectId);
+    filters.push(`project_id=$${parameters.push(projectId)}`);
+  }
+  if(cursor!==undefined && cursor!=='start') filters.push(`id>$${parameters.push(cursor)}`);
+  const where=filters.length ? 'WHERE '+filters.join(' AND ') : '';
+  const order=cursor===undefined ? '(project_id IS NULL) DESC,name,id' : 'id';
+  return rows(db,`SELECT ${includeHabenLinks ? costsWithHabenLinks : selected.costs}
+    FROM costs ${where} ORDER BY ${order} LIMIT $1 OFFSET $2`,parameters);
 }
 
 export async function costImportPreview(query:Query,entries:CostImportKey[]) {

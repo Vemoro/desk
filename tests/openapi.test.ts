@@ -270,7 +270,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         ...(['contacts','projects','projects~1{id}~1timeline','projects~1{id}~1activity','lines','costs','reservations','planning~1reservations','movements','items','locations'].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
-        ...(operation[1]==='costs' ? [expect.objectContaining({name:'include',required:false})] : []),
+        ...(operation[1]==='costs' ? ['include','project_id'].map(name=>expect.objectContaining({name,required:false})) : []),
         ...(operation[1]==='projects~1{id}~1activity' ? [expect.objectContaining({name:'category',required:false})] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
         expect.objectContaining({name:'offset',schema:{type:'integer',minimum:0,maximum:1_000_000,default:0}}),
@@ -392,6 +392,12 @@ test('OpenAPI beschreibt den Cursor und optionale Haben-Bezüge in der Ist-Koste
   const include=parameters.find(parameter=>parameter.name==='include');
   expect(include?.required).toBe(false);
   expect(schemas.compile(include!.schema)('haben-links')).toBe(true);
+  const projectFilter=parameters.find(parameter=>parameter.name==='project_id');
+  expect(projectFilter?.required).toBe(false);
+  const validProject=schemas.compile(projectFilter!.schema);
+  expect(validProject(crypto.randomUUID())).toBe(true);
+  expect(validProject('unbekannt')).toBe(false);
+  expect(byPath.get('/paths/~1costs/get/responses/404/description')).toBe('Projekt nicht gefunden.');
   expect(valid([{...cost,haben_linked:true}])).toBe(true);
   expect(valid([{...cost,haben_linked:'true'}])).toBe(false);
   expect(valid([{...cost,cents:'500'}])).toBe(false);

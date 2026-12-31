@@ -48,7 +48,7 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
         expire(session);
         return;
       }
-      setRead(previous=>({...key,status:'error',value:previous?.session===session ? previous.value : undefined}));
+      setRead(previous=>({...key,status:'error',value:previous?.session===session && previous.scope===scope ? previous.value : undefined}));
     });
     return ()=>{
       stopObserving();
@@ -56,7 +56,8 @@ export function useCostLoad<T>(load:(signal:AbortSignal)=>Promise<T>,session:num
     };
   },[load,session,scope,revision,attempt]);
 
-  const current=read && read.session===session && read.scope===scope && read.revision===revision && read.attempt===attempt;
-  return {status:current?read.status:'loading',value:read && read.session===session?read.value:undefined,
+  const scoped=read?.session===session && read?.scope===scope ? read : undefined;
+  const current=scoped && scoped.revision===revision && scoped.attempt===attempt;
+  return {status:current?scoped.status:'loading',value:scoped?.value,
     reload:()=>setAttempt(previous=>previous+1)};
 }

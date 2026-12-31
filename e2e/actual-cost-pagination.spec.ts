@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { expect,test,type Page,type Route } from '@playwright/test';
 import pg from 'pg';
-import { project,signIn } from './session';
+import { holdRoute,project,signIn } from './session';
 
 const costsPath='/api/v1/costs';
 const pageSize=200;
 type Cost={id:string;project_id:string|null;source:string;reference:string;name:string;cents:number};
 
-async function seedCosts(planned=30_000) {
+async function seedCosts({planned=30_000,extraProjectCosts=0,targetSource='haben-export'}={}) {
   const database=process.env.DATABASE_URL;
   if(!database || !new URL(database).pathname.endsWith('_demo')) {
     throw new Error('Der Browserfall benötigt eine isolierte DATABASE_URL mit Endung _demo.');
@@ -16,12 +16,13 @@ async function seedCosts(planned=30_000) {
   const contactId=crypto.randomUUID();
   const projectId=crypto.randomUUID();
   const otherId=crypto.randomUUID();
+  const emptyId=crypto.randomUUID();
   const tag=projectId.slice(0,8);
   const projectName='Musterinstallation '+tag;
   const marker='000 Musterauftrag '+tag+' ';
   const prefix='PAG-'+tag+'-';
   const labels=['001','002 Ähre','002 Ähre','002 apfel','002 Büro'];
-  const target:Cost={id:crypto.randomUUID(),project_id:projectId,source:'haben-export',
+  const target:Cost={id:crypto.randomUUID(),project_id:projectId,source:targetSource,
     reference:prefix+'RE',name:marker+'Abrechnung Montage',cents:50_000};
   const costs:Cost[]=[];
   await client.connect();
@@ -37,9 +38,13 @@ async function seedCosts(planned=30_000) {
       source:index===3?'manual':'haben-export',reference:prefix+String(index+1),
       name:marker+'Materialbeleg '+(labels[index] ?? String(index+1).padStart(3,'0')),cents:1000,
     })),target);
+    costs.push(...Array.from({length:extraProjectCosts},(_,index)=>({
+      id:crypto.randomUUID(),project_id:projectId,source:'manual',reference:prefix+'E-'+index,
+      name:marker+'Sammelbeleg '+index,cents:0,
+    })));
     await client.query('insert into contacts (id,name) values ($1,$2)',[contactId,'Musterkontakt '+tag]);
-    await client.query('insert into projects (id,name,contact_id) values ($1,$2,$3),($4,$5,$3)',
-      [projectId,projectName,contactId,otherId,'Anderes Musterprojekt '+tag]);
+    await client.query('insert into projects (id,name,contact_id) values ($1,$2,$3),($4,$5,$3),($6,$7,$3)',
+      [projectId,projectName,contactId,otherId,'Anderes Musterprojekt '+tag,emptyId,'Belegloses Musterprojekt '+tag]);
     await client.query("insert into lines (project_id,kind,name,quantity,unit_cents) values ($1,'buy','Montage',1,$2)",[projectId,planned]);
     await client.query('insert into costs (id,project_id,source,reference,name,cents) '
       +'select id,project_id,source,reference,name,cents from jsonb_to_recordset($1::jsonb) '
@@ -50,12 +55,12 @@ async function seedCosts(planned=30_000) {
     throw error;
   }
   return {
-    costs,target,marker,projectId,projectName,otherId,
+    costs,target,marker,projectId,projectName,otherId,emptyId,
     async cleanup() {
       try {
         await client.query('delete from costs where id=any($1::uuid[])',[costs.map(cost=>cost.id)]);
         await client.query('delete from lines where project_id=$1',[projectId]);
-        await client.query('delete from projects where id=any($1::uuid[])',[[projectId,otherId]]);
+        await client.query('delete from projects where id=any($1::uuid[])',[[projectId,otherId,emptyId]]);
         await client.query('delete from contacts where id=$1',[contactId]);
       } finally { await client.end(); }
     },
@@ -149,6 +154,14 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
     await expect.soft(global.getByRole('combobox',{name:'Projekt für '+data.target.reference,exact:true}))
       .toHaveValue(data.projectName,{timeout:1000});
 
+    const projectPages:Cost[][]=[];
+    await page.route(isCostPage,async route=>{
+      expect(new URL(route.request().url()).searchParams.get('project_id')).toBe(data.projectId);
+      const response=await route.fetch();
+      expect(response.ok(),await response.text()).toBe(true);
+      projectPages.push(await response.json() as Cost[]);
+      await route.fulfill({response});
+    });
     await project(page,data.projectName);
     await page.getByRole('link',{name:'Controlling',exact:true}).click();
     await expect(metric(page,'Einkauf geplant')).toHaveText('300,00 €');
@@ -160,6 +173,7 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
     await expect.soft(panel.locator('.cost-subtotal')).toHaveText('500,00 €',{timeout:1000});
     const download=panel.getByRole('button',{name:'Ist-Kosten der Auswahl als CSV herunterladen',exact:true});
     await expect(download).toBeEnabled({timeout:1500});
+    expect(projectPages).toEqual([[expect.objectContaining(data.target)]]);
     const downloaded=page.waitForEvent('download');
     await download.click();
     expect(await readFile((await (await downloaded).path())!,'utf8')).toBe(
@@ -169,8 +183,8 @@ test('Zuordnung zwischen Belegseiten erhält Ist-Kosten, Teilsumme und CSV',asyn
   } finally { await data.cleanup(); }
 });
 
-test('Fehler auf einer Belegfolgeseite zeigt keine Teilsumme und erlaubt erneutes Laden',async({page})=>{
-  const data=await seedCosts(10_000);
+test('Projektbelege bleiben nach Seitenfehler, Wiederholung und neuer Zuordnung konsistent',async({page,baseURL})=>{
+  const data=await seedCosts({planned:10_000,extraProjectCosts:200});
   try {
     await signIn(page);
     await page.route(isCostPage,route=>isFirstPage(route)
@@ -189,9 +203,73 @@ test('Fehler auf einer Belegfolgeseite zeigt keine Teilsumme und erlaubt erneute
     await panel.getByRole('button',{name:'Ist-Kosten erneut laden'}).click();
     await expect(metric(page,'Ist-Kosten')).toHaveText('500,00 €');
     await expect(metric(page,'Abweichung')).toHaveText('400,00 €');
+    await expect(panel.getByRole('navigation',{name:'Belegseiten'})).toContainText('Belege 1–50 von 201');
+    await panel.getByLabel('Kostenquelle filtern').selectOption('haben-export');
+    await panel.getByRole('searchbox',{name:'Belege suchen'}).fill(data.target.reference);
     await expect(panel.locator('tbody tr')).toHaveCount(1);
+    await expect(panel.locator('.cost-subtotal')).toHaveText('500,00 €');
     const downloading=page.waitForEvent('download');
     await download.click();
     expect(await readFile((await (await downloading).path())!,'utf8')).toContain(data.target.reference);
+
+    const assigned=await page.request.patch(costsPath+'/'+data.target.id,{
+      headers:{Origin:new URL(baseURL!).origin},
+      data:{project_id:data.otherId,expected_assignment:{project_id:data.projectId,auto_assignment_blocked:false}},
+    });
+    expect(assigned.ok(),await assigned.text()).toBe(true);
+    await page.reload();
+    await expect(metric(page,'Ist-Kosten')).toHaveText('0,00 €');
+    await expect(panel.getByRole('navigation',{name:'Belegseiten'})).toContainText('Belege 1–50 von 200');
+    await expect(panel.locator('option[value="haben-export"]')).toHaveCount(0);
+  } finally { await data.cleanup(); }
+});
+
+test('Projektwechsel blendet frühere Belegquellen und Haben-Hinweise sofort aus',async({page})=>{
+  const data=await seedCosts({targetSource:'haben-api'});
+  const firstHash=`#projects/${data.projectId}/finance`;
+  const emptyHash=`#projects/${data.emptyId}/finance`;
+  const navigate=(hash:string)=>page.evaluate(value=>{location.hash=value;},hash);
+  const inProject=(projectId:string)=>(url:URL)=>isCostPage(url) && url.searchParams.get('project_id')===projectId;
+  try {
+    await signIn(page);
+    await navigate(firstHash);
+    const panel=controlling(page);
+    const habenHint=panel.getByText('Haben liefert gebuchten Aufwand, einschließlich Gegenbuchungen.');
+    const habenOption=panel.locator('option[value="haben-api"]');
+    await expect(habenHint).toBeVisible();
+    await expect(habenOption).toHaveCount(1);
+
+    const held=holdRoute();
+    await page.route(inProject(data.emptyId),held.resolve,{times:1});
+    await navigate(emptyHash);
+    const pending=await held.request;
+    await expect(panel.getByText('Ist-Kosten werden geladen …')).toBeVisible();
+    await expect(habenHint).toHaveCount(0);
+    await expect(habenOption).toHaveCount(0);
+    await pending.fulfill({status:503,json:{error:'Musterfehler beim Projektwechsel'}});
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await expect(habenHint).toHaveCount(0);
+    await expect(habenOption).toHaveCount(0);
+    await panel.getByRole('button',{name:'Ist-Kosten erneut laden'}).click();
+    await expect(metric(page,'Ist-Kosten')).toHaveText('0,00 €');
+
+    const late=holdRoute();
+    await page.route(inProject(data.projectId),late.resolve,{times:1});
+    await navigate(firstHash);
+    const previous=await late.request;
+    const finished=Promise.race([
+      page.waitForEvent('requestfinished',request=>request===previous.request()),
+      page.waitForEvent('requestfailed',request=>request===previous.request()),
+    ]);
+    await navigate(emptyHash);
+    await expect(metric(page,'Ist-Kosten')).toHaveText('0,00 €');
+    const delivered=await previous.fulfill({json:[data.target]}).then(()=>true,()=>false);
+    const request=await finished;
+    if(!delivered) expect(request.failure()?.errorText).toContain('ERR_ABORTED');
+    await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+    await expect(metric(page,'Ist-Kosten')).toHaveText('0,00 €');
+    await expect(habenHint).toHaveCount(0);
+    await expect(panel.locator('tbody tr')).toHaveCount(0);
+    await expect(panel.getByRole('button',{name:'Ist-Kosten der Auswahl als CSV herunterladen'})).toBeDisabled();
   } finally { await data.cleanup(); }
 });
