@@ -79,7 +79,14 @@ test('Ein veralteter Verkaufspreis bleibt bis zum bewussten Speichern als Entwur
     const headers={Origin:new URL(page.url()).origin};
     const setPrice=(unit_cents:number)=>coworker.request.patch('/api/v1/lines/'+line.id,{headers,data:{unit_cents}});
     expect((await setPrice(12500)).ok()).toBe(true);
-    const conflict=await saveLine(page,row,line,409);
+    const held=holdRoute();
+    await page.route('**/api/v1/lines/'+line.id,held.resolve,{times:1});
+    const result=saveLine(page,row,line,409);
+    const route=await held.request;
+    const quantity=row.getByLabel('Menge');
+    await quantity.focus();
+    await route.fulfill({response:await route.fetch()});
+    const conflict=await result;
     expect(conflict.patch).toEqual({unit_cents:11000,expected_fields:{unit_cents:10000}});
     expect(conflict.fields).toMatchObject({code:'calculation_fields_conflict',current_fields:{unit_cents:12500}});
     await expect(price).toHaveValue('110,00');
@@ -90,8 +97,8 @@ test('Ein veralteter Verkaufspreis bleibt bis zum bewussten Speichern als Entwur
 
     const adopt=row.getByRole('button',{name:'Aktuellen Stand als Grundlage verwenden',exact:true});
     await expect(saveButton(row)).toBeDisabled();
-    await expect(adopt).toBeFocused();
-    await page.keyboard.press('Enter');
+    await expect(quantity).toBeFocused();
+    await adopt.press('Enter');
     await expect(saveButton(row)).toBeFocused();
     expect(await savedPrice()).toEqual([{name:line.name,quantity:2,unit_cents:12500}]);
 

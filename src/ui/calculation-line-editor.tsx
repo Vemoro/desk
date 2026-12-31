@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { calculationFieldsConflictResponse, type CalculationFieldValues } from '../server/calculation-field-contract';
 import { api, ApiError, euros, money } from './client';
 import { Form } from './form';
@@ -125,7 +125,7 @@ export function CalculationLineEditor({line,dataVersion,run,refresh}:{line:Line;
     {...fieldControl('quantity'),type:'number',min:1},
     fieldControl('unit'),
   ]} submit={submit} submitButtonRef={submitButton} submitBlockedBy={conflict?conflictId:undefined} revealError>
-    {conflict && <CalculationConflict id={conflictId} values={conflict} adopt={adopt}/>}
+    {conflict && <CalculationConflict id={conflictId} values={conflict} adopt={adopt} submitButton={submitButton}/>}
   </Form>;
 }
 
@@ -135,12 +135,14 @@ function conflictValue(field:LineField,value:LineValue) {
   return String(value);
 }
 
-function CalculationConflict({id,values,adopt}:{id:string;values:CalculationFieldValues;adopt:()=>void}) {
+function CalculationConflict({id,values,adopt,submitButton}:{
+  id:string;values:CalculationFieldValues;adopt:()=>void;submitButton:RefObject<HTMLButtonElement|null>;
+}) {
   const accept=useRef<HTMLButtonElement>(null);
   useLayoutEffect(()=>{
     const active=document.activeElement;
-    if(active===document.body || accept.current?.form?.contains(active)) accept.current?.focus();
-  },[]);
+    if(active===document.body || active===submitButton.current) accept.current?.focus();
+  },[submitButton]);
   return <>
     <div id={id} role="alert" className="inline-error wide project-edit-conflict">
       <p>Kalkulationsfelder wurden inzwischen geändert. Dein Entwurf bleibt erhalten.</p>
