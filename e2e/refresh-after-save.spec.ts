@@ -125,7 +125,7 @@ test('Ein fehlgeschlagener neuerer Leseabruf hält die bestätigte Speicherung s
     if(route.request().method()==='POST' && response.ok()) writes++;
     await route.fulfill({response});
   });
-  await page.route('**/api/v1/stock',route=>{
+  await page.route('**/api/v1/tasks/kanban',route=>{
     if(!writes) return route.continue();
     readsAfterWrite++;
     if(readsAfterWrite===1){holdFirst(route);return;}

@@ -8,13 +8,13 @@ import type { Person } from './navigation';
 import { applyConfirmedProjectFields, projectFieldWriter } from './project-field-write';
 import { noWrite, type Run } from './widgets';
 
-const collections = ['contacts','projects','tasks','users','reservations','locations','items','stock'] as const;
+const collections = ['contacts','projects','tasks','users','reservations','locations','items'] as const;
 const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknown as Data;
 
 function loadCollection(collection:typeof collections[number]) {
   if(collection==='reservations') return loadReservations();
   if(collection==='tasks') return api<Row[]>('tasks/kanban');
-  if(collection==='users' || collection==='stock') return api<Row[]>(collection);
+  if(collection==='users') return api<Row[]>(collection);
   return loadNamedList(collection);
 }
 

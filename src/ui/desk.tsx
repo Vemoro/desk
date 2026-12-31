@@ -3,6 +3,7 @@ import { defaultProjectFilters, Project, Projects } from './projects';
 import { PasskeySettings } from './passkeys';
 import { AccountPassword } from './account-password';
 import { defaultMovementFilters, useWarehouseJournal, Warehouse } from './warehouse';
+import { useWarehouseStock } from './warehouse-stock-read';
 import { useDeskData } from './desk-data';
 import { useScopedRead } from './scoped-read';
 import { useProjectCalculation } from './calculation-read';
@@ -46,6 +47,8 @@ export function Desk() {
   const {lineLoad,runCalculation}=useProjectCalculation(project?.id,person ? calculationAccess : undefined,
     view==='planning' || view==='finance',run);
   const journal=useWarehouseJournal(run,person ? session : undefined,section==='warehouse',endSession);
+  const stock=useWarehouseStock(person ? session : undefined,section==='warehouse',
+    {appliedRead,requestedRead,failedRead,refreshRequired},endSession);
 
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
@@ -104,7 +107,7 @@ export function Desk() {
       {section==='contacts' && <Contacts accountId={person.id} data={data} dataVersion={dataVersion} run={run} haben={flags.haben} selected={detailId} draftNavigation={contactDraft}
         requestContactSwitch={requestContactSwitch} selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
       {section==='warehouse' && <Warehouse initiallyOnlyEnded={warehouseOnlyEnded} data={data} accountId={person.id} preparationLookup={preparationLookup}
-        filters={movementFilters} onFilter={setMovementFilters} {...journal}/>}
+        filters={movementFilters} onFilter={setMovementFilters} {...journal} {...stock}/>}
       {section==='costs' && <Costs data={data} costLoad={costLoad} run={run} accountId={person.id} habenCosts={person.role==='admin' && flags.habenCosts}/>}
       {section==='account' && <><AccountPassword/><PasskeySettings run={run}/><BuildInfo/></>}
       {section==='settings' && (person.role==='admin' ?

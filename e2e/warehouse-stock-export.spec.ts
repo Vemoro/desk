@@ -96,13 +96,11 @@ for(const variant of [
   });
 }
 
-test('Bei fehlgeschlagenem Folgeabruf entspricht der Download weiter dem angezeigten Bestand',async({page})=>{
+test('Bei fehlgeschlagenem Folgeabruf ist der Bestandsdownload bis zur erfolgreichen Wiederholung gesperrt',async({page})=>{
   await mockStockNames(page);
-  let attempts=0;
   let quantity=8;
   let failNextRead=false;
   await page.route('**/api/v1/stock',route=>{
-    attempts++;
     if(failNextRead) {
       failNextRead=false;
       return route.fulfill({status:503,json:{error:'Simulierter Abruffehler.'}});
@@ -126,12 +124,11 @@ test('Bei fehlgeschlagenem Folgeabruf entspricht der Download weiter dem angezei
   await panel.getByRole('combobox',{name:'Lagerort',exact:true}).selectOption('main');
   await panel.getByRole('button',{name:'Wareneingang buchen',exact:true}).click();
 
-  await expect(page.getByText('Die Änderung wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden.')).toBeVisible();
+  await expect(page.getByText('Wareneingang erfasst.',{exact:true})).toBeVisible();
+  await expect(panel.getByRole('alert')).toHaveText('Lagerbestand konnte nicht geladen werden. Der angezeigte Bestand kann veraltet sein.');
   await expect(row.locator('[data-label="Physisch"]')).toContainText('8');
-  const beforeDownload=attempts;
-  expect(await download(page,csv)).toBe(contents(high));
-  expect(attempts).toBe(beforeDownload);
-  await page.getByRole('button',{name:'Ansicht aktualisieren',exact:true}).click();
+  await expect(csv).toBeDisabled();
+  await panel.getByRole('button',{name:'Lagerbestand erneut laden',exact:true}).click();
   await expect(row.locator('[data-label="Physisch"]')).toContainText('9');
   expect(await download(page,csv)).toBe(contents(high.replace(';8;3;5;10;2',';9;3;6;10;1')));
 });

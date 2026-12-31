@@ -27,7 +27,7 @@ import { ProjectCreation } from './project-creation';
 import { ProjectEditForm } from './project-edit-form';
 import type { ProjectFieldWriter } from './project-field-write';
 
-export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'reservations'|'locations'|'items'|'stock',Row[]>;
+export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'reservations'|'locations'|'items',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
 
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };

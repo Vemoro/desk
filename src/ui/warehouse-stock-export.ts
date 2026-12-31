@@ -1,10 +1,10 @@
-import { downloadBlob } from './client';
+import { downloadBlob, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
 
 const columns='Artikelnummer;Artikel;Inventarnummer;Lagerort;Physisch;Reserviert;Frei;Mindestbestand;Fehlmenge zum Mindestbestand';
 
-export function downloadWarehouseStock(rows:Data['stock'],{items,locations}:Pick<Data,'items'|'locations'>) {
+export function downloadWarehouseStock(rows:Row[],{items,locations}:Pick<Data,'items'|'locations'>) {
   const articles=new Map(items.map(item=>[item.id,item]));
   const places=new Map(locations.map(location=>[location.id,location.name]));
   const lines=rows.map(row=>{

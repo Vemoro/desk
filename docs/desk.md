@@ -201,7 +201,7 @@ Auf `/activity` wählt der optionale Parameter `category` zwischen `stage` für 
 
 ### Bestandsliste als CSV herunterladen
 
-Wähle im **Projektlager** unter **Bestand je Lagerort** die gewünschten Filter. **Sichtbaren Bestand als CSV herunterladen** gibt die gefilterten Zeilen in Tabellenreihenfolge aus. Bei leerer Liste ist die Aktion deaktiviert. **Unter Mindestbestand** hilft dir, fehlende Mengen für die Einkaufsabstimmung zu sammeln. Lass **Nur mit freiem Bestand** deaktiviert, wenn Artikel mit Bestand 0 enthalten sein sollen.
+Wähle im **Projektlager** unter **Bestand je Lagerort** die gewünschten Filter. **Sichtbaren Bestand als CSV herunterladen** gibt die gefilterten Zeilen in Tabellenreihenfolge aus. Die Auswahl muss Treffer enthalten und Bestandszahlen sowie Stammdaten müssen aktuell sein. **Unter Mindestbestand** hilft dir, fehlende Mengen für die Einkaufsabstimmung zu sammeln. Lass **Nur mit freiem Bestand** deaktiviert, wenn Artikel mit Bestand 0 enthalten sein sollen.
 
 Die Datei enthält Artikelnummer, Name, Inventarnummer, Lagerort und die Mengen aus der Liste. Die Fehlmenge entspricht dem Abstand vom physischen Bestand zum Mindestwert und beträgt 0, sobald der Mindestwert erreicht ist. Ohne Mindestwert bleiben beide Felder leer. Die Datei enthält den angezeigten Stand zum Zeitpunkt des Downloads.
 
@@ -257,7 +257,9 @@ War die Antwort auf eine bereits gespeicherte Vollkorrektur unklar, öffne an de
 
 ### Bestand filtern
 
-Unter **Bestand je Lagerort** sucht **Bestand suchen** nach Teilen des Artikelnamens, der Artikelnummer oder der Inventarnummer. Groß- und Kleinschreibung spielen dabei keine Rolle. Eine Bestandszeile muss alle aktiven Filter erfüllen. **Nur mit freiem Bestand** zeigt Zeilen mit einem Wert größer als null in der Spalte **Frei**. Ergibt die Filterung keine Treffer, erscheint „Kein Bestand für diese Filter.“ **Filter zurücksetzen** leert Suche und Lagerortwahl und deaktiviert die Option. **Offene Ausgaben** und **Lagerbewegungen** bleiben separat sichtbar.
+Desk lädt den Lagerbestand beim Öffnen des Projektlagers. Scheitert der Bestandsabruf, wähle **Lagerbestand erneut laden**. Bereits angezeigte Mengen bleiben mit einem Hinweis sichtbar, wenn sie veraltet sein können. Fehlen Artikel oder Lagerorte, wähle **Stammdaten aktualisieren**. Scheitert dieser Abruf, kannst du ihn dort wiederholen. Meldet Desk nach einer Buchung, dass die Ansicht noch aktualisiert werden muss, wähle **Ansicht aktualisieren**. **Offene Ausgaben** und **Lagerbewegungen** kannst du bei einem Bestandsfehler weiter öffnen.
+
+Unter **Bestand je Lagerort** sucht **Bestand suchen** nach Teilen des Artikelnamens, der Artikelnummer oder der Inventarnummer. Groß- und Kleinschreibung spielen dabei keine Rolle. Eine Bestandszeile muss alle aktiven Filter erfüllen. **Nur mit freiem Bestand** zeigt Zeilen mit einem Wert größer als null in der Spalte **Frei**. Ergibt die Filterung keine Treffer, erscheint „Kein Bestand für diese Filter.“ **Filter zurücksetzen** leert Suche und Lagerortwahl und deaktiviert die Option.
 
 Ohne aktive Filter zeigt ein leerer Bestand den nächsten Schritt. **Wareneingang erfassen** öffnet das Buchungsformular. Fehlen die Stammdaten, öffnet **Neuer Artikel** oder **Neuer Lagerort** das passende Formular.
 
