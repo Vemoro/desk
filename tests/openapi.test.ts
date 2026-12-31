@@ -97,6 +97,18 @@ test('OpenAPI beschreibt Konflikte mit Referenzen beim Haben-Angebotsabgleich',a
   expect(byPath.get(conflict+'/required')).toEqual(['error']);
 });
 
+test('OpenAPI beschreibt die gemeinsame Vorbedingung für Reservierungs-Einzelaktionen',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const route='/paths/~1reservations~1{id}/patch';
+  const body=route+'/requestBody/content/application~1json/schema';
+  expect(byPath.get(body+'/required')).toEqual(['status']);
+  expect(byPath.get(body+'/properties/expected')).toMatchObject({
+    required:['status','period_revision'],additionalProperties:false,
+  });
+  expect(byPath.get(route+'/responses/409/content/application~1json/schema/properties/code'))
+    .toMatchObject({const:'reservation_status_conflict'});
+});
+
 test('OpenAPI beschreibt das Entfernen einer vollständig bestätigten Kalkulationsposition',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const route='/paths/~1lines~1{id}~1remove/post';

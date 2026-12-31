@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { Row } from './client';
 
 export const noWrite = Symbol('noWrite');
@@ -169,6 +169,13 @@ export function ConfirmationFrame({dialogRef,cancelRef,title,description,detail,
     return ()=>dialog?.close();
   },[dialogRef,cancelRef]);
 
+  useLayoutEffect(()=>{
+    const dialog=dialogRef.current;
+    if(!blocked || !dialog?.open) return;
+    const active=dialog.ownerDocument.activeElement;
+    if(active===confirmRef.current || !dialog.contains(active)) cancelRef.current?.focus();
+  },[blocked,dialogRef,cancelRef]);
+
   return <dialog ref={dialogRef} className="confirm-dialog action-confirmation" aria-labelledby={titleId} aria-describedby={detail ? `${descriptionId} ${detailId}` : descriptionId}
     onCancel={event=>{event.preventDefault();cancel();}}
     onKeyDown={event=>cycleConfirmationFocus(event,contentRef.current,[cancelRef.current,blocked?null:confirmRef.current])}>
@@ -185,11 +192,12 @@ export function ConfirmationFrame({dialogRef,cancelRef,title,description,detail,
   </dialog>;
 }
 
-export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
+export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus,blockedReason}:{
   confirmation:Confirmation;
   run:Run;
   dismiss:(confirmed:boolean)=>void;
   fallbackFocus:RefObject<HTMLElement|null>;
+  blockedReason?:string;
 }) {
   const dialogRef=useRef<HTMLDialogElement>(null);
   const cancelRef=useRef<HTMLButtonElement>(null);
@@ -198,7 +206,7 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
   const [request,setRequest]=useState(()=>requests.get(confirmation.actionKey));
   const [problem,setProblem]=useState('');
   const pending=Boolean(request) && submitting.current;
-  const message=problem || (request && !pending ? alreadyRunning : '');
+  const message=problem || blockedReason || (request && !pending ? alreadyRunning : '');
 
   function close(confirmed=false) {
     if(submitting.current) return;
@@ -229,7 +237,7 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
   },[request]);
 
   function confirm() {
-    if(request || problem) return;
+    if(request || problem || blockedReason) return;
     const key=confirmation.actionKey;
     const inFlight=requests.get(key);
     if(inFlight) {
@@ -248,5 +256,5 @@ export function ConfirmDialog({confirmation,run,dismiss,fallbackFocus}:{
   return <ConfirmationFrame dialogRef={dialogRef} cancelRef={cancelRef} title={confirmation.title} description={confirmation.description}
     detail={confirmation.detail}
     cancelLabel={message?'Schließen':'Abbrechen'} actionLabel={pending?'Wird ausgeführt …':confirmation.actionLabel}
-    danger={confirmation.danger} pending={pending} blocked={Boolean(request || problem)} message={message} cancel={()=>close()} confirm={confirm}/>;
+    danger={confirmation.danger} pending={pending} blocked={Boolean(request || problem || blockedReason)} message={message} cancel={()=>close()} confirm={confirm}/>;
 }

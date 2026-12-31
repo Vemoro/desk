@@ -2,7 +2,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { holdRoute, project, settleResponse, signIn } from './session';
 
 async function planning(page:Page, holdStatus=false, sameArticle=false) {
-  const window={starts_at:'2028-04-15T08:00:00Z',ends_at:'2028-04-15T09:00:00Z',quantity:1};
+  const window={starts_at:'2028-04-15T08:00:00Z',ends_at:'2028-04-15T09:00:00Z',quantity:1,
+    period_revision:'a9ed7df0-3180-43af-99c0-83b692aa983b'};
   const reservations=[
     {...window,id:'r1',project_id:'montage',user_id:'mira',status:'tentative'},
     {...window,id:'r2',project_id:'montage',item_id:'kit',location_id:'north',status:'tentative'},
@@ -42,15 +43,16 @@ async function planning(page:Page, holdStatus=false, sameArticle=false) {
 
 test('Ressourcenfilter kombinieren, nach Freigabe behalten und zurücksetzen',async({page})=>{
   const {panel}=await planning(page);
+  const table=panel.getByRole('table');
   const type=panel.getByLabel('Ressourcentyp');
   const status=panel.getByLabel('Status filtern');
   await expect(panel.getByText('3 Reservierungen',{exact:true})).toBeVisible();
   await type.selectOption('user');
   await status.selectOption('tentative');
   await expect(panel.getByText('1 Reservierung',{exact:true})).toBeVisible();
-  await expect(panel.getByRole('cell',{name:'Mira Muster',exact:true})).toBeVisible();
-  await expect(panel.getByRole('cell',{name:'Montagekoffer',exact:true})).toBeHidden();
-  await expect(panel.getByRole('cell',{name:'Noah Beispiel',exact:true})).toBeHidden();
+  await expect(table.getByText('Mira Muster',{exact:true})).toBeVisible();
+  await expect(table.getByText('Montagekoffer',{exact:true})).toBeHidden();
+  await expect(table.getByText('Noah Beispiel',{exact:true})).toBeHidden();
 
   await panel.getByRole('button',{name:'Freigeben',exact:true}).press('Enter');
   await page.getByRole('dialog',{name:'Reservierung freigeben'}).getByRole('button',{name:'Reservierung freigeben'}).click();
@@ -71,8 +73,8 @@ test('Ressourcenfilter kombinieren, nach Freigabe behalten und zurücksetzen',as
   await expect(type).toHaveValue('');
   await expect(status).toHaveValue('');
   await expect(panel.getByText('1 Reservierung',{exact:true})).toBeVisible();
-  await expect(panel.getByRole('cell',{name:'Noah Beispiel',exact:true})).toBeVisible();
-  await expect(panel.getByRole('cell',{name:'Montagekoffer',exact:true})).toBeHidden();
+  await expect(table.getByText('Noah Beispiel',{exact:true})).toBeVisible();
+  await expect(table.getByText('Montagekoffer',{exact:true})).toBeHidden();
 });
 
 test('Fest reservieren erhält Auswahl und Tastaturfokus bei gefilterter Tabelle',async({page})=>{
@@ -91,7 +93,7 @@ test('Fest reservieren erhält Auswahl und Tastaturfokus bei gefilterter Tabelle
   await expect(panel.getByRole('row').filter({hasText:'Mira Muster'}).getByText('Fest reserviert',{exact:true})).toBeVisible();
 });
 
-test('Statusaktion erhält Fokus nach überlappender Aktualisierung',async({page})=>{
+test('Überlappende Festlegung verlangt eine neue Freigabe und erhält den Fokus',async({page})=>{
   const {panel,firm,released,reservation}=await planning(page,true);
   const type=panel.getByLabel('Ressourcentyp');
   const row=panel.getByRole('row').filter({hasText:'Mira Muster'});
@@ -106,17 +108,164 @@ test('Statusaktion erhält Fokus nach überlappender Aktualisierung',async({page
   const modal=page.getByRole('dialog',{name:'Reservierung freigeben'});
   await modal.getByRole('button',{name:'Reservierung freigeben'}).click();
   const second=await released.request;
+  expect(second.request().postDataJSON()).toEqual({status:'released',expected:{
+    status:'tentative',period_revision:reservation.period_revision,
+  }});
 
   reservation.status='firm';
   await settleResponse(page,first,reservation);
   await expect(row.getByText('Fest reserviert',{exact:true})).toBeVisible();
   await expect(modal).toBeVisible();
 
-  reservation.status='released';
-  await settleResponse(page,second,reservation);
+  await settleResponse(page,second,{
+    error:'Der Zeitraum oder Status wurde inzwischen geändert. Prüfe die Reservierung erneut.',
+    code:'reservation_status_conflict',
+  },409);
+  await expect(modal.getByRole('alert')).toContainText('inzwischen geändert');
+  await expect(modal.getByRole('button',{name:'Reservierung freigeben'})).toBeDisabled();
+  await modal.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
+  await expect(releaseButton).toBeFocused();
+  await page.route('**/api/v1/reservations/r1',async route=>{
+    expect(route.request().postDataJSON()).toEqual({status:'released',expected:{
+      status:'firm',period_revision:reservation.period_revision,
+    }});
+    reservation.status='released';
+    await route.fulfill({json:reservation});
+  },{times:1});
+  await releaseButton.press('Enter');
+  await expect(modal).toHaveAccessibleDescription(/Angezeigter Status: Fest reserviert/);
+  await modal.getByRole('button',{name:'Reservierung freigeben'}).press('Enter');
   await expect(row.getByText('Freigegeben',{exact:true})).toBeVisible();
   await expect(releaseButton).toBeHidden();
   await expect(type).toBeFocused({timeout:2000});
+});
+
+test('Freigabe bleibt nach fehlgeschlagenem Abruf gesperrt und erhält den Filterfokus',async({page})=>{
+  const {panel,reservation}=await planning(page);
+  const type=panel.getByLabel('Ressourcentyp');
+  await type.selectOption('user');
+  await panel.getByLabel('Status filtern').selectOption('tentative');
+  const person=panel.getByRole('row').filter({hasText:'Mira Muster'});
+  const release=person.getByRole('button',{name:'Freigeben',exact:true});
+  const dialog=page.getByRole('dialog',{name:'Reservierung freigeben'});
+  await release.press('Enter');
+  await page.route('**/api/v1/reservations?*',route=>route.fulfill({status:503,json:{error:'Prüfausfall'}}),{times:1});
+  await page.route('**/api/v1/reservations/r1',route=>route.fulfill({status:409,json:{
+    error:'Der Status wurde inzwischen geändert.',
+    code:'reservation_status_conflict',
+  }}),{times:1});
+  await dialog.getByRole('button',{name:'Reservierung freigeben',exact:true}).press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('Der Status wurde inzwischen geändert.');
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
+  await expect(type).toBeFocused();
+  await expect(release).toBeDisabled();
+  await type.selectOption('item');
+  await expect(release).toHaveCount(0);
+  await type.selectOption('user');
+  await expect(release).toBeDisabled();
+  await page.getByRole('link',{name:'Überblick',exact:true}).press('Enter');
+  await page.getByRole('link',{name:'Ressourcen & Kalkulation',exact:true}).press('Enter');
+  await type.selectOption('user');
+  await panel.getByLabel('Status filtern').selectOption('tentative');
+  await expect(release).toBeDisabled();
+  reservation.status='firm';
+  await panel.getByRole('button',{name:'Reservierungen aktualisieren',exact:true}).press('Enter');
+  await expect(panel.getByText('Keine Reservierungen für diese Filter.')).toBeVisible();
+  await expect(type).toBeFocused();
+});
+
+test('Eine veraltete Einzelbuchung führt den Tastaturfokus zum Konflikthinweis',async({page})=>{
+  const {panel}=await planning(page);
+  const type=panel.getByLabel('Ressourcentyp');
+  await type.selectOption('user');
+  await panel.getByLabel('Status filtern').selectOption('tentative');
+  const book=panel.getByRole('button',{name:'Fest reservieren',exact:true});
+  await page.route('**/api/v1/reservations?*',route=>route.fulfill({status:503,json:{error:'Prüfausfall'}}),{times:1});
+  await page.route('**/api/v1/reservations/r1',route=>route.fulfill({status:409,json:{
+    error:'Der Zeitraum wurde inzwischen geändert.',
+    code:'reservation_status_conflict',
+  }}),{times:1});
+  await book.press('Enter');
+  const notice=panel.getByRole('alert');
+  await expect(notice).toHaveText('Der Zeitraum wurde inzwischen geändert.');
+  await expect(notice).toBeFocused();
+  await expect(book).toBeDisabled();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button',{name:'Reservierungen aktualisieren',exact:true})).toBeFocused();
+});
+
+test('Eine verspätete Ablehnung gibt einen neueren veralteten Reservierungsstand nicht frei',async({page})=>{
+  const {panel,reservation}=await planning(page);
+  await panel.getByLabel('Ressourcentyp').selectOption('user');
+  await panel.getByLabel('Status filtern').selectOption('tentative');
+  const book=panel.getByRole('button',{name:'Fest reservieren',exact:true});
+  const release=panel.getByRole('button',{name:'Freigeben',exact:true});
+  const held=holdRoute();
+  const rejected={error:'Der Zeitraum wurde inzwischen geändert.',code:'reservation_status_conflict'};
+  const before=reservation.period_revision;
+  const after='825e1694-2aaa-4461-a822-808c120a593d';
+  const revisions:string[]=[];
+  await page.route('**/api/v1/reservations/r1',route=>{
+    revisions.push(route.request().postDataJSON().expected.period_revision);
+    if(revisions.length===1) return held.resolve(route);
+    return route.fulfill({status:409,json:rejected});
+  });
+  await book.press('Enter');
+  const old=await held.request;
+  await release.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Reservierung freigeben'});
+  reservation.period_revision=after;
+  await dialog.getByRole('button',{name:'Reservierung freigeben',exact:true}).press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText(rejected.error);
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
+  await expect(book).toBeEnabled();
+
+  await page.route('**/api/v1/reservations?*',route=>route.fulfill({status:503,json:{error:'Prüfausfall'}}),{times:2});
+  await book.press('Enter');
+  const refresh=panel.getByRole('button',{name:'Reservierungen aktualisieren',exact:true});
+  await expect(refresh).toBeEnabled();
+  await expect(book).toBeDisabled();
+  const lateReload=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/v1/reservations' && response.status()===503);
+  await settleResponse(page,old,rejected,409);
+  await lateReload;
+  await expect(refresh).toBeEnabled();
+  await expect(book).toBeDisabled();
+  await expect(release).toBeDisabled();
+  expect(revisions).toEqual([before,before,after]);
+});
+
+test('Ein parallel abgelehnter Stand sperrt auch einen bereits geöffneten Freigabedialog',async({page})=>{
+  const {panel}=await planning(page);
+  await panel.getByLabel('Ressourcentyp').selectOption('user');
+  await panel.getByLabel('Status filtern').selectOption('tentative');
+  const book=panel.getByRole('button',{name:'Fest reservieren',exact:true});
+  const release=panel.getByRole('button',{name:'Freigeben',exact:true});
+  const held=holdRoute();
+  let requests=0;
+  await page.route('**/api/v1/reservations/r1',route=>{
+    if(++requests===1) return held.resolve(route);
+    return route.fulfill({status:409,json:{error:'Unerwartete Freigabe'}});
+  });
+  await book.press('Enter');
+  const pending=await held.request;
+  await release.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Reservierung freigeben'});
+  const confirm=dialog.getByRole('button',{name:'Reservierung freigeben',exact:true});
+  await expect(confirm).toBeEnabled();
+  await page.keyboard.press('Tab');
+  await expect(confirm).toBeFocused();
+  await page.route('**/api/v1/reservations?*',route=>route.fulfill({status:503,json:{error:'Prüfausfall'}}),{times:1});
+  await settleResponse(page,pending,{
+    error:'Der Zeitraum wurde inzwischen geändert.',
+    code:'reservation_status_conflict',
+  },409);
+  await expect(dialog.getByRole('alert')).toContainText('inzwischen geändert');
+  await expect(confirm).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Schließen',exact:true})).toBeFocused();
+  await confirm.evaluate(button=>button.click());
+  expect(requests).toBe(1);
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
+  await expect(panel.getByRole('button',{name:'Reservierungen aktualisieren',exact:true})).toBeEnabled();
 });
 
 test('Reservierungsfreigabe bestätigt einmal und gibt den Fokus bei Abbruch oder Fehler zurück',async({page})=>{

@@ -6,7 +6,7 @@ import { getProject, lockPlanning } from './core';
 import { recordReservation } from './project-history';
 import { physical, physicalCount, physicalDelta, requirePhysicalRoom } from './stock-balance';
 import type { StockBalance } from './stock-minimum-contracts';
-import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput } from './contracts';
+import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput, ReservationStatusExpectation } from './contracts';
 
 export type Reservation = {
   id: string; project_id: string; user_id: string | null; item_id: string | null; location_id: string | null;
@@ -103,11 +103,16 @@ export async function createReservation(input: z.infer<typeof reservationInput>,
   });
 }
 
-export async function setReservation(id: string, status: 'firm' | 'released', actorId?: string) {
+export async function setReservation(id:string,status:'firm'|'released',actorId?:string,expected?:ReservationStatusExpectation) {
   return db.begin(async (transaction) => {
     await lockPlanning(transaction);
-    const current = await reservation(transaction, id);
+    const {period_revision,...current}=required(await first<Reservation & {period_revision:string}>(transaction,
+      `SELECT ${reservationColumns},period_revision FROM reservations WHERE id=$1`,[id]),'Reservierung fehlt.');
+    const conflict=()=>new DeskError(409,
+      'Der Zeitraum oder Status wurde inzwischen geändert. Prüfe die Reservierung erneut.','reservation_status_conflict');
+    if(expected && expected.period_revision.toLowerCase()!==period_revision) throw conflict();
     if (current.status === status) return current;
+    if(expected && expected.status!==current.status) throw conflict();
     if (current.status === 'released') throw new DeskError(409, 'Eine freigegebene Reservierung neu anlegen.');
     if (status === 'firm') {
       const project = await getProject(current.project_id, transaction);

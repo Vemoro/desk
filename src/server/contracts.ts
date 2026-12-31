@@ -131,7 +131,16 @@ export const reservationInput = z.strictObject({
     ctx.addIssue({ code: 'custom', message: 'Eine Person oder einen Artikel mit Lagerort angeben.' });
   }
 });
-export const reservationStatus = z.strictObject({ status: z.enum(['firm','released']) });
+const reservationState=z.enum(['tentative','firm','released']);
+export const reservationStatus = z.strictObject({
+  status:z.enum(['firm','released']),
+  expected:z.strictObject({status:reservationState,period_revision:id}).optional()
+    .describe('Status und Zeitraumrevision derselben angezeigten Reservierungszeile.'),
+});
+export const reservationStatusConflictResponse=z.strictObject({
+  error:z.string(),code:z.literal('reservation_status_conflict').optional(),
+});
+export type ReservationStatusExpectation=NonNullable<z.infer<typeof reservationStatus>['expected']>;
 const reservationListTimestamp = z.union([
   z.iso.datetime(),
   z.string().regex(/^[+-]\d{6}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
@@ -142,7 +151,7 @@ export const reservationMovementHistory=z.literal('movement-history').optional()
 export const reservationListResponse = z.array(z.strictObject({
   id, project_id:id, user_id:id.nullable(), item_id:id.nullable(), location_id:id.nullable(),
   quantity:z.number().int().positive(), starts_at:reservationListTimestamp, ends_at:reservationListTimestamp,
-  status:z.enum(['tentative','firm','released']),
+  status:reservationState,
   checked_out:z.number().int().describe('Offene Ausgabemenge nach Abzug der Rückgaben, auch nach Freigabe.'),
   bookable_quantity:z.number().int().nonnegative().describe('Mengenobergrenze beim Abruf für weitere Ausgaben oder Verbrauch. '
     + 'Sie ergibt sich aus dem kleineren Wert von Restbudget und physischem Bestand am reservierten Lagerort. '
