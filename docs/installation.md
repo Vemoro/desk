@@ -62,6 +62,16 @@ desk_compose() {
 }
 ```
 
+#### Compose-Umgebung vor dem Start prüfen
+
+Exportierte Shell-Variablen haben auch mit `--env-file` Vorrang. Führe den folgenden Check in derselben Bash aus, in der du Desk startest. Der Check nennt die betroffenen Variablennamen mit einem `unset`-Befehl. Entferne unbeabsichtigte Exporte und wiederhole den Check. Das gilt auch für leere exportierte Werte. [Docker Compose zur Interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#ways-to-set-variables-with-interpolation)
+
+```bash
+bash scripts/check-selfhost-env.sh
+```
+
+Den [Check](../scripts/check-selfhost-env.sh) findest du im Repository. Fehlt er in einem älteren Quellpaket, speichere die verlinkte Datei im entpackten Ordner unter `scripts/check-selfhost-env.sh`. Wenn du nur das Installer-ZIP verwendest, speichere das Skript separat und führe es in derselben Bash mit seinem Speicherpfad aus. Übergebe beabsichtigte Build-Metadaten nach dem Check direkt beim jeweiligen Build-Befehl. Das Administrationspasswort gibst du wie unten beschrieben erst bei der Kontoanlage ein.
+
 #### Freigegebenes Image verwenden
 
 Für **Desk 0.5.0.0 auf Linux/amd64** gibt es ein geprüftes Compose-Paket. Du brauchst Docker Engine ab Version 28, Compose ab Version 2.24.4, Bash und OpenSSL. Für öffentlichen Zugriff brauchst du einen TLS-Reverse-Proxy. Lade das [Compose-Installer-ZIP](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-compose-install-linux-amd64-c034be6.zip) und die [OCI-Prüfsummenliste](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-c034be6-SHA256SUMS) in denselben Ordner.
@@ -77,7 +87,7 @@ checksum=$(awk -v file="$installer" '
   printf '%s\n' "$checksum" | sha256sum -c
 ```
 
-Entpacke das ZIP erst, wenn die Prüfung `OK` meldet, und folge der `README.md` im Paket. Darin stehen Konfiguration und Start. Die passenden Compose-Dateien liegen bei. `DESK_IMAGE_REFERENCE` bindet das öffentliche Image an den geprüften Digest. [Release, Quellen und Lizenzhinweise](https://github.com/Vemoro/desk/releases/tag/v0.5.0.0)
+Entpacke das ZIP erst, wenn die Prüfsumme `OK` meldet. Führe die [Compose-Vorabprüfung](#compose-umgebung-vor-dem-start-prüfen) aus, bevor du den Schritten in der `README.md` des Pakets folgst. Darin stehen Konfiguration und Start. Die passenden Compose-Dateien liegen bei. `DESK_IMAGE_REFERENCE` bindet das öffentliche Image an den geprüften Digest. [Release, Quellen und Lizenzhinweise](https://github.com/Vemoro/desk/releases/tag/v0.5.0.0)
 
 Wenn du die Compose-Dateien selbst zusammenstellst, übernimm den veröffentlichten Image-Verweis mit Digest in `.env.selfhost` unter `DESK_IMAGE`. Lege die Basis-Compose-Datei und das [Image-Override](../compose.selfhost.image.yaml) des zugehörigen Release-Stands nebeneinander ab. [Compose-Override](https://docs.docker.com/reference/compose-file/merge/#reset-value)
 
@@ -93,6 +103,7 @@ Für einen Reverse Proxy im Docker-Netz verwende die weiter unten beschriebene C
 ```bash
 (
   set -e
+  bash scripts/check-selfhost-env.sh
   desk_compose config --quiet
   desk_compose pull desk
   desk_compose up -d --wait db
@@ -118,6 +129,7 @@ Nach dem Datenbankstart wendet der erste einmalige Desk-Container die Migration 
 ```bash
 (
   set -e
+  bash scripts/check-selfhost-env.sh
   # Beim Quellpaket das Kommentarzeichen entfernen und die Commit-ID einsetzen.
   # DESK_BUILD_COMMIT=VOLLSTAENDIGE_COMMIT_ID_AUS_DEM_ARCHIVNAMEN
   build_commit="${DESK_BUILD_COMMIT:-$(git rev-parse --verify HEAD)}"
@@ -137,7 +149,7 @@ Nach dem Start der Container wartet Compose bis zu 60 Sekunden auf die Bereitsch
 
 Bei einem Startfehler zeigt `desk_compose ps -a` auch beendete und noch nicht gestartete Container. Die Dienstmeldungen zeigt `desk_compose logs desk db`. Definiere in einer neuen Bash die Funktion für deinen Proxy-Weg erneut.
 
-Melde dich danach über die HTTPS-Adresse an. Unter **Einstellungen → Integrationen** stehen **Haben optional** und **Zammad optional**. Für einen späteren Start desselben Versionsstands genügt der letzte Startbefehl. Verwende denselben Compose-Projektnamen, dieselbe Konfiguration und dasselbe Datenbankvolume. Das Volume enthält Konten und Projekte. Für einen Versionswechsel folge der [Compose-Anleitung für Sicherung, Upgrade und Wiederanlauf](compose-update.md).
+Melde dich danach über die HTTPS-Adresse an. Unter **Einstellungen → Integrationen** stehen **Haben optional** und **Zammad optional**. Für einen späteren Start desselben Versionsstands führe den [Compose-Vorabcheck](#compose-umgebung-vor-dem-start-prüfen) und anschließend den letzten Startbefehl aus. Verwende denselben Compose-Projektnamen, dieselbe Konfiguration und dasselbe Datenbankvolume. Das Volume enthält Konten und Projekte. Für einen Versionswechsel folge der [Compose-Anleitung für Sicherung, Upgrade und Wiederanlauf](compose-update.md).
 
 ### Vorhandenen Reverse Proxy im Docker-Netz anschließen
 

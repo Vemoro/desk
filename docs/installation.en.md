@@ -4,6 +4,16 @@
 
 Install Desk and its own PostgreSQL database with Docker Compose. Choose the [prebuilt image](#prebuilt-image-for-linuxamd64) on Linux/amd64 or [build from the published source archive](#prerequisites). The [full German guide](installation.md#eigenständiger-start-mit-docker-compose) covers reverse-proxy variants and integrations.
 
+## Check the Compose environment before starting
+
+Exported shell variables take precedence even with `--env-file`. Run the check in the same Bash session you use to start Desk. It prints an `unset` command with the affected variable names only. Remove unintended exports and repeat the check. This also applies to exported empty values. [Docker Compose interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/#ways-to-set-variables-with-interpolation)
+
+```bash
+bash scripts/check-selfhost-env.sh
+```
+
+The [check script](../scripts/check-selfhost-env.sh) is available in the repository. If it is missing from an older source archive, save the linked file as `scripts/check-selfhost-env.sh` inside the extracted folder. If you only use the installer ZIP, save the script separately and run it in the same Bash session using its saved path. Pass intentional build metadata directly to the build command after the check. Enter the administrator password when the account creation step prompts for it.
+
 ## Prebuilt image for Linux/amd64
 
 The published installer for **Desk 0.5.0.0** uses Docker Engine 28 or newer, Compose 2.24.4 or newer, Bash and OpenSSL. Set up a TLS reverse proxy for public access. Download the [Compose installer ZIP](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-compose-install-linux-amd64-c034be6.zip) and the [OCI SHA-256 checksum list](https://github.com/Vemoro/desk/releases/download/v0.5.0.0/desk-0.5.0.0-oci-c034be6-SHA256SUMS) into the same directory.
@@ -19,7 +29,7 @@ checksum=$(awk -v file="$installer" '
   printf '%s\n' "$checksum" | sha256sum -c
 ```
 
-Extract the ZIP only after the check reports `OK`. Open `README.en.md` in the extracted directory and follow its configuration and startup steps. The bundle contains the Compose files and `DESK_IMAGE_REFERENCE`, which pins the verified public image by digest. [Release, source and license notices](https://github.com/Vemoro/desk/releases/tag/v0.5.0.0) · [Updates, backup and recovery](compose-update.md)
+Extract the ZIP only after the checksum reports `OK`. [Check the Compose environment](#check-the-compose-environment-before-starting) before following the configuration and startup steps in the extracted `README.en.md`. The bundle contains the Compose files and `DESK_IMAGE_REFERENCE`, which pins the verified public image by digest. [Release, source and license notices](https://github.com/Vemoro/desk/releases/tag/v0.5.0.0) · [Updates, backup and recovery](compose-update.md)
 
 ## Prerequisites
 
@@ -119,6 +129,7 @@ step fails.
 ```bash
 (
   set -e
+  bash scripts/check-selfhost-env.sh
   # Remove the comment marker and insert the commit ID from the archive name.
   # DESK_BUILD_COMMIT=FULL_COMMIT_ID_FROM_THE_ARCHIVE_NAME
   build_commit="${DESK_BUILD_COMMIT:-$(git rev-parse --verify HEAD)}"
@@ -144,8 +155,8 @@ define the `desk_compose` function again first.
 
 Sign in at the HTTPS address with the administrator account you created.
 Optional integrations are under **Einstellungen → Integrationen** (Settings
-→ Integrations). To start the same version again later, the last start
-command is enough; keep the same Compose project name, configuration and
+→ Integrations). To start the same version again later, run the [Compose environment check](#check-the-compose-environment-before-starting) first, then repeat the last start
+command. Keep the same Compose project name, configuration and
 database volume — the volume holds accounts and projects.
 
 For a version change, follow the
