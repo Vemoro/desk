@@ -43,6 +43,8 @@ Unter **Controlling** lädt **Ist-Kosten der Auswahl als CSV herunterladen** all
 
 Im Projektüberblick unter **Auftrag und Abrechnung** zeigt Desk, welche Referenz für **Angebot** oder **Abgerechnet** noch fehlt. Trage sie ein und wähle **Referenzen speichern**, damit der Statuswechsel verfügbar wird. Eine bereits gespeicherte Haben-Angebots-ID genügt für **Angebot** auch bei deaktivierter Haben-Anbindung. Bei einem abgerechneten Projekt kannst du die Rechnungsreferenz korrigieren. Sie muss ausgefüllt bleiben. Fehlt sie bei einem früher abgerechneten Projekt, kannst du sie hier nachtragen.
 
+Wenn zwei Personen dasselbe Projektfeld bearbeiten, zeigt Desk beim Konflikt den gespeicherten Wert. Das gilt für **Projektdaten**, Angebots- und Rechnungsreferenzen sowie den **externen Vorgang**. Dein Entwurf bleibt erhalten. Wähle **Aktuellen Stand als Grundlage verwenden**, prüfe deinen Entwurf und speichere erneut, wenn du deine Änderung übernehmen willst. Änderungen an verschiedenen Feldern lassen sich unabhängig speichern.
+
 Wählst du **Abgesagt** oder **Abgerechnet**, zeigt Desk vor dem Statuswechsel den Projektnamen und die Folgen. Erst mit **Absage bestätigen** oder **Abrechnung bestätigen** wechselt der Status und Desk gibt offene Reservierungen frei. Mit **Abbrechen** oder Escape bleiben Status und Reservierungen erhalten.
 
 Sind noch Karten in **Offen**, **In Arbeit** oder **Prüfung**, nennt der Dialog ihre Anzahl aus dem geladenen Projektstand. Die Karten bleiben nach der Bestätigung im Projekt-Kanban. Offene Aufgaben dieses Projekts mit Termin fallen aus **Fällige Aufgaben** in der Übersicht. Wähle **Abbrechen**, wenn du vor dem Statuswechsel ins Kanban wechseln möchtest.
@@ -554,6 +556,10 @@ Die Probe ergänzt ausschließlich in der temporären Kopie zwei SQL-Dateien. Na
 `PATCH /api/v1/tasks/{id}` akzeptiert optional `expected_fields` mit dem zuletzt gelesenen Wert für jedes mitgesendete Kartenfeld. Verwende für Fälligkeiten den Datumsteil `YYYY-MM-DD` des gelesenen Werts oder `null`. Bei HTTP 409 mit `task_fields_conflict` enthält `current_fields` die inzwischen geänderten Werte. Der Request schreibt in diesem Fall kein Feld. Wenn der Zielwert bereits gespeichert ist, gilt das Feld als bestätigt. Bestehende Clients können die Vorbedingung weglassen.
 
 Wende die Migrationen vor dem [Dienststart](#betrieb) an. `021_task_create_requests.sql` und `022_kanban_checklist_requests.sql` ergänzen die Wiederholbelege der Kartenanlage und der Checklistenübernahme. Vorhandene Karten und Positionen bleiben dabei erhalten. `010_kanban_order.sql` legt die Positionstabelle an und übernimmt die bisher sichtbare Reihenfolge je Projekt und Status nach Name und ID. Die Positionen liegen in einer eigenen Tabelle. Ein Rückwechsel auf einen älteren Anwendungsstand erhält die Positionen von Karten mit unverändertem Status. Karten, die dort neu angelegt werden oder den Status wechseln, stehen nach der Rückkehr am Ende ihrer Spalte.
+
+### Projektfelder ändern
+
+`PATCH /api/v1/projects/{id}` akzeptiert optional `expected_fields` mit den gespeicherten Ausgangswerten für genau die gesendeten Felder. Für `due` verwende `YYYY-MM-DD` oder `null`. Wurde eines der Felder zwischenzeitlich anders geändert, liefert Desk HTTP 409 mit `project_fields_conflict` und den betroffenen Werten in `current_fields`. Desk speichert in diesem Fall keines der gesendeten Felder. Bereits gespeicherte Sollwerte werden bei einem wiederholten PATCH akzeptiert. Aufrufe ohne `expected_fields` verwenden den bisherigen Teil-PATCH.
 
 ### Kontaktfelder ändern
 

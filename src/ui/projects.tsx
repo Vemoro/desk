@@ -191,7 +191,7 @@ function Overview({project,data,run,writeFields,haben,visible}:{
       <p className="subtle">{contact
         ? <>Zugeordneter Kontakt <a href={'#contacts/'+contact.id}>{contact.name}</a></>
         : 'Kontakt nicht verfügbar'}</p>
-      <ProjectEditForm group="details" caption="Projektdaten speichern" write={writeFields} fields={[
+      <ProjectEditForm group="details" caption="Projektdaten speichern" write={writeFields} originalFields={{contact_id:project.contact_id}} fields={[
         { name:'name',label:'Projektname',value:project.name,required:true },
         { name:'contact_id',label:'Kontakt',searchChoices:contactChoices(data.contacts),value:contact?.id,required:true },
         { name:'due',label:'Termin',type:'date',value:project.due?.slice(0,10) },
@@ -201,7 +201,7 @@ function Overview({project,data,run,writeFields,haben,visible}:{
     </div></Panel>
     {visible&&<Panel title="Auftrag und Abrechnung" headingRef={stageHeading}><div className="panel-body">
       <OpenEquipmentReturns projectId={project.id} items={data.items} reservations={data.reservations}/>
-      <ProjectReferenceForm project={project} run={run}/>
+      <ProjectReferenceForm project={project} write={writeFields}/>
       <ProjectStageActions project={project} run={run} fallbackFocus={stageHeading}
         openTaskCount={data.tasks.filter(task=>task.project_id===project.id && task.status!=='done').length}/>
       {haben && <Expand title="Haben-Angebot">

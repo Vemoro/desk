@@ -23,16 +23,20 @@ async function createProject(page:Page,due:string|null=initialDue) {
   expect(created.status()).toBe(201);
   const {id}=await created.json();
   await page.reload();
-  return {id,name,headers};
+  return {id,name,headers,costCenter:'PR-'+suffix};
 }
 
 function projectWrites(page:Page,id:string) {
-  const writes:Record<string,string|null>[]=[];
+  const writes:Record<string,unknown>[]=[];
   page.on('request',request=>{
     if(request.method()==='PATCH' && new URL(request.url()).pathname==='/api/v1/projects/'+id)
       writes.push(request.postDataJSON());
   });
   return writes;
+}
+
+function guarded(fields:Partial<Record<string,string|null>>,expected_fields:Partial<Record<string,string|null>>) {
+  return {...fields,expected_fields};
 }
 
 function projectForm(page:Page) {
@@ -52,6 +56,87 @@ function communication(page:Page) {
   return page.getByRole('navigation',{name:'Projektansichten'}).getByRole('link',{name:'Kommunikation',exact:true});
 }
 
+const conflictAction='Aktuellen Stand als Grundlage verwenden';
+
+test('Eine konkurrierende Projektnotiz bleibt bis zur ausdrücklichen Wiederholung gespeichert',async({page,browser})=>{
+  const {id,name,headers}=await createProject(page);
+  const other=await browser.newPage({baseURL:new URL(page.url()).origin});
+  try {
+    await signIn(other,'noah@example.test');
+    await Promise.all([project(page,name),project(other,name)]);
+    const first=projectForm(other);
+    const edit=projectForm(page);
+    await first.notes.fill('Erster gespeicherter Hinweis.');
+    await first.save.click();
+    await expect(other.getByRole('status')).toHaveText('Projekt gespeichert.');
+
+    const draft='Eigener Entwurf.';
+    const path='/api/v1/projects/'+id;
+    const writes=projectWrites(page,id);
+    const adopt=page.getByRole('button',{name:conflictAction,exact:true});
+    await edit.notes.fill(draft);
+    await edit.save.click();
+    await expect(page.getByRole('alert')).toContainText('Erster gespeicherter Hinweis.');
+    await expect(adopt).toBeFocused();
+    await expect(edit.save).toBeDisabled();
+    await expect(edit.notes).toHaveValue(draft);
+    expect(await (await page.request.get(path)).json()).toMatchObject({notes:'Erster gespeicherter Hinweis.'});
+    expect(writes).toEqual([guarded({notes:draft},{notes:initialNotes})]);
+
+    await adopt.press('Enter');
+    await expect(edit.save).toBeFocused();
+    const newer='Noch ein gespeicherter Hinweis.';
+    expect((await other.request.patch(path,{headers,data:{notes:newer}})).ok()).toBeTruthy();
+    await edit.save.press('Enter');
+    await expect(page.getByRole('alert')).toContainText(newer);
+    await expect(edit.notes).toHaveValue(draft);
+    expect(writes.at(-1)).toEqual(guarded({notes:draft},{notes:'Erster gespeicherter Hinweis.'}));
+    await adopt.press('Enter');
+    await edit.save.press('Enter');
+    await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
+    expect(writes.at(-1)).toEqual(guarded({notes:draft},{notes:newer}));
+    expect(await (await page.request.get(path)).json()).toMatchObject({notes:draft});
+  } finally { await other.close(); }
+});
+
+test('Konflikte bei Rechnungsreferenz und Vorgangslink erhalten die jeweiligen Entwürfe',async({page})=>{
+  const {id,name,headers}=await createProject(page);
+  const path='/api/v1/projects/'+id;
+  const originalRef='RE-MUSTER\nNord';
+  expect((await page.request.patch(path,{headers,data:{invoice_ref:originalRef}})).ok()).toBeTruthy();
+  await page.reload();
+  await project(page,name);
+  const invoice=page.getByLabel('Rechnungsreferenz',{exact:true});
+  const save=page.getByRole('button',{name:'Referenzen speichern',exact:true});
+  await expect(invoice).toHaveValue('RE-MUSTERNord');
+  const writes=projectWrites(page,id);
+  expect((await page.request.patch(path,{headers,data:{invoice_ref:'RE-NEU'}})).ok()).toBeTruthy();
+  await invoice.fill('RE-ENTWURF');
+  await save.click();
+  const adopt=page.getByRole('button',{name:conflictAction,exact:true});
+  await expect(adopt).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText('RE-NEU');
+  await expect(invoice).toHaveValue('RE-ENTWURF');
+  expect(writes).toEqual([guarded({invoice_ref:'RE-ENTWURF'},{invoice_ref:originalRef})]);
+
+  await communication(page).click();
+  const form=referenceForm(page);
+  await form.trigger.click();
+  await expect(form.link).toHaveValue(initialLink);
+  expect((await page.request.patch(path,{headers,data:{external_link:newLink}})).ok()).toBeTruthy();
+  const draft='https://vorgaenge.example.test/entwurf';
+  await form.link.fill(draft);
+  await form.save.click();
+  await expect(form.dialog.getByRole('alert')).toContainText(newLink);
+  await expect(form.link).toHaveValue(draft);
+  await expect(form.dialog.getByRole('button',{name:conflictAction,exact:true})).toBeFocused();
+  await form.dialog.getByRole('button',{name:conflictAction,exact:true}).press('Enter');
+  await form.save.press('Enter');
+  await expect(form.dialog).toBeHidden();
+  await expect(form.trigger).toBeFocused();
+  expect(await (await page.request.get(path)).json()).toMatchObject({invoice_ref:'RE-NEU',external_link:draft});
+});
+
 test('Getrennte Sitzungen speichern Termin und Projektnotiz unabhängig',async({page,browser})=>{
   const {id,name}=await createProject(page);
   const other=await browser.newPage({baseURL:new URL(page.url()).origin});
@@ -69,8 +154,8 @@ test('Getrennte Sitzungen speichern Termin und Projektnotiz unabhängig',async({
     await second.notes.fill('Ergänzung aus zweiter Sitzung');
     await second.save.click();
     await expect(other.getByRole('status')).toHaveText('Projekt gespeichert.');
-    expect.soft(firstWrites).toEqual([{due:newDue}]);
-    expect.soft(secondWrites).toEqual([{notes:'Ergänzung aus zweiter Sitzung'}]);
+    expect.soft(firstWrites).toEqual([guarded({due:newDue},{due:initialDue})]);
+    expect.soft(secondWrites).toEqual([guarded({notes:'Ergänzung aus zweiter Sitzung'},{notes:initialNotes})]);
     await other.reload();
     await expect.soft(second.due).toHaveValue(newDue);
     await expect(second.notes).toHaveValue('Ergänzung aus zweiter Sitzung');
@@ -99,8 +184,8 @@ test('Getrennte Sitzungen speichern Vorgangslink und Kommunikationsnotiz unabhä
     await second.notes.fill('Rückmeldung aus zweiter Sitzung');
     await second.save.click();
     await expect(second.dialog).toBeHidden();
-    expect.soft(firstWrites).toEqual([{external_link:newLink}]);
-    expect.soft(secondWrites).toEqual([{communication_note:'Rückmeldung aus zweiter Sitzung'}]);
+    expect.soft(firstWrites).toEqual([guarded({external_link:newLink},{external_link:initialLink})]);
+    expect.soft(secondWrites).toEqual([guarded({communication_note:'Rückmeldung aus zweiter Sitzung'},{communication_note:initialCommunication})]);
     await other.reload();
     await expect.soft(other.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',newLink);
     await expect(other.getByText('Rückmeldung aus zweiter Sitzung',{exact:true})).toBeVisible();
@@ -110,7 +195,7 @@ test('Getrennte Sitzungen speichern Vorgangslink und Kommunikationsnotiz unabhä
 });
 
 test('Projektdaten übernehmen den normalisierten Stand auch nach einem fehlgeschlagenen Abruf',async({page})=>{
-  const {id,name}=await createProject(page);
+  const {id,name,costCenter}=await createProject(page);
   await project(page,name);
   const form=projectForm(page);
   const writes=projectWrites(page,id);
@@ -130,7 +215,7 @@ test('Projektdaten übernehmen den normalisierten Stand auch nach einem fehlgesc
   const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
   await expect(retry).toBeVisible();
   await expect.soft(form.name).toHaveValue(savedName);
-  expect.soft(writes.map(Object.keys)).toEqual([['name']]);
+  expect.soft(writes).toEqual([guarded({name:'  '+savedName+'  '},{name})]);
 
   await form.due.fill('');
   await form.notes.fill('');
@@ -139,7 +224,10 @@ test('Projektdaten übernehmen den normalisierten Stand auch nach einem fehlgesc
   await form.cost.fill('');
   await form.save.click();
   await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
-  expect(writes.slice(-2)).toEqual([{due:null,notes:''},{cost_center:''}]);
+  expect(writes.slice(-2)).toEqual([
+    guarded({due:null,notes:''},{due:initialDue,notes:initialNotes}),
+    guarded({cost_center:''},{cost_center:costCenter}),
+  ]);
   await page.reload();
   await expect(form.name).toHaveValue(savedName);
   await expect(form.due).toHaveValue('');
@@ -180,7 +268,7 @@ test('Weitere Projektdaten warten nach dem Wiederöffnen des Projekts nur auf de
     await form.save.click();
     await expect(page.getByRole('button',{name:'Wird gespeichert …',exact:true})).toBeDisabled();
     await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
-    expect.soft(writes).toEqual([{name:savedName}]);
+    expect.soft(writes).toEqual([guarded({name:savedName},{name})]);
   } finally {
     await firstRoute.fulfill({response:firstResponse});
   }
@@ -188,7 +276,7 @@ test('Weitere Projektdaten warten nach dem Wiederöffnen des Projekts nur auf de
   const pendingRead=await firstRead.request;
   try {
     expect((await noteResponse).ok()).toBeTruthy();
-    expect(writes).toEqual([{name:savedName},{notes:savedNotes}]);
+    expect(writes).toEqual([guarded({name:savedName},{name}),guarded({notes:savedNotes},{notes:initialNotes})]);
   } finally {
     await pendingRead.fulfill(refreshError);
   }
@@ -222,7 +310,7 @@ test('Ansicht aktualisieren erhält den Entwurf und speichert nur die lokale Pro
   await expect(form.notes).toHaveValue(draft);
   await form.save.click();
   await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
-  expect(writes).toEqual([{notes:draft}]);
+  expect(writes).toEqual([guarded({notes:draft},{notes:initialNotes})]);
   await expect(page.getByRole('heading',{name:remoteName,exact:true})).toBeVisible();
 });
 
@@ -275,7 +363,7 @@ for(const sameField of [false,true]) test(`Eine verspätete PATCH-Antwort erhäl
     const previous=await held.fetch();
     const newerName=name+' aktualisiert';
     try {
-      expect(held.request().postDataJSON()).toEqual(written);
+      expect(held.request().postDataJSON()).toEqual(guarded(written,sameField?{name}:{notes:initialNotes}));
       expect(previous.ok()).toBeTruthy();
       expect(await previous.json()).toMatchObject({name, ...written});
       const changed=await other.request.patch(path,{headers,data:{name:newerName}});
@@ -325,7 +413,7 @@ test('Ein nachgeladener Vorgangslink bleibt bei einer offenen Kommunikationsnoti
   await expect(form.notes).toHaveValue(draft);
   await form.save.click();
   await expect(form.dialog).toBeHidden();
-  expect.soft(writes).toEqual([{communication_note:draft}]);
+  expect.soft(writes).toEqual([guarded({communication_note:draft},{communication_note:initialCommunication})]);
   await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',newLink);
 
   await form.trigger.click();
@@ -333,7 +421,7 @@ test('Ein nachgeladener Vorgangslink bleibt bei einer offenen Kommunikationsnoti
   await form.notes.fill('');
   await form.save.click();
   await expect(form.dialog).toBeHidden();
-  expect(writes.at(-1)).toEqual({communication_note:''});
+  expect(writes.at(-1)).toEqual(guarded({communication_note:''},{communication_note:draft}));
   await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveAttribute('href',newLink);
   await expect(page.getByText(draft,{exact:true})).toHaveCount(0);
 });
@@ -372,7 +460,10 @@ for(const mobile of [false,true]) test.describe(mobile?'Smartphone':'Desktop',()
     await form.save.click();
     await expect(form.dialog).toBeHidden();
     await expect(form.trigger).toBeFocused();
-    expect.soft(writes.slice(-2)).toEqual([{external_link:rejectedLink},{external_link:''}]);
+    expect.soft(writes.slice(-2)).toEqual([
+      guarded({external_link:rejectedLink},{external_link:initialLink}),
+      guarded({external_link:''},{external_link:initialLink}),
+    ]);
     await expect(page.getByRole('link',{name:'Vorgang öffnen'})).toHaveCount(0);
     await expect(page.getByText(initialCommunication,{exact:true})).toBeVisible();
 
@@ -421,7 +512,7 @@ for(const mobile of [false,true]) {
         await expect(form.due).toHaveValue(newDue);
         await form.save.click();
         await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
-        expect(writes).toEqual([{due:newDue,notes:draft}]);
+        expect(writes).toEqual([guarded({due:newDue,notes:draft},{due:initialDue,notes:initialNotes})]);
       });
     });
   }
@@ -442,14 +533,14 @@ test('Dasselbe Formular bleibt bis zum Ergebnis der laufenden Speicherung gesper
   await communication(page).click();
   await projectTab(page,'Überblick').click();
   await expect(form.notes).toBeDisabled();
-  expect(writes).toEqual([{due:newDue}]);
+  expect(writes).toEqual([guarded({due:newDue},{due:initialDue})]);
   await request.continue();
 
   const refreshing=await heldRead.request;
   await projectTab(page,'Kanban').click();
   await projectTab(page,'Überblick').click();
   await expect(form.notes).toBeDisabled();
-  expect(writes).toEqual([{due:newDue}]);
+  expect(writes).toEqual([guarded({due:newDue},{due:initialDue})]);
   await settleResponse(page,refreshing,{error:'Simulierter Abruffehler.'},503);
   await expect(page.getByRole('button',{name:'Ansicht aktualisieren',exact:true})).toBeVisible();
   await expect(form.notes).toBeEnabled();
@@ -458,7 +549,7 @@ test('Dasselbe Formular bleibt bis zum Ergebnis der laufenden Speicherung gesper
   await form.notes.fill(extra);
   await form.save.click();
   await expect(page.getByRole('status')).toHaveText('Projekt gespeichert.');
-  expect(writes).toEqual([{due:newDue},{notes:extra}]);
+  expect(writes).toEqual([guarded({due:newDue},{due:initialDue}),guarded({notes:extra},{notes:initialNotes})]);
 });
 
 test('Fehlgeschlagener Speichervorgang erhält die Eingaben über einen Ansichtswechsel',async({page})=>{
@@ -478,7 +569,7 @@ test('Fehlgeschlagener Speichervorgang erhält die Eingaben über einen Ansichts
   await expect(page.getByRole('alert')).toContainText('Prüfe die Projektnotiz.');
   await expect(form.notes).toHaveValue(draft);
   await expect(form.notes).toBeEnabled();
-  expect(writes).toEqual([{notes:draft}]);
+  expect(writes).toEqual([guarded({notes:draft},{notes:initialNotes})]);
 });
 
 test('Ein Entwurf wird beim Verlassen des Projekts oder Abmelden verworfen',async({page})=>{

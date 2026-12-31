@@ -250,9 +250,9 @@ tr:has([data-linked-reservation]) > td { background:var(--tint); }
 .notice { background:var(--tint); }
 .contact-switch-wait { position:fixed; z-index:12; inset-inline-end:16px; inset-block-end:16px; max-inline-size:min(28rem, calc(100vw - 32px)); overflow-wrap:anywhere; }
 .notice.error,.inline-error { background:var(--danger-bg); color:var(--danger); }
-.contact-edit-conflict dl, .task-edit-conflict dl { display:grid; gap:4px; margin:8px 0 0; }
-.contact-edit-conflict dt, .task-edit-conflict dt { font-weight:600; }
-.contact-edit-conflict dd, .task-edit-conflict dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+:is(.contact-edit-conflict,.task-edit-conflict,.project-edit-conflict) dl { display:grid; gap:4px; margin:8px 0 0; }
+:is(.contact-edit-conflict,.task-edit-conflict,.project-edit-conflict) dt { font-weight:600; }
+:is(.contact-edit-conflict,.task-edit-conflict,.project-edit-conflict) dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .task-edit-conflict-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
 .task-link-copy { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .task-link-copy label { flex-basis:100%; min-width:0; }

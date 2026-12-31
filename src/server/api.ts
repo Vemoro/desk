@@ -12,6 +12,8 @@ import { assignCost, changeStage, controlling, CostAssignmentConflict, createCon
 import { lineProjectFilter,listCursor,listWithCursor,readListCursor } from './api-list';
 import { createProjectWithPreparation } from './project-preparation';
 import { projectCreationInput,projectPreparationConflict } from './project-preparation-contract';
+import { projectPatch,projectFieldConflictResponse } from './project-field-contract';
+import { editProject,ProjectFieldConflict } from './project-field-update';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
 import { copyCalculationLines } from './calculation-copy';
@@ -86,7 +88,7 @@ for (const name of Object.keys(schemas) as Collection[]) {
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
   if(name!=='projects' && name!=='contacts' && name!=='tasks' && name!=='lines') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input));
-  if(name!=='locations' && name!=='contacts' && name!=='tasks' && name!=='lines') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]));
+  if(name==='items') action('PATCH',`${path}/{id}`,'Eintrag ändern',schema.partial(),({path},input)=>saveCore(name,input,path[1]));
 }
 action('POST','/tasks','Kanban-Karte anlegen',schemas.tasks,({actor,requestKey},input)=>
   createTask(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true,response:taskResponse});
@@ -100,6 +102,9 @@ action('PATCH','/locations/{id}','Lagerort umbenennen',locationPatch,({path},inp
 action('POST','/projects','Projekt anlegen',projectCreationInput,({actor,requestKey},input)=>
   createProjectWithPreparation(input,actor.id,requestKey),{keyed:true,expectAccount:true,response:projectResponse,
   conflictResponse:projectPreparationConflict,notFound:'Das Quellprojekt wurde nicht gefunden.'});
+action('PATCH','/projects/{id}','Projekt ändern',projectPatch,({path},{expected_fields,...fields})=>
+  editProject(path[1],fields,expected_fields),{response:projectResponse,
+  conflictResponse:projectFieldConflictResponse.or(z.strictObject({error:z.string()})),notFound:'Projekt nicht gefunden.'});
 action('POST','/contacts','Kontakt anlegen',schemas.contacts,({actor,requestKey},input)=>
   createContact(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true});
 action('POST','/lines','Eintrag anlegen',schemas.lines,({actor},input)=>saveCalculationLine(actor.id,input));
@@ -318,7 +323,7 @@ export async function handle(request: Request) {
     if(error instanceof LocationNameConflict) return json({
       error:error.message,code:error.code,current_name:error.currentName,
     },error.status);
-    if(error instanceof ContactFieldConflict || error instanceof TaskFieldConflict) return json({
+    if(error instanceof ContactFieldConflict || error instanceof TaskFieldConflict || error instanceof ProjectFieldConflict) return json({
       error:error.message,code:error.code,current_fields:error.currentFields,
     },error.status);
     if(error instanceof ReservationBatchConflict) return json({
