@@ -90,6 +90,13 @@ test('OpenAPI beschreibt Positionsänderungen mit fakultativer Vorbedingung und 
   expect(byPath.get(conflict+'/current_fields')).toMatchObject({type:'object',minProperties:1});
 });
 
+test('OpenAPI beschreibt Konflikte mit Referenzen beim Haben-Angebotsabgleich',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const conflict='/paths/~1projects~1{id}~1haben-offer/post/responses/409/content/application~1json/schema';
+  expect(byPath.get(conflict+'/properties/code')).toMatchObject({const:'haben_offer_reference_conflict'});
+  expect(byPath.get(conflict+'/required')).toEqual(['error']);
+});
+
 test('OpenAPI unterscheidet beim Controlling Standardzahlen und exakte Cent-Zeichenketten',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const route='/paths/~1projects~1{id}~1controlling/get';

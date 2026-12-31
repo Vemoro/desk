@@ -27,6 +27,9 @@ const incompatibleContact = 'Name, E-Mail oder Telefon entsprechen nicht den Des
 const exportClaimed = Symbol('exportClaimed');
 const rejectedCreateStatuses = new Set([400,401,403,413,415,422,429]);
 
+const referenceConflictCode='haben_offer_reference_conflict';
+export const habenOfferSyncConflict=z.strictObject({error:z.string(),code:z.literal(referenceConflictCode).optional()});
+
 export async function syncOffer(projectId: string, offerId?: string, actorId?: string) {
   const existing = await getProject(projectId);
   const id = (offerId ?? existing.haben_offer_id)?.toLowerCase();
@@ -36,17 +39,24 @@ export async function syncOffer(projectId: string, offerId?: string, actorId?: s
   const response = offerSchema.safeParse(await haben.request(`/angebote/${id}`));
   if (!response.success || response.data.id !== id) throw new RemoteError('Haben hat kein gültiges Angebot geliefert.');
   const offer = response.data;
+  const offerReference = offer.number || id;
   const invoiceLink = offer.invoiceId ? `${haben.origin}/rechnungen/${offer.invoiceId}` : null;
   const invoiceNumber = offer.invoiceNumber?.trim() ? offer.invoiceNumber : null;
   return db.begin(async transaction=>{
     await lockOfferTransferUpdate(transaction,projectId);
     await requireKnownOfferOrigin(transaction,projectId,id,haben.origin);
     await lockPlanning(transaction);
-    const current = await getProject(projectId,transaction);
+    const current = required(await first<Project>(transaction,
+      'SELECT * FROM projects WHERE id=$1 FOR UPDATE',[projectId]),'Projekt nicht gefunden.');
     // Compare the saved offer snapshots after the remote read, for refreshes and relinking alike.
     if (current.haben_offer_id !== existing.haben_offer_id ||
       JSON.stringify(current.haben_offer) !== JSON.stringify(existing.haben_offer)) {
       throw new DeskError(409,'Das Haben-Angebot wurde inzwischen abgeglichen. Bitte Projekt neu laden.');
+    }
+    const offerChanged = current.offer_ref!==existing.offer_ref && current.offer_ref!==offerReference;
+    const invoiceChanged = invoiceNumber!==null && current.invoice_ref!==existing.invoice_ref && current.invoice_ref!==invoiceNumber;
+    if (offerChanged || invoiceChanged) {
+      throw new DeskError(409,'Eine Angebots- oder Rechnungsreferenz wurde während des Abgleichs geändert. Lade das Projekt neu und prüfe die Referenzen.',referenceConflictCode);
     }
     const updated = required(await first<Project>(transaction,`
       UPDATE projects SET haben_offer_id=$2,haben_offer=($3::text)::jsonb,offer_ref=$4,
@@ -56,7 +66,7 @@ export async function syncOffer(projectId: string, offerId?: string, actorId?: s
         ELSE stage END WHERE id=$1 RETURNING *
     `,[projectId,id,JSON.stringify({
       status: offer.listStatus, url: `${haben.origin}/angebote/${id}`, invoiceLink, fetchedAt: new Date().toISOString(),
-    }),offer.number || id,invoiceNumber,offer.listStatus]));
+    }),offerReference,invoiceNumber,offer.listStatus]));
     if (updated.stage !== current.stage) await recordStage(transaction,projectId,actorId,current.stage,updated.stage,'haben');
     return updated;
   });

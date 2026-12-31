@@ -93,6 +93,86 @@ test('Haben erh채lt die Rechnungsreferenz bei fehlender oder leerer Nummer und �
   }
 });
 
+const referenceCases=[
+  {name:'Angebotsreferenz eines bereits verkn체pften Angebots',field:'offer_ref',localValue:'ANG-KORREKTUR',linked:true,conflict:true},
+  {name:'Rechnungsreferenz bei einer neuen Verkn체pfung',field:'invoice_ref',localValue:'RE-KORREKTUR',linked:false,conflict:true},
+  {name:'Rechnungsreferenz ohne Haben-Rechnungsnummer',field:'invoice_ref',localValue:'RE-KORREKTUR',linked:false,blankInvoice:true},
+  {name:'Angebotsreferenz entspricht bereits dem Fallback auf die Angebots-ID',field:'offer_ref',localValue:null,linked:false,blankOffer:true},
+] as const;
+
+for(const scenario of referenceCases) test('Haben-Abgleich pr체ft '+scenario.name,async()=>{
+  const id=crypto.randomUUID();
+  const started=Promise.withResolvers<void>();
+  const release=Promise.withResolvers<void>();
+  let pause=false;
+  const number='blankOffer' in scenario ? '' : 'ANG-HABEN';
+  const invoiceNumber='blankInvoice' in scenario ? '   ' : 'RE-HABEN';
+  const service=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(request){
+    if(new URL(request.url).pathname!==`/api/v1/angebote/${id}`) return new Response(null,{status:404});
+    if(!pause) return Response.json({id,listStatus:'entwurf',number:'ANG-ALT'});
+    started.resolve();
+    await release.promise;
+    return Response.json({id,listStatus:'abgerechnet',number,invoiceNumber});
+  }});
+  const previousUrl=process.env.HABEN_URL;
+  const previousToken=process.env.HABEN_TOKEN;
+  try {
+    process.env.HABEN_URL=`http://127.0.0.1:${service.port}`;
+    process.env.HABEN_TOKEN='muster';
+    const contact=await saveCore('contacts',{name:'Muster Auftragsservice'});
+    const project=await saveCore('projects',{
+      name:'B체roinstallation Westfl체gel',contact_id:contact.id,offer_ref:'ANG-ALT',invoice_ref:'RE-ALT',
+    });
+    const accounts=await Promise.all(['Planung','Abrechnung'].map(async name=>{
+      const actor=(await createAccount({email:crypto.randomUUID()+'@example.test',name,password:'muster-test-passwort',role:'admin'}))!;
+      return (await createToken(actor,{label:name,scope:'write'})).token;
+    }));
+    const path=`http://desk.local/api/v1/projects/${project.id}`;
+    const call=(token:string,suffix:string,method='GET',data?:object)=>handle(new Request(path+suffix,{
+      method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+      body:data?JSON.stringify(data):undefined,
+    }));
+    const sync=(data:object)=>call(accounts[0],'/haben-offer','POST',data);
+    const read=async(suffix='')=>await (await call(accounts[1],suffix)).json();
+    await changeStage(project.id,'planning');
+    if(scenario.linked) expect((await sync({id})).status).toBe(201);
+    pause=true;
+    const pending=sync(scenario.linked?{}:{id});
+    await started.promise;
+    const oldReference=scenario.field==='offer_ref' ? 'ANG-ALT' : 'RE-ALT';
+    const changed=await call(accounts[1],'','PATCH',{
+      [scenario.field]:scenario.localValue??id,expected_fields:{[scenario.field]:oldReference},
+    });
+    expect(changed.status).toBe(200);
+    const current=await read();
+    const history=await read('/history');
+    release.resolve();
+    const result=await pending;
+    if('conflict' in scenario) {
+      expect(result.status).toBe(409);
+      expect(await result.json()).toMatchObject({code:'haben_offer_reference_conflict'});
+      expect(await read()).toEqual(current);
+      expect(await read('/history')).toEqual(history);
+      expect((await sync(scenario.linked?{}:{id})).status).toBe(201);
+    } else {
+      expect(result.status).toBe(201);
+    }
+    expect(await read()).toMatchObject({
+      stage:'confirmed',haben_offer_id:id,offer_ref:number||id,
+      invoice_ref:'blankInvoice' in scenario ? scenario.localValue : invoiceNumber,
+    });
+    expect(await read('/history')).toMatchObject([
+      {kind:'stage',source:'haben',previous_status:'planning',status:'confirmed'},
+      ...history,
+    ]);
+  } finally {
+    release.resolve();
+    if(previousUrl===undefined) delete process.env.HABEN_URL; else process.env.HABEN_URL=previousUrl;
+    if(previousToken===undefined) delete process.env.HABEN_TOKEN; else process.env.HABEN_TOKEN=previousToken;
+    service.stop(true);
+  }
+});
+
 test('Eine versp채tete Haben-Antwort 체berschreibt die neue Angebotsverkn체pfung und den Verlauf nicht',async()=>{
   const oldId=crypto.randomUUID();
   const currentId=crypto.randomUUID();
