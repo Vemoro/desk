@@ -235,7 +235,7 @@ Mit **Umlagerung ansehen** prüfst du Artikel, Menge, Buchungszeit, ausführende
 
 ### Lagerbuchung korrigieren
 
-Beim Öffnen des Projektlagers lädt Desk die **Lagerbewegungen** separat. Bestand und offene Ausgaben sind währenddessen bedienbar. Scheitert der Abruf, wähle **Lagerbewegungen erneut laden**. Wenn bereits eine vollständige Liste vorliegt, kennzeichnet Desk sie als möglicherweise veraltet. Der CSV-Export bezieht sich in diesem Fall auf diese vollständige Liste. Das erneute Laden wiederholt keine Buchung.
+Beim Öffnen des Projektlagers lädt Desk die **Lagerbewegungen** separat. Bestand und offene Ausgaben sind währenddessen bedienbar. Scheitert der Abruf, wähle **Lagerbewegungen erneut laden**. Eine vollständige Liste bleibt beim Wechsel zwischen Desk-Bereichen im selben Tab bis zum Sitzungsende oder Neuladen der Browserseite verfügbar. Nach einem Abruffehler kennzeichnet Desk sie als möglicherweise veraltet. Der CSV-Export verwendet dann diese Liste und die aktiven Filter. Beim Fehler nach einer gespeicherten Änderung zeigt Desk die Speicherbestätigung am Journal. Das erneute Laden wiederholt keine Buchung.
 
 Öffne **Projektlager → Lagerbewegungen** und wähle beim ursprünglichen Wareneingang oder Verbrauch **Korrigieren**. Gib Menge und Begründung ein und wähle **Korrektur buchen**. Die neue Bewegung enthält die Begründung und einen Link zum sichtbaren Original. Ist dessen Zeile ausgeblendet, zeigt Desk das Datum der Originalbuchung. Teilkorrekturen können zusammen höchstens die ursprüngliche Menge erreichen. Für eine Ausgabe verwendest du die Rückgabe.
 

@@ -25,12 +25,26 @@ import type { WarehousePreparationLink } from './warehouse-preparation-link';
 type WarehouseProps={data:Data;run:Run;accountId:string;preparationLookup?:ReservationLookup<WarehousePreparationLink>};
 type WarehouseMovementProps=WarehouseProps & {
   initiallyOnlyEnded?:boolean;filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void;
-  journalSession:{session:number;revision:number;endSession:(session:number)=>void};
+  movementLoad:ScopedRead<Row[]>;savedChange:boolean;
 };
 const emptyMovements:Row[]=[];
 
 function loadWarehouseMovements(signal:AbortSignal) {
   return loadCursorList<Row>('movements','Lagerbewegungen',undefined,'server',signal);
+}
+
+export function useWarehouseJournal(run:Run,session:number|undefined,enabled:boolean,endSession:(session:number)=>void) {
+  const [booked,setBooked]=useState<{session:number|undefined;revision:number}>();
+  const revision=booked?.session===session ? booked?.revision ?? 0 : 0;
+  const movementLoad=useScopedRead(loadWarehouseMovements,session,'warehouse',revision,endSession,enabled);
+  const runWarehouse:Run=(operation,feedback,options)=>run(operation,feedback,{
+    ...options,
+    onSaved:savedRevision=>{
+      setBooked({session,revision:savedRevision});
+      options?.onSaved?.(savedRevision);
+    },
+  });
+  return {movementLoad,run:runWarehouse,savedChange:revision>(movementLoad.loadedRevision ?? 0)};
 }
 
 export function Warehouse(props:WarehouseMovementProps) {
@@ -254,12 +268,12 @@ function filterMovements(movements:Row[],articles:Data['items'],filters:Movement
   return {visibleMovements,invalidRange};
 }
 
-function MovementLoadNotice({status,value,reload}:ScopedRead<Row[]>) {
+function MovementLoadNotice({status,value,reload,savedChange}:ScopedRead<Row[]> & {savedChange:boolean}) {
   const previous=value===undefined?'':' Die angezeigten Bewegungen können veraltet sein.';
   if(status==='ready') return null;
   if(status==='loading') return <p className="notice" role="status">Lagerbewegungen werden geladen …{previous}</p>;
   return <div className="notice actions">
-    <p role="alert">Lagerbewegungen konnten nicht vollständig geladen werden.{previous}</p>
+    <p role="alert">{savedChange&&'Die Änderung wurde gespeichert. '}Lagerbewegungen konnten nicht vollständig geladen werden.{previous}</p>
     <button type="button" onClick={reload}>Lagerbewegungen erneut laden</button>
   </div>;
 }
@@ -275,9 +289,7 @@ function MovementOriginal({original,visible}:{original:Row;visible:boolean}) {
   }}>{label}</a></small>;
 }
 
-function WarehouseMovements({data,run,accountId,filters,onFilter,journalSession}:WarehouseMovementProps) {
-  const {session,revision,endSession}=journalSession;
-  const movementLoad=useScopedRead(loadWarehouseMovements,session,'warehouse',revision,endSession);
+function WarehouseMovements({data,run,accountId,filters,onFilter,movementLoad,savedChange}:WarehouseMovementProps) {
   const [openedCount,setOpenedCount]=useState<{id:string;trigger:HTMLButtonElement}>();
   const [openedTransfer,setOpenedTransfer]=useState<OpenTransferMovement>();
   const [correctionId,setCorrectionId]=useState('');
@@ -298,7 +310,7 @@ function WarehouseMovements({data,run,accountId,filters,onFilter,journalSession}
       <div className="panel-body">
           <MovementFilters filters={filters} onChange={onFilter} projects={data.projects} locations={data.locations}
           count={visibleMovements.length} total={movementLoad.value?.length} invalidRange={invalidRange}/>
-        <MovementLoadNotice {...movementLoad}/>
+        <MovementLoadNotice {...movementLoad} savedChange={savedChange}/>
         {progressOutsideRow && <p id={correctionProgress} className="subtle" role="status">Eine ausgeblendete Korrektur wird noch gebucht.</p>}
       </div>
       {renderedMovements.length > 0 && <Table numeric={[5]} hidden={visibleMovements.length===0}

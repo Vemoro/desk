@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect,test,type APIRequestContext,type Locator,type Page,type TestInfo } from '@playwright/test';
 import pg from 'pg';
-import { holdRoute,project,signIn } from './session';
+import { holdRoute,project,projectByName,signIn } from './session';
 
 const path='/api/v1/movements';
 const pageSize=200;
@@ -139,8 +139,9 @@ test('Anmeldung und Projektarbeit warten bei 1700 Lagerbewegungen nicht auf das 
   try {
     await signIn(page);
     expect(requestedPages,'Die Anmeldung lädt keine Lagerbewegungen').toHaveLength(0);
-    await project(page,'Büroinstallation Westflügel');
-    await page.getByRole('link',{name:'Kanban',exact:true}).click();
+    const target=await projectByName(page,'Büroinstallation Westflügel');
+    await page.goto('/#projects/'+target.id+'/tasks');
+    await page.reload();
     const open=page.getByRole('region',{name:'Offen',exact:true});
     await open.getByText('Karte hinzufügen',{exact:true}).click();
     await open.getByLabel('Kartentitel',{exact:true}).fill(taskTitle);
@@ -164,6 +165,14 @@ test('Anmeldung und Projektarbeit warten bei 1700 Lagerbewegungen nicht auf das 
   } finally { await data.cleanup(taskTitle); }
 });
 
+async function switchAccount(other:Page) {
+  await other.goto('/');
+  await other.getByRole('heading',{name:'Übersicht',exact:true}).waitFor();
+  await other.getByRole('button',{name:'Abmelden',exact:true}).click();
+  await expect(other.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(other,'noah@example.test');
+}
+
 test('Ein in einem anderen Tab gewechseltes Konto verwirft den ausstehenden Journalabruf',async({page,context})=>{
   await signIn(page);
   const held=holdRoute();
@@ -176,11 +185,7 @@ test('Ein in einem anderen Tab gewechseltes Konto verwirft den ausstehenden Jour
   ]);
   const other=await context.newPage();
   try {
-    await other.goto('/');
-    await other.getByRole('heading',{name:'Übersicht',exact:true}).waitFor();
-    await other.getByRole('button',{name:'Abmelden',exact:true}).click();
-    await expect(other.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
-    await signIn(other,'noah@example.test');
+    await switchAccount(other);
     await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
     const oldReference='Musterbeleg aus früherer Sitzung';
     await previous.fulfill({json:[{
@@ -192,6 +197,20 @@ test('Ein in einem anderen Tab gewechseltes Konto verwirft den ausstehenden Jour
     const ledger=await openLedger(page);
     await expect(ledger.getByRole('button',{name:'CSV herunterladen',exact:true})).toBeEnabled();
     await expect(ledger.getByText(oldReference,{exact:true})).toHaveCount(0);
+  } finally { await other.close(); }
+});
+
+test('Kontowechsel außerhalb des Projektlagers beendet die vorherige Sitzung vor dem ersten Journalabruf',async({page,context})=>{
+  await signIn(page);
+  await project(page,'Büroinstallation Westflügel');
+  const requests:string[]=[];
+  page.on('request',request=>{if(isMovementPage(new URL(request.url()))) requests.push(request.method());});
+  const other=await context.newPage();
+  try {
+    await switchAccount(other);
+    await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+    expect(requests).toEqual([]);
   } finally { await other.close(); }
 });
 
@@ -315,6 +334,7 @@ test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte volls
     const retry=ledger.getByRole('button',{name:'Lagerbewegungen erneut laden',exact:true});
     async function expectPreviousSnapshot() {
       await expect(notice).toBeVisible();
+      await expect(notice).toContainText('Die Änderung wurde gespeichert.');
       await expect(ledger.getByText('2 von '+data.total+' Bewegungen',{exact:true})).toBeVisible();
       await expect(correct).toBeVisible();
       expect(await downloadCsv(page,ledger)).toBe(before);
@@ -341,6 +361,41 @@ test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte volls
     await expect(original.getByText('Vollständig korrigiert',{exact:true})).toBeVisible();
     await expect(original.locator('#bewegung-'+data.originalId)).toBeFocused();
     expect((await downloadCsv(page,ledger)).split(correctionAction)).toHaveLength(3);
+    expect(await data.corrections()).toEqual([1,1]);
+  } finally { await data.cleanup(); }
+});
+
+test('Letzter vollständiger Journalstand übersteht Ansichtswechsel und Serverfehler nach einer Buchung',async({page})=>{
+  const data=await seedMovements();
+  try {
+    await signIn(page);
+    const ledger=await openLedger(page);
+    const original=movementRow(ledger,data.originalId);
+    const correct=original.getByRole('button',{name:'Korrigieren',exact:true});
+    await ledger.getByRole('searchbox',{name:'Lagerbewegungen suchen'}).fill(itemName);
+    await expect(correct).toBeVisible();
+    const before=await downloadCsv(page,ledger);
+    await page.route(isMovementPage,route=>route.fulfill({status:503}));
+    await correct.click();
+    await submitRemainder(page,original,data.originalId);
+    const notice=ledger.getByRole('alert');
+    await expect(notice).toContainText('Die Änderung wurde gespeichert.');
+
+    await project(page,'Büroinstallation Westflügel');
+    const failedReload=page.waitForResponse(response=>isMovementPage(new URL(response.url())) && response.status()===503);
+    await openLedger(page);
+    await failedReload;
+    await expect(notice).toContainText('Die angezeigten Bewegungen können veraltet sein.');
+    await expect(correct).toBeVisible();
+    expect(await downloadCsv(page,ledger)).toBe(before);
+
+    await correct.click();
+    await original.getByLabel('Korrekturmenge').fill('1');
+    await original.getByLabel('Begründung').fill('Musterprüfung eines alten Journalstands');
+    const rejected=page.waitForResponse(response=>response.request().method()==='POST'
+      && new URL(response.url()).pathname===path+'/'+data.originalId+'/corrections');
+    await original.getByRole('button',{name:'Korrektur buchen',exact:true}).click();
+    expect((await rejected).status()).toBe(409);
     expect(await data.corrections()).toEqual([1,1]);
   } finally { await data.cleanup(); }
 });
