@@ -24,7 +24,7 @@ import { StockMinimumConflict } from './stock-minimums';
 import { StockCountConflict } from './stock-counts';
 import { registerStockRoutes } from './api-stock-routes';
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchPreviewResponse, reservationBatchResponse } from './reservation-batch-contract';
-import { pullContacts, syncContact, syncOffer } from './haben';
+import { habenOfferSyncConflict, pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
 import { conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
 import { createTicket, ticketCreationStatus } from './zammad-ticket-creation';
@@ -205,7 +205,6 @@ action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservieru
 export type StockRouteRegistration={
   get:typeof get;action:typeof action;readListCursor:typeof readListCursor;movementCursor:typeof movementCursor;
 };
-
 registerStockRoutes({get,action,readListCursor,movementCursor});
 const costProjectFilter=id.optional().describe('Ist-Kosten auf ein vorhandenes Projekt begrenzen. Unbekannte Projekt-IDs ergeben HTTP 404.');
 get('/costs','Ist-Kosten und offene Zuordnungen',context=>listCosts({
@@ -234,7 +233,8 @@ action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input),
   {response:habenContactResponse});
-action('POST','/projects/{id}/haben-offer','Haben-Angebot verknüpfen oder aktualisieren',habenOfferInput.partial(),({actor,path},input)=>syncOffer(path[1],input.id,actor.id));
+action('POST','/projects/{id}/haben-offer','Haben-Angebot verknüpfen oder aktualisieren',habenOfferInput.partial(),
+  ({actor,path},input)=>syncOffer(path[1],input.id,actor.id),{conflictResponse:habenOfferSyncConflict});
 get('/projects/{id}/haben-offer-draft','Übergabe eines Haben-Angebotsentwurfs lesen',
   ({path})=>habenOfferTransferStatus(id.parse(path[1])),{response:habenOfferTransferView});
 action('POST','/projects/{id}/haben-offer-draft','Bestätigte Verkaufspositionen an Haben übergeben',habenOfferConfirmation,
