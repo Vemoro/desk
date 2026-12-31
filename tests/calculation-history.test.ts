@@ -77,6 +77,42 @@ test('Der Projektverlauf hält nur gespeicherte Kalkulationsänderungen mit Pers
   expect(await activity(source.id,owner.token)).toEqual([]);
 });
 
+test('Gleichzeitige Eingaben prüfen nur betroffene Felder und schreiben Konflikte nicht in den Verlauf',async()=>{
+  const {project,owner}=await fixture();
+  const coworker=await account();
+  const line=await addLine(project.id,owner.token);
+  const patch=(token:string,input:object)=>request(`lines/${line.id}`,token,'PATCH',input);
+  const name='Montagekoffer';
+  const price=(unit_cents:number)=>({unit_cents,expected_fields:{unit_cents:position.unit_cents}});
+  const outcomes=await Promise.all([patch(owner.token,price(15000)),patch(coworker.token,price(18000))]);
+  const winner=outcomes.findIndex(response=>response.status===200);
+  expect(outcomes.map(response=>response.status).sort()).toEqual([200,409]);
+  const {unit_cents}=await outcomes[winner].json() as Line;
+  expect(await outcomes[1-winner].json()).toMatchObject({code:'calculation_fields_conflict',current_fields:{unit_cents}});
+  expect((await patch(coworker.token,{...price(12000),quantity:3,
+    expected_fields:{quantity:position.quantity,unit_cents:position.unit_cents}})).status).toBe(409);
+  expect((await patch(coworker.token,price(unit_cents))).status).toBe(200);
+  expect(await activity(project.id,owner.token)).toHaveLength(2);
+  expect((await patch(coworker.token,{quantity:3,expected_fields:{}})).status).toBe(400);
+  expect((await patch(coworker.token,{quantity:3,expected_fields:{quantity:2,kind:'buy'}})).status).toBe(400);
+  const other=await patch(coworker.token,{quantity:3,kind:'sell',expected_fields:{quantity:2,kind:'buy'}});
+  expect(await other.json()).toMatchObject({quantity:3,kind:'sell',unit_cents});
+  expect((await patch(owner.token,{name,expected_fields:{name:position.name}})).status).toBe(200);
+  expect(await activity(project.id,owner.token)).toHaveLength(4);
+  expect(await (await request(`projects/${project.id}/offer-positions`,owner.token)).json()).toEqual([{name,quantity:3,unit_cents}]);
+});
+
+test('Bedingte Positionsänderungen akzeptieren lesbare Legacy-Werte als Grundlage',async()=>{
+  const {project,owner}=await fixture();
+  const line=await addLine(project.id,owner.token);
+  await db.unsafe('UPDATE lines SET name=$2,unit_cents=100000001 WHERE id=$1',[line.id,'  Ursprünglich  ']);
+  const updated=await request(`lines/${line.id}`,owner.token,'PATCH',{
+    name:'Aktuell',unit_cents:100000000,expected_fields:{name:'  Ursprünglich  ',unit_cents:100000001},
+  });
+  expect(updated.status).toBe(200);
+  expect(await updated.json()).toMatchObject({name:'Aktuell',unit_cents:100000000});
+});
+
 test('Übernahme protokolliert Zielpositionen nur einmal je Vorgangsschlüssel',async()=>{
   const {source,project,owner}=await fixture();
   const line=await addLine(source.id,owner.token);

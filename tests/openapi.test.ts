@@ -77,6 +77,19 @@ test('OpenAPI beschreibt den optionalen Ausgangsstatus und den aktuellen Status 
   expect(byPath.get(conflict+'/current_stage')).toMatchObject({type:'string'});
 });
 
+test('OpenAPI beschreibt Positionsänderungen mit fakultativer Vorbedingung und Konfliktwerten',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const route='/paths/~1lines~1{id}/patch';
+  const input=route+'/requestBody/content/application~1json/schema';
+  expect(byPath.get(input+'/properties/expected_fields')).toMatchObject({type:'object',properties:{
+    kind:{enum:['buy','sell']},name:{type:'string'},quantity:{type:'integer'},unit_cents:{type:'integer'},
+  }});
+  expect(byPath.get(input+'/required')??[]).not.toContain('expected_fields');
+  const conflict=route+'/responses/409/content/application~1json/schema/properties';
+  expect(byPath.get(conflict+'/code')).toMatchObject({const:'calculation_fields_conflict'});
+  expect(byPath.get(conflict+'/current_fields')).toMatchObject({type:'object',minProperties:1});
+});
+
 test('OpenAPI unterscheidet beim Controlling Standardzahlen und exakte Cent-Zeichenketten',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const route='/paths/~1projects~1{id}~1controlling/get';

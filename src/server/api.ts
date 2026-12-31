@@ -23,7 +23,6 @@ import { confirmReservationBatch,previewReservationBatch } from './reservation-b
 import { StockMinimumConflict } from './stock-minimums';
 import { StockCountConflict } from './stock-counts';
 import { registerStockRoutes } from './api-stock-routes';
-
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchPreviewResponse, reservationBatchResponse } from './reservation-batch-contract';
 import { pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
@@ -32,14 +31,14 @@ import { createTicket, ticketCreationStatus } from './zammad-ticket-creation';
 import { registerIntegrationRoutes } from './api-integration-routes';
 import { readJson } from './request-body';
 import { activityCategory,activityCursor,listProjectActivity,listProjectHistory,timelineCursor } from './project-history';
-import { deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
+import { CalculationFieldsConflict,deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
+import { calculationFieldsConflictResponse,calculationLinePatch } from './calculation-field-contract';
 import { checkedManualCostInput, checkedManualCostResponse, controllingAmountFormat, controllingResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
 import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse, costListHabenLinks, costListResponse } from './contracts';
 import { CostImportConflict, costImportPreview, importCheckedCosts } from './core';
 import { contactFieldConflictResponse, contactPatch, locationNameConflictResponse, locationPatch } from './contracts';
 import { ContactFieldConflict, editContact, LocationNameConflict, renameLocation, TaskFieldConflict } from './core';
-
 type Context = { actor: Actor; sessionId?:string; path: string[]; limit: number; offset: number; requestKey?:string; query: Query; searchParams:URLSearchParams; signal:AbortSignal };
 type Operation = {
   method: string;
@@ -108,7 +107,8 @@ action('PATCH','/projects/{id}','Projekt ändern',projectPatch,({path},{expected
 action('POST','/contacts','Kontakt anlegen',schemas.contacts,({actor,requestKey},input)=>
   createContact(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true,expectAccount:true});
 action('POST','/lines','Eintrag anlegen',schemas.lines,({actor},input)=>saveCalculationLine(actor.id,input));
-action('PATCH','/lines/{id}','Eintrag ändern',schemas.lines.partial(),({actor,path},input)=>saveCalculationLine(actor.id,input,path[1]));
+action('PATCH','/lines/{id}','Eintrag ändern',calculationLinePatch,({actor,path},{expected_fields,...fields})=>
+  saveCalculationLine(actor.id,fields,path[1],expected_fields),{conflictResponse:calculationFieldsConflictResponse});
 operations.push({method:'DELETE',path:'/lines/{id}',summary:'Kalkulationsposition entfernen',
   run:({actor,path})=>deleteCalculationLine(path[1],actor.id)});
 get('/me','Aktuelles Konto',async ({actor})=>actor);
@@ -325,7 +325,7 @@ export async function handle(request: Request) {
     if(error instanceof LocationNameConflict) return json({
       error:error.message,code:error.code,current_name:error.currentName,
     },error.status);
-    if(error instanceof ContactFieldConflict || error instanceof TaskFieldConflict || error instanceof ProjectFieldConflict) return json({
+    if(error instanceof ContactFieldConflict || error instanceof TaskFieldConflict || error instanceof ProjectFieldConflict || error instanceof CalculationFieldsConflict) return json({
       error:error.message,code:error.code,current_fields:error.currentFields,
     },error.status);
     if(error instanceof ProjectStageConflict) return json({

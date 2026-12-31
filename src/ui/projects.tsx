@@ -268,7 +268,7 @@ function ProjectCalculation({project,data,lineLoad,calculationAccess,run,runCalc
             feedback:'Position entfernt.',
           })}>Position entfernen</button></div>
           <CalculationLineEditor line={{id:row.id,kind:row.kind,name:row.name,quantity:row.quantity,unit_cents:row.unit_cents}}
-            dataVersion={lineLoad.loadedRevision ?? 0} run={runCalculation}/>
+            dataVersion={lineLoad.loadedRevision ?? 0} run={runCalculation} refresh={lineLoad.reload}/>
         </Expand>,
       ]}))}/>}</Panel>
     {confirmation&&<ConfirmDialog confirmation={confirmation} run={runCalculation} dismiss={()=>setConfirmation(undefined)} fallbackFocus={calculationPanel}/>}

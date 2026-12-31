@@ -63,6 +63,51 @@ async function saveLine(page:Page,row:Locator,line:Entry,status=200) {
   return {patch:response.request().postDataJSON(),fields:await response.json()};
 }
 
+test('Ein veralteter Verkaufspreis bleibt bis zum bewussten Speichern als Entwurf erhalten',async({page,browser,baseURL})=>{
+  await page.setViewportSize({width:390,height:900});
+  await signIn(page);
+  const project=await createProject(page);
+  const line=await createLine(page,project,'Verkauf Montage','sell',10000);
+  const second=await browser.newContext({baseURL});
+  try {
+    const coworker=await second.newPage();
+    await signIn(coworker,'noah@example.test');
+    await openCalculation(page,project);
+    const row=await editLine(page,line);
+    const price=row.getByLabel('Einzelpreis netto in Euro');
+    await price.fill('110,00');
+    const headers={Origin:new URL(page.url()).origin};
+    const setPrice=(unit_cents:number)=>coworker.request.patch('/api/v1/lines/'+line.id,{headers,data:{unit_cents}});
+    expect((await setPrice(12500)).ok()).toBe(true);
+    const conflict=await saveLine(page,row,line,409);
+    expect(conflict.patch).toEqual({unit_cents:11000,expected_fields:{unit_cents:10000}});
+    expect(conflict.fields).toMatchObject({code:'calculation_fields_conflict',current_fields:{unit_cents:12500}});
+    await expect(price).toHaveValue('110,00');
+    await expect(row.getByRole('alert')).toContainText('125,00');
+    await expect(calculation(page).getByRole('group',{name:'Kalkulationssummen'}).locator('strong').last()).toHaveText('250,00 €');
+    const savedPrice=async()=>await (await page.request.get('/api/v1/projects/'+project.id+'/offer-positions')).json();
+    expect(await savedPrice()).toEqual([{name:line.name,quantity:2,unit_cents:12500}]);
+
+    const adopt=row.getByRole('button',{name:'Aktuellen Stand als Grundlage verwenden',exact:true});
+    await expect(saveButton(row)).toBeDisabled();
+    await expect(adopt).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(saveButton(row)).toBeFocused();
+    expect(await savedPrice()).toEqual([{name:line.name,quantity:2,unit_cents:12500}]);
+
+    expect((await setPrice(13000)).ok()).toBe(true);
+    const repeated=await saveLine(page,row,line,409);
+    expect(repeated.patch).toEqual({unit_cents:11000,expected_fields:{unit_cents:12500}});
+    await expect(adopt).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(saveButton(row)).toBeFocused();
+    await price.fill('100,00');
+    const saved=await saveLine(page,row,line);
+    expect(saved.patch).toEqual({unit_cents:10000,expected_fields:{unit_cents:13000}});
+    expect(await savedPrice()).toEqual([{name:line.name,quantity:2,unit_cents:10000}]);
+  } finally { await second.close(); }
+});
+
 test('Parallele Mengen- und Preisänderungen erreichen Controlling und Angebotsvorschau',async({page,browser,baseURL},info)=>{
   await signIn(page);
   const project=await createProject(page);
@@ -83,7 +128,7 @@ test('Parallele Mengen- und Preisänderungen erreichen Controlling und Angebotsv
       await older.getByLabel('Einzelpreis netto in Euro').fill('11,00');
       const priceSave=await saveLine(other,older,line);
       await info.attach(line.name,{body:JSON.stringify({quantitySave,priceSave},null,2),contentType:'application/json'});
-      expect.soft(priceSave.patch).toEqual({unit_cents:1100});
+      expect.soft(priceSave.patch).toEqual({unit_cents:1100,expected_fields:{unit_cents:1000}});
       expect.soft(priceSave.fields).toMatchObject({quantity:3,unit_cents:1100});
     }
     await other.reload();
@@ -146,14 +191,14 @@ test('Ein offener Preisentwurf übersteht die Aktualisierung einer anderen Posit
 
     const first=await saveLine(other,priceEditor,line);
     await info.attach('Preis-PATCH nach Aktualisierung',{body:JSON.stringify(first,null,2),contentType:'application/json'});
-    expect.soft(first.patch).toEqual({unit_cents:1100});
+    expect.soft(first.patch).toEqual({unit_cents:1100,expected_fields:{unit_cents:1000}});
     expect.soft(first.fields).toMatchObject({quantity:3,unit_cents:1100});
     await expect(saveButton(priceEditor)).toBeEnabled();
 
     await priceEditor.getByLabel('Art').selectOption('sell');
     const next=await saveLine(other,priceEditor,line);
     await info.attach('Folge-PATCH im offenen Editor',{body:JSON.stringify(next,null,2),contentType:'application/json'});
-    expect.soft(next.patch).toEqual({kind:'sell'});
+    expect.soft(next.patch).toEqual({kind:'sell',expected_fields:{kind:'buy'}});
     expect.soft(next.fields).toMatchObject({kind:'sell',quantity:3,unit_cents:1100});
     await other.reload();
     await expect(lineRow(other,line.name).getByRole('cell').first()).toHaveText('Verkauf');
@@ -189,7 +234,7 @@ test('Eine neue Mengenänderung nutzt den inzwischen bestätigten Wert',async({p
     await row.getByLabel('Einzelpreis netto in Euro').fill('11,00');
     await saveButton(row).press('Enter');
     const priceWrite=await held.request;
-    expect(priceWrite.request().postDataJSON()).toEqual({unit_cents:1100});
+    expect(priceWrite.request().postDataJSON()).toEqual({unit_cents:1100,expected_fields:{unit_cents:1000}});
     await quantity.fill('2');
     const response=await priceWrite.fetch();
     expect(response.ok()).toBe(true);
@@ -202,7 +247,7 @@ test('Eine neue Mengenänderung nutzt den inzwischen bestätigten Wert',async({p
     const next=await saveLine(page,row,line);
     await expect(row.getByRole('cell').nth(2)).toHaveText('2');
     await info.attach('Folgespeicherung',{body:JSON.stringify(next,null,2),contentType:'application/json'});
-    expect(next.patch).toEqual({quantity:2});
+    expect(next.patch).toEqual({quantity:2,expected_fields:{quantity:3}});
     expect(next.fields).toMatchObject({quantity:2,unit_cents:1100});
   } finally {
     await second.close();
@@ -260,7 +305,7 @@ for(const mobile of [false,true]) {
       expect(corrected.fields).toMatchObject({name,kind:'buy',quantity:2,unit_cents:1200});
       await expect(lineRow(page,name).getByRole('cell').nth(4)).toHaveText('24,00 €');
       await expect(page.getByRole('alert')).toHaveCount(0);
-      expect(patches).toEqual([{unit_cents:-100},{name,unit_cents:1200}]);
+      expect(patches).toEqual([{unit_cents:-100,expected_fields:{unit_cents:1100}},{name,unit_cents:1200,expected_fields:{name:'Einkauf Material',unit_cents:1100}}]);
     });
   }
 }

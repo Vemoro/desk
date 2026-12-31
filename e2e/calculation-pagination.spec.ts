@@ -184,12 +184,12 @@ test('Bestätigte Eingaben überstehen einen fehlerhaften Positionsabruf nach de
     await expect(quantity).toHaveValue('2');
     await expect(calculation(page).getByRole('button',{name:'Kalkulationspositionen erneut laden'})).toBeVisible();
     await expect(price).toHaveValue('12,35');
-    expect(writes).toEqual([{unit_cents:1235},{quantity:2}]);
+    expect(writes).toEqual([{unit_cents:1235,expected_fields:{unit_cents:1000}},{quantity:2,expected_fields:{quantity:1}}]);
     failPage=false;
     await calculation(page).getByRole('button',{name:'Kalkulationspositionen erneut laden'}).click();
     await expect(totals(page)).toHaveText(['2.514,70 €','75,00 €']);
     await expect(calculation(page).getByRole('alert')).toHaveCount(0);
-    expect(writes).toEqual([{unit_cents:1235},{quantity:2}]);
+    expect(writes).toEqual([{unit_cents:1235,expected_fields:{unit_cents:1000}},{quantity:2,expected_fields:{quantity:1}}]);
     await page.getByRole('link',{name:'Controlling',exact:true}).click();
     await expect(page.locator('.metric').filter({hasText:'Einkauf geplant'}).locator('strong')).toHaveText('2.514,70 €');
   } finally { await data.cleanup(); }

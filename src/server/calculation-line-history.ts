@@ -1,4 +1,5 @@
 import type { CalculationLine } from './calculation-copy-contract';
+import { calculationFieldNames, type CalculationFieldValues } from './calculation-field-contract';
 import { saveCoreRow } from './core';
 import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
@@ -19,13 +20,30 @@ export function recordCalculationChanges(query:Query,projectId:string,actorId:st
   `,[projectId,actorId,action,JSON.stringify(changes)]);
 }
 
-export function saveCalculationLine(actorId:string,fields:Partial<Omit<CalculationLine,'id'>>,id?:string) {
+export class CalculationFieldsConflict extends DeskError {
+  constructor(public readonly currentFields:CalculationFieldValues) {
+    super(409,'Kalkulationsfelder wurden inzwischen geändert.','calculation_fields_conflict');
+  }
+}
+
+function checkCalculationFields(prior:CalculationLine,fields:CalculationFieldValues,expected:CalculationFieldValues) {
+  const conflicts:CalculationFieldValues={};
+  for(const name of calculationFieldNames) {
+    if(Object.hasOwn(fields,name) && fields[name]!==prior[name] && expected[name]!==prior[name]) {
+      Object.assign(conflicts,{[name]:prior[name]});
+    }
+  }
+  if(Object.keys(conflicts).length) throw new CalculationFieldsConflict(conflicts);
+}
+
+export function saveCalculationLine(actorId:string,fields:Partial<Omit<CalculationLine,'id'>>,id?:string,expected?:CalculationFieldValues) {
   if(id && 'project_id' in fields) {
     throw new DeskError(400,'Die Projektzuordnung ist nach der Anlage fest.');
   }
   return db.begin(async transaction=>{
     const prior=id ? required(await first<CalculationLine>(transaction,
       'SELECT * FROM lines WHERE id=$1 FOR UPDATE',[id])) : undefined;
+    if(prior && expected) checkCalculationFields(prior,fields,expected);
     if(prior && Object.entries(fields).every(([key,value])=>prior[key as keyof CalculationLine]===value)) return prior;
     const saved=await saveCoreRow<CalculationLine>(transaction,'lines',fields,id);
     await recordCalculationChanges(transaction,saved.project_id,actorId,prior?'updated':'created',[{
