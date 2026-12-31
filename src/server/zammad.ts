@@ -94,8 +94,11 @@ export async function checkZammadConnection(id: number) {
     return { ok:true };
   } catch (error) {
     if (error instanceof RemoteError) {
-      if (error.upstream === 401 || error.upstream === 403) {
-        throw new DeskError(502, 'Zammad verweigert den Zugriff auf das Ticket oder den Verlauf.');
+      if (error.upstream === 401) {
+        throw new DeskError(502, 'Zammad-Anmeldung abgelehnt (HTTP 401). Prüfe API-Token und Token-Zugriff sowie gegebenenfalls die vorgeschaltete Anmeldung.');
+      }
+      if (error.upstream === 403) {
+        throw new DeskError(502, 'Zammad-Zugriff auf das Ticket oder den Verlauf verweigert (HTTP 403). Prüfe Token- und Gruppenrechte sowie gegebenenfalls den vorgeschalteten Zugang.');
       }
       if (error.upstream === 404) {
         throw new DeskError(502, 'Zammad findet das Ticket oder den Verlauf nicht.');

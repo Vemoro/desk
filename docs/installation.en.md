@@ -78,6 +78,8 @@ address and `ZAMMAD_TOKEN` to the agent account's API token. The optional
 These settings work for source builds and prebuilt images. Keep
 `.env.selfhost` private. [Zammad setup](installation.md#b--bestehende-zammad-instanz-anbinden)
 
+Administrators can run the read-only connection check under **Settings → Integrations**. For HTTP 401, check the API token, whether token access is enabled, and any sign-in required by a proxy. For HTTP 403, check the token permissions and the agent account’s access to the ticket group. A proxy can also deny access.
+
 ### Loopback smoke test (no TLS proxy)
 
 To try Desk locally first, skip the reverse proxy and set matching loopback
