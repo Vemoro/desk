@@ -20,6 +20,7 @@ const outgoing = ['pending','unknown','failed','sent'].map((status,index)=>({
 async function mockStatusViews(page:Page) {
   await page.clock.setFixedTime(new Date('2026-11-28T10:00:00Z'));
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:projects}));
+  await page.route('**/api/v1/lines?*',route=>route.fulfill({json:[]}));
   await page.route('**/api/v1/reservations?*',route=>route.fulfill({json:reservations}));
   await page.route('**/api/v1/users?*',route=>route.fulfill({json:[{id:'muster-person',name:'Noah Muster'}]}));
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,zammad:true}}));

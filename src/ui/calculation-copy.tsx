@@ -3,11 +3,11 @@ import { calculationCopyInput,type Snapshot } from '../server/calculation-copy-c
 import { api,ApiError,type Row } from './client';
 import { calculationLineCents,formatCalculationTotal } from './calculation-money';
 import { Field } from './field';
-import { loadCalculationLines } from './named-list-data';
+import { useCalculationLines,type CalculationSession } from './calculation-read';
 import { ObjectChoice,projectChoices } from './object-choice';
 import { Form,FormDialog,type Run } from './widgets';
 
-type Props={projectId:string;accountId:string;projects:Row[];contacts:Row[];lines:Row[];run:Run};
+type Props={projectId:string;accountId:string;projects:Row[];contacts:Row[];calculationAccess:CalculationSession;run:Run};
 const sourceChanged='calculation_copy_source_changed';
 const actionLabel='Positionen aus Projekt übernehmen';
 
@@ -44,45 +44,46 @@ export function LineOptions({lines,selected,disabled,toggle}:{
   </fieldset>;
 }
 
-function CalculationCopyForm({projectId,accountId,projects,contacts,lines,run,save}:Props & {
+function CalculationCopyForm({projectId,accountId,projects,contacts,calculationAccess,run,save}:Props & {
   save:(action:()=>Promise<boolean>)=>Promise<boolean>;
 }) {
   const [source,setSource]=useState('');
-  const [available,setAvailable]=useState<Snapshot[]>([]);
   const [selected,setSelected]=useState<string[]>([]);
   const [stale,setStale]=useState(false);
   const [refreshing,setRefreshing]=useState(false);
-  const [refreshError,setRefreshError]=useState('');
   const [revision,setRevision]=useState(0);
-  const [refreshedLines,setRefreshedLines]=useState<Row[]>();
   const sourceControl=useRef<HTMLDivElement>(null);
   const hintId=useId();
   const sources=projectChoices(projects.filter(project=>project.id!==projectId),contacts);
+  const read=useCalculationLines(source || undefined,calculationAccess);
+  const available=sourceLines(read.value ?? [],source);
   const selection={source_project_id:source,lines:available.filter(line=>selected.includes(line.id))};
+  const loading=Boolean(source && read.status==='loading');
+
+  useEffect(()=>{
+    if(!refreshing || read.status==='loading') return;
+    setRefreshing(false);
+    if(read.status==='ready') {
+      setStale(false);
+      setSelected([]);
+      setRevision(value=>value+1);
+    }
+  },[refreshing,read.status]);
 
   useEffect(()=>{
     if(revision>0) sourceControl.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
   },[revision]);
 
-  function choose(project:string,rows:Row[]) {
+  function choose(project:string) {
     setSource(project);
-    setAvailable(sourceLines(rows,project));
     setSelected([]);
     setStale(false);
-    setRefreshError('');
+    setRefreshing(false);
   }
 
-  async function refresh() {
+  function refresh() {
     setRefreshing(true);
-    setRefreshError('');
-    try {
-      const current=await loadCalculationLines();
-      setRefreshedLines(current);
-      choose(source,current);
-      setRevision(value=>value+1);
-    } catch {
-      setRefreshError('Die Vorschau konnte nicht aktualisiert werden.');
-    } finally {setRefreshing(false);}
+    read.reload();
   }
 
   async function submit({calculation}:Record<string,string>,key?:string) {
@@ -107,28 +108,30 @@ function CalculationCopyForm({projectId,accountId,projects,contacts,lines,run,sa
     retryScope={`calculation-copy:${accountId}:${projectId}`} rejectionStatuses={[400,403,404,409,413]}
     definitiveRetryCodes={[sourceChanged]} prepare={()=>({calculation:JSON.stringify(selection)})}
     retryNote="Ein neuer Vorgang kann weitere Positionen anlegen."
-    submitBlockedBy={stale || selection.lines.length===0 ? hintId : undefined}>
+    submitBlockedBy={stale || read.status!=='ready' || selection.lines.length===0 ? hintId : undefined}>
     {({locked,pendingValues})=>{
       const pending=pendingValues && readSelection(pendingValues.calculation);
       return <>
         <div ref={sourceControl}>
           <ObjectChoice label="Quellprojekt" choices={sources} value={pending?.source_project_id ?? source} required
-            disabled={locked || refreshing || !sources.length} onChoose={project=>choose(project,refreshedLines ?? lines)}/>
+            disabled={locked || !sources.length} onChoose={choose}/>
         </div>
         {pending ? <ul className="checklist-preview" aria-label="Positionen im offenen Sendeversuch">
           {pending.lines.map(line=><li key={line.id} className="checklist-option"><LineDescription line={line}/></li>)}
         </ul> : <>
-          <p id={hintId} className="subtle">
+          <p id={hintId} className="subtle" role={read.status==='error' && !stale?'alert':loading?'status':undefined}>
             {stale ? 'Aktualisiere die Vorschau und wähle die Positionen erneut aus.' :
               !sources.length ? 'Es gibt kein weiteres Projekt.' : !source ? 'Wähle ein Quellprojekt aus.' :
+              loading ? 'Kalkulationspositionen werden geladen …' :
+              read.status==='error' ? 'Die Vorschau konnte nicht aktualisiert werden.' :
               !available.length ? 'Dieses Projekt hat keine Kalkulationspositionen.' :
               'Wähle die Positionen aus und prüfe Mengen und Preise vor der Übernahme.'}
           </p>
-          {available.length>0 && <LineOptions lines={available} selected={selected} disabled={locked || stale || refreshing}
+          {available.length>0 && <LineOptions lines={available} selected={selected} disabled={locked || stale || read.status!=='ready'}
             toggle={(id,checked)=>setSelected(current=>checked ? [...current,id] : current.filter(value=>value!==id))}/>}
-          {(stale || (source && available.length===0)) && <div>
-            <button type="button" disabled={refreshing} onClick={()=>void refresh()}>{refreshing?'Wird geladen …':'Vorschau aktualisieren'}</button>
-            {refreshError && <p role="alert" className="inline-error">{refreshError}</p>}
+          {source && (stale || read.status==='error' || (read.status==='ready' && !available.length)) && <div>
+            <button type="button" disabled={loading} onClick={refresh}>{loading?'Wird geladen …':'Vorschau aktualisieren'}</button>
+            {stale && read.status==='error' && <p role="alert" className="inline-error">Die Vorschau konnte nicht aktualisiert werden.</p>}
           </div>}
         </>}
       </>;

@@ -8,7 +8,8 @@ import { accountAccessInput, changeAccountAccess, withAccountAccess } from './ac
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
-import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCoreById, listCosts, saveCore, saveManualCost, type Collection, type CursorCollection } from './core';
+import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
+import { lineProjectFilter,listCursor,listWithCursor,readListCursor } from './api-list';
 import { createProjectWithPreparation } from './project-preparation';
 import { projectCreationInput,projectPreparationConflict } from './project-preparation-contract';
 import { listKanbanTasks, moveKanbanTask } from './kanban-order';
@@ -59,9 +60,6 @@ type Operation = {
 };
 const operations: Operation[] = [];
 const requestKeySchema=z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/).optional();
-const listCursor=z.union([z.literal('start'),id]).describe(
-  'Optionale Reihenfolge nach Eintrags-ID. Mit start beginnen, dann die letzte ID als cursor senden. offset muss 0 bleiben.',
-).optional();
 const movementCursor=listCursor.describe(
   'Optionale Fortsetzung nach Buchungszeitpunkt absteigend und ID aufsteigend. Mit start beginnen, dann die letzte Bewegungs-ID als cursor senden. offset muss 0 bleiben. Unbekannte Bewegungs-IDs ergeben HTTP 400.',
 );
@@ -74,18 +72,6 @@ function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input:
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
-function readListCursor({offset,searchParams}:Context,schema:z.ZodType<string|undefined>=listCursor) {
-  const cursor=schema.parse(searchParams.get('cursor') ?? undefined);
-  if(cursor!==undefined && offset!==0) throw new DeskError(400,'Mit einem Cursor muss der Offset 0 sein.');
-  return cursor;
-}
-
-function listWithCursor(name:CursorCollection,context:Context) {
-  const {limit,offset}=context;
-  const cursor=readListCursor(context);
-  return cursor===undefined ? listCore(name,limit,offset) : listCoreById(name,limit,cursor);
-}
-
 for (const name of Object.keys(schemas) as Collection[]) {
   const schema = schemas[name];
   const path = `/${name}`;
@@ -95,7 +81,8 @@ for (const name of Object.keys(schemas) as Collection[]) {
   get(path,'Einträge auflisten',context=>supportsCursor ? listWithCursor(name,context) : listCore(name,context.limit,context.offset),{
     pageOrder:name==='lines' ? 'Art, Name, ID ohne cursor' : supportsCursor ? 'Name, ID ohne cursor' : 'Name, ID',
     response:listEntry ? z.array(listEntry) : undefined,
-    queryParameters:supportsCursor ? {cursor:listCursor} : undefined,
+    queryParameters:name==='lines' ? {cursor:listCursor,project_id:lineProjectFilter} : supportsCursor ? {cursor:listCursor} : undefined,
+    notFound:name==='lines' ? 'Projekt nicht gefunden.' : undefined,
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
   if(name!=='projects' && name!=='contacts' && name!=='tasks' && name!=='lines') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input));

@@ -133,7 +133,7 @@ test('Kostenzähler verwendet dieselben Zugriffsrechte wie die Belegliste',async
   }
 }));
 
-test('Controlling kann die Planwerte nach einer fehlgeschlagenen Konfliktaktualisierung laden',async({page})=>withCosts(1,async reference=>{
+test('Controlling lädt die Planwerte getrennt und wiederholt einen fehlgeschlagenen Abruf',async({page})=>withCosts(1,async reference=>{
   const projectName='Büroinstallation Westflügel';
   await signIn(page);
   await page.getByRole('button',{name:'Ist-Kosten',exact:true}).click();
@@ -145,11 +145,11 @@ test('Controlling kann die Planwerte nach einer fehlgeschlagenen Konfliktaktuali
   }}),{times:1});
   await page.route('**/api/v1/lines?*',route=>route.fulfill({status:503,json:{error:'Musterfehler im Planabruf'}}),{times:1});
   await chooseObject(page,choice,projectName);
-  await expect(page.getByText('Musterfehler im Planabruf',{exact:true})).toBeVisible();
+  await expect(page.getByText('Musterfehler im Planabruf',{exact:true})).toHaveCount(0);
   await project(page,projectName);
   await page.getByRole('link',{name:'Controlling',exact:true}).click();
   const deviation=page.locator('.metric').filter({hasText:'Abweichung'}).locator('strong');
   await expect(deviation).toHaveText('–');
-  await page.getByRole('button',{name:'Planwerte erneut laden'}).click();
+  await page.getByRole('button',{name:'Kalkulationspositionen erneut laden'}).click();
   await expect(deviation).toHaveText(/€/);
 }));

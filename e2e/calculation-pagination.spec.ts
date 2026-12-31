@@ -1,6 +1,6 @@
 import { expect,test,type Page,type Route } from '@playwright/test';
 import pg from 'pg';
-import { signIn } from './session';
+import { holdRoute,signIn } from './session';
 
 const linesPath='/api/v1/lines';
 const pageSize=200;
@@ -80,6 +80,7 @@ test('Umbenennung zwischen Positionsseiten erhält Kalkulation und Controlling',
     expect(login.status(),await login.text()).toBe(200);
     const pages:Line[][]=[];
     await page.route(isLinePage,async route=>{
+      expect(new URL(route.request().url()).searchParams.get('project_id')).toBe(data.projectId);
       const response=await route.fetch();
       expect(response.ok(),await response.text()).toBe(true);
       pages.push(await response.json() as Line[]);
@@ -92,16 +93,16 @@ test('Umbenennung zwischen Positionsseiten erhält Kalkulation und Controlling',
       await route.fulfill({response});
     });
     await signIn(page);
-    await page.unroute(isLinePage);
-    expect(pages[0]).toHaveLength(pageSize);
-    const ids=new Set(data.lines.map(line=>line.id));
-    const received=pages.flat().map(line=>line.id).filter(id=>ids.has(id));
-    expect.soft(received.toSorted(),'Alle erstellten Positionen müssen genau einmal ankommen').toEqual([...ids].sort());
-
+    expect(pages).toHaveLength(0);
     await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projekte',exact:true}).click();
     await page.getByRole('button',{name:data.projectName,exact:true}).click();
     await page.getByRole('link',{name:'Ressourcen & Kalkulation',exact:true}).click();
     await expect(totals(page).first()).toBeVisible();
+    await page.unroute(isLinePage);
+    expect(pages[0]).toHaveLength(pageSize);
+    const ids=new Set([...data.buys,data.sale].map(line=>line.id));
+    const received=pages.flat().map(line=>line.id).filter(id=>ids.has(id));
+    expect.soft(received.toSorted(),'Alle erstellten Positionen müssen genau einmal ankommen').toEqual([...ids].sort());
     await info.attach('Kalkulationssummen',{body:JSON.stringify(await totals(page).allTextContents()),contentType:'application/json'});
     await expect.soft(totals(page)).toHaveText(['2.500,00 €','75,00 €'],{timeout:1000});
     const panel=calculation(page);
@@ -130,11 +131,66 @@ test('Fehler auf einer Positionsfolgeseite zeigt keine Teilsumme und erlaubt ern
       ? route.continue()
       : route.fulfill({status:503,json:{error:'Musterfehler auf Positionsfolgeseite'}}));
     await page.reload();
-    await expect(page.getByRole('alert')).toHaveText('Desk-Daten konnten nicht geladen werden.');
-    await expect(calculation(page)).toBeHidden();
+    await expect(calculation(page).getByRole('alert')).toContainText('Kalkulationspositionen konnten nicht vollständig geladen werden.');
+    await expect(totals(page)).toHaveCount(0);
+    await expect(page.getByRole('heading',{name:data.projectName,exact:true})).toBeVisible();
     await page.unroute(isLinePage);
-    await page.reload();
+    await calculation(page).getByRole('button',{name:'Kalkulationspositionen erneut laden'}).click();
     await expect(totals(page)).toHaveText(['2.500,00 €','75,00 €']);
     await expect(calculation(page).locator('tbody tr')).toHaveCount(pageSize+2);
+  } finally { await data.cleanup(); }
+});
+
+test('Bestätigte Eingaben überstehen einen fehlerhaften Positionsabruf nach dem Speichern',async({page})=>{
+  const data=await seedCalculation();
+  try {
+    await signIn(page);
+    await page.goto('/#projects/'+data.projectId+'/planning');
+    await expect(totals(page)).toHaveText(['2.500,00 €','75,00 €']);
+    const line=data.buys[0];
+    const row=calculation(page).getByRole('row').filter({has:page.getByText(line.name,{exact:true})});
+    await row.getByText('Position bearbeiten',{exact:true}).press('Enter');
+    const price=row.getByLabel('Einzelpreis netto in Euro');
+    const quantity=row.getByLabel('Menge');
+    const save=row.getByRole('button',{name:'Position aktualisieren'});
+    const writes:unknown[]=[];
+    page.on('request',request=>{
+      if(request.method()==='PATCH' && new URL(request.url()).pathname===linesPath+'/'+line.id) writes.push(request.postDataJSON());
+    });
+    let failPage=true;
+    let firstRead=true;
+    const held=holdRoute();
+    const failure={status:503,json:{error:'Musterfehler auf der Positionsfolgeseite'}};
+    await page.route(isLinePage,route=>{
+      if(!failPage || isFirstPage(route)) return route.continue();
+      if(firstRead) {
+        firstRead=false;
+        return held.resolve(route);
+      }
+      return route.fulfill(failure);
+    });
+    await price.fill('12,35');
+    await save.press('Enter');
+    const pending=await held.request;
+    await expect(page.getByText('Position aktualisiert.',{exact:true})).toBeVisible();
+    await expect(price).toHaveValue('12,35');
+    await pending.fulfill(failure);
+    await expect(calculation(page).getByRole('alert')).toContainText('Die angezeigten Planwerte können veraltet sein.');
+    await expect(totals(page)).toHaveText(['2.500,00 €','75,00 €']);
+    await expect(price).toHaveValue('12,35');
+
+    await quantity.fill('2');
+    await save.press('Enter');
+    await expect(quantity).toHaveValue('2');
+    await expect(calculation(page).getByRole('button',{name:'Kalkulationspositionen erneut laden'})).toBeVisible();
+    await expect(price).toHaveValue('12,35');
+    expect(writes).toEqual([{unit_cents:1235},{quantity:2}]);
+    failPage=false;
+    await calculation(page).getByRole('button',{name:'Kalkulationspositionen erneut laden'}).click();
+    await expect(totals(page)).toHaveText(['2.514,70 €','75,00 €']);
+    await expect(calculation(page).getByRole('alert')).toHaveCount(0);
+    expect(writes).toEqual([{unit_cents:1235},{quantity:2}]);
+    await page.getByRole('link',{name:'Controlling',exact:true}).click();
+    await expect(page.locator('.metric').filter({hasText:'Einkauf geplant'}).locator('strong')).toHaveText('2.514,70 €');
   } finally { await data.cleanup(); }
 });

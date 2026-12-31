@@ -10,6 +10,7 @@ import { ProjectReferenceForm } from './project-reference-form';
 import { ProjectStageActions } from './project-stage-actions';
 import { OfferExport } from './offer-export';
 import { CalculationCopy } from './calculation-copy';
+import { CalculationLoadNotice,type CalculationSession } from './calculation-read';
 import { Communication } from './communication';
 import { ProjectKanban } from './project-kanban';
 import { projectHash, projectViews, type KanbanCardLink, type ProjectView } from './project-views';
@@ -26,7 +27,7 @@ import { ProjectCreation } from './project-creation';
 import { ProjectEditForm } from './project-edit-form';
 import type { ProjectFieldWriter } from './project-field-write';
 
-export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'lines'|'reservations'|'locations'|'items'|'stock',Row[]>;
+export type Data = Record<'contacts'|'projects'|'tasks'|'users'|'reservations'|'locations'|'items'|'stock',Row[]>;
 type Flags = { haben:boolean; zammad:boolean };
 
 type ProjectFilters = { query:string; stage:string; due:string; contactId:string; sort:'standard'|'due' };
@@ -40,7 +41,7 @@ function downloadProjects(projects:Row[],contacts:Row[]) {
   downloadBlob('projekte.csv',csvFile([projectListHeaders.join(';'),...lines]));
 }
 
-export function Projects({accountId,data,run,select,filters,onFilter,openContacts}:{accountId:string;data:Data;run:Run;select:(id:string)=>void;openContacts:()=>void;
+export function Projects({calculationAccess,accountId,data,run,select,filters,onFilter,openContacts}:{calculationAccess:CalculationSession;accountId:string;data:Data;run:Run;select:(id:string)=>void;openContacts:()=>void;
   filters:ProjectFilters;onFilter:(filters:ProjectFilters)=>void;
 }) {
   const search=useRef<HTMLInputElement>(null);
@@ -91,7 +92,7 @@ export function Projects({accountId,data,run,select,filters,onFilter,openContact
           }}>Filter zurücksetzen</button>
           <button type="button" disabled={!projects.length} onClick={()=>downloadProjects(projects,data.contacts)}>CSV herunterladen</button>
         </div>
-        {canCreate && <ProjectCreation accountId={accountId} contacts={data.contacts} details={creation} run={run} select={select} sources={data}/>}
+        {canCreate && <ProjectCreation accountId={accountId} contacts={data.contacts} details={creation} run={run} select={select} sources={{projects:data.projects,tasks:data.tasks,access:calculationAccess}}/>}
       </div>
       {!projects.length ? filtered ? <ListEmpty>Keine Projekte entsprechen den Filtern.</ListEmpty>
         : <ListEmpty action={<button type="button" onClick={openCreation}>{actionLabel}</button>}>
@@ -157,8 +158,8 @@ function filteredProjects(data:Data,filters:ProjectFilters,today:string) {
   return {filtered,contacts,selectedContact,projects,contactOptionLabel};
 }
 
-export function Project({project,data,dataVersion,costLoad,planCurrent,run,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
-  project:Row;data:Data;dataVersion:number;costLoad:ScopedRead<Row[]>;planCurrent:boolean;run:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
+export function Project({project,data,dataVersion,costLoad,lineLoad,calculationAccess,run,runCalculation,writeFields,flags,accountId,back,tab,cardLink,reservationLookup}:{
+  project:Row;data:Data;dataVersion:number;costLoad:ScopedRead<Row[]>;lineLoad:ScopedRead<Row[]>;calculationAccess:CalculationSession;run:Run;runCalculation:Run;writeFields:ProjectFieldWriter;flags:Flags;accountId:string;back:()=>void;
   tab:ProjectView;cardLink?:KanbanCardLink;reservationLookup?:ReservationLookup;
 }) {
   const title=useRef<HTMLHeadingElement>(null);
@@ -173,8 +174,8 @@ export function Project({project,data,dataVersion,costLoad,planCurrent,run,write
       writeFields={writeFields} haben={flags.haben}/>
     {tab==='tasks' && <ProjectKanban projectId={project.id} accountId={accountId} tasks={data.tasks} projects={data.projects} contacts={data.contacts} dataVersion={dataVersion}
       users={data.users} run={run} cardLink={cardLink}/>}
-    {tab==='planning' && <Planning project={project} data={data} dataVersion={dataVersion} run={run} accountId={accountId} lookup={reservationLookup}/>}
-    {tab==='finance' && <Controlling project={project} data={data} costLoad={costLoad} planCurrent={planCurrent} run={run}/>}
+    {tab==='planning' && <Planning project={project} data={data} lineLoad={lineLoad} calculationAccess={calculationAccess} run={run} runCalculation={runCalculation} accountId={accountId} lookup={reservationLookup}/>}
+    {tab==='finance' && <Controlling project={project} lineLoad={lineLoad} costLoad={costLoad} run={run}/>}
     {tab==='communication' && <Communication project={project} zammad={flags.zammad} run={run} writeFields={writeFields}/>}
     {tab==='history' && <ProjectHistory key={project.id} projectId={project.id}/>}
   </>;
@@ -214,7 +215,7 @@ function Overview({project,data,run,writeFields,haben,visible}:{
   </div></Activity>;
 }
 
-type ProjectPlanningProps={project:Row;data:Data;dataVersion:number;run:Run;accountId:string;lookup?:ReservationLookup};
+type ProjectPlanningProps={project:Row;data:Data;lineLoad:ScopedRead<Row[]>;calculationAccess:CalculationSession;run:Run;runCalculation:Run;accountId:string;lookup?:ReservationLookup};
 
 function Planning(props:ProjectPlanningProps) {
   return <><ProjectReservations {...props}/><ProjectCalculation {...props}/></>;
@@ -234,7 +235,7 @@ function CalculationTotals({lines}:{lines:Row[]}) {
   </div>;
 }
 
-function ProjectCalculation({project,data,dataVersion,run,accountId,lookup}:ProjectPlanningProps) {
+function ProjectCalculation({project,data,lineLoad,calculationAccess,run,runCalculation,accountId,lookup}:ProjectPlanningProps) {
   const [confirmation,setConfirmation]=useState<Confirmation>();
   const link=lookup?.link;
   const [previousLink,setPreviousLink]=useState(link);
@@ -243,23 +244,24 @@ function ProjectCalculation({project,data,dataVersion,run,accountId,lookup}:Proj
     if(link) setConfirmation(undefined);
   }
   const calculationPanel=useRef<HTMLElement>(null);
-  const lines=data.lines.filter((row)=>row.project_id===project.id);
+  const lines=lineLoad.value;
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const customer=contact && {name:contact.name,haben_id:contact.haben_id};
   return <>
     <Panel title="Kalkulation" focusRef={calculationPanel} action={<div className="actions">
       <CalculationCopy key={`${accountId}:${project.id}`} projectId={project.id} accountId={accountId}
-        projects={data.projects} contacts={data.contacts} lines={data.lines} run={run}/>
+        projects={data.projects} contacts={data.contacts} calculationAccess={calculationAccess} run={runCalculation}/>
       <OfferExport key={link?.id} project={project} customer={customer} run={run}/>
     </div>}>
       <div className="panel-body">
-        <CalculationTotals lines={lines}/>
+        <CalculationLoadNotice {...lineLoad}/>
+        {lines && <CalculationTotals lines={lines}/>}
         <Expand title="Position anlegen"><Form caption="Position speichern" fields={[
         {name:'kind',label:'Art',choices:calculationLineKinds,required:true},
         {name:'name',label:'Position',required:true},{name:'quantity',label:'Menge',type:'number',min:1,value:1,required:true},
         {name:'unit',label:'Einzelpreis netto in Euro',required:true},
-      ]} submit={(v)=>run(()=>api('lines','POST',{project_id:project.id,kind:v.kind,name:v.name,quantity:Number(v.quantity),unit_cents:money(v.unit)}),'Position angelegt.')}/></Expand></div>
-      <Table numeric={[2,3,4]} headers={['Art','Position','Menge','Einzelpreis','Gesamt','Aktion']} rows={lines.map((row)=>({key:row.id,cells:[
+      ]} submit={(v)=>runCalculation(()=>api('lines','POST',{project_id:project.id,kind:v.kind,name:v.name,quantity:Number(v.quantity),unit_cents:money(v.unit)}),'Position angelegt.')}/></Expand></div>
+      {lines && <Table numeric={[2,3,4]} headers={['Art','Position','Menge','Einzelpreis','Gesamt','Aktion']} rows={lines.map((row)=>({key:row.id,cells:[
         row.kind==='buy'?'Einkauf':'Verkauf',row.name,row.quantity,euros(row.unit_cents),euros(row.unit_cents*row.quantity),
         <Expand title="Position bearbeiten">
           <div className="actions"><button type="button" className="danger" onClick={event=>setConfirmation({
@@ -272,9 +274,9 @@ function ProjectCalculation({project,data,dataVersion,run,accountId,lookup}:Proj
             feedback:'Position entfernt.',
           })}>Position entfernen</button></div>
           <CalculationLineEditor line={{id:row.id,kind:row.kind,name:row.name,quantity:row.quantity,unit_cents:row.unit_cents}}
-            dataVersion={dataVersion} run={run}/>
+            dataVersion={lineLoad.loadedRevision ?? 0} run={runCalculation}/>
         </Expand>,
-      ]}))}/></Panel>
-    {confirmation&&<ConfirmDialog confirmation={confirmation} run={run} dismiss={()=>setConfirmation(undefined)} fallbackFocus={calculationPanel}/>}
+      ]}))}/>}</Panel>
+    {confirmation&&<ConfirmDialog confirmation={confirmation} run={runCalculation} dismiss={()=>setConfirmation(undefined)} fallbackFocus={calculationPanel}/>}
   </>;
 }

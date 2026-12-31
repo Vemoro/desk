@@ -18,8 +18,8 @@ export async function loadNamedList(resource:'contacts'|'projects'|'items'|'loca
   return (await loadCursorList<NamedRow>(resource,listLabels[resource])).sort(compareNames);
 }
 
-export async function loadCalculationLines() {
-  return (await loadCursorList<CalculationLine>('lines',listLabels.lines)).sort((left,right)=>
+export async function loadCalculationLines(projectId:string,signal:AbortSignal) {
+  return (await loadCursorList<CalculationLine>('lines',listLabels.lines,{project_id:projectId},'id',signal)).sort((left,right)=>
     left.kind.localeCompare(right.kind,'de-DE') || compareNames(left,right));
 }
 

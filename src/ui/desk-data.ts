@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, ApiError, type Row } from './client';
 import { recordBrowserSessionChange } from './browser-session';
-import { loadCalculationLines, loadNamedList } from './named-list-data';
+import { loadNamedList } from './named-list-data';
 import { loadReservations } from './reservation-list-data';
 import type { Data } from './projects';
 import type { Person } from './navigation';
 import { applyConfirmedProjectFields, projectFieldWriter } from './project-field-write';
 import { noWrite, type Run } from './widgets';
 
-const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','stock'] as const;
+const collections = ['contacts','projects','tasks','users','reservations','locations','items','stock'] as const;
 const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknown as Data;
 
 function loadCollection(collection:typeof collections[number]) {
-  if(collection==='lines') return loadCalculationLines();
   if(collection==='reservations') return loadReservations();
   if(collection==='tasks') return api<Row[]>('tasks/kanban');
   if(collection==='users' || collection==='stock') return api<Row[]>(collection);

@@ -5,6 +5,7 @@ import { AccountPassword } from './account-password';
 import { defaultMovementFilters, useWarehouseJournal, Warehouse } from './warehouse';
 import { useDeskData } from './desk-data';
 import { useScopedRead } from './scoped-read';
+import { useProjectCalculation } from './calculation-read';
 import { loadActualCosts, loadUnassignedCosts } from './named-list-data';
 import { finishBrowserOidc } from './browser-session';
 import { Contacts } from './contacts';
@@ -41,6 +42,9 @@ export function Desk() {
   const project=data.projects.find((row)=>row.id===projectId);
   const costProjectId=project && view==='finance' ? project.id : undefined;
   const {costLoad,costCount}=useDeskCosts(costProjectId,section,person ? session : undefined,requestedRead,endSession);
+  const calculationAccess={session,endSession};
+  const {lineLoad,runCalculation}=useProjectCalculation(project?.id,person ? calculationAccess : undefined,
+    view==='planning' || view==='finance',run);
   const journal=useWarehouseJournal(run,person ? session : undefined,section==='warehouse',endSession);
 
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
@@ -75,17 +79,15 @@ export function Desk() {
     <main id="desk-main" tabIndex={-1} className="main">
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
       {alert}
-      {refreshRequired ? <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>
-        : project && view==='finance' && failedRead===requestedRead && failedRead>appliedRead &&
-        <RefreshNotice refreshing={false} onRefresh={()=>run(async()=>{},undefined,{kind:'read'})} planOnly/>}
+      {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
       {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
       {section==='projects' && projectId && !project && (lookup
         ? <ReservationLookupNotice lookup={lookup} missingProject/>
         : <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>)}
       {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} reservationLookup={lookup} project={project} data={data} dataVersion={dataVersion} costLoad={costLoad}
-        planCurrent={appliedRead===requestedRead} run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
-        :<Projects accountId={person.id} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
+        calculationAccess={calculationAccess} lineLoad={lineLoad} run={run} runCalculation={runCalculation} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
+        :<Projects accountId={person.id} calculationAccess={calculationAccess} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
           select={(id)=>navigate('projects',id)} openContacts={()=>{
             navigate('contacts');
             document.getElementById('desk-main')?.focus({preventScroll:true});
@@ -140,11 +142,11 @@ function SkipLink() {
     }}>Zum Inhalt</a>;
 }
 
-function RefreshNotice({refreshing,onRefresh,planOnly=false}:{refreshing:boolean;onRefresh:()=>Promise<void|boolean>;planOnly?:boolean}) {
+function RefreshNotice({refreshing,onRefresh}:{refreshing:boolean;onRefresh:()=>Promise<void|boolean>}) {
   return <div className="notice actions">
-    <p role="status">{planOnly?'Die Planwerte konnten nicht aktualisiert werden.':'Die Änderung wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden.'}</p>
+    <p role="status">Die Änderung wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden.</p>
     <button type="button" disabled={refreshing} onClick={()=>void onRefresh()}>
-      {refreshing?'Ansicht wird aktualisiert …':planOnly?'Planwerte erneut laden':'Ansicht aktualisieren'}
+      {refreshing?'Ansicht wird aktualisiert …':'Ansicht aktualisieren'}
     </button>
   </div>;
 }

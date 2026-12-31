@@ -40,7 +40,7 @@ export function ProjectCreation({accountId,contacts=[],contact,details,run,selec
       {selectedContact && <p className="subtle">Interessent <strong>{[selectedContact.label,selectedContact.detail].filter(Boolean).join(' · ')}</strong></p>}
       <Form key={confirmedId} caption="Projekt speichern" retryScope={retryScope} retryNote="Ein neuer Vorgang kann ein weiteres Projekt anlegen."
         rejectionStatuses={[400,403,404,409,413]} definitiveRetryCodes={preparationSourceErrors} revealError
-        submitBlockedBy={draft.refreshing || draft.stale || (draft.source && !draft.count) ? draft.hintId : undefined}
+        submitBlockedBy={draft.refreshing || draft.stale || draft.missingCards || draft.missingLines || (draft.linesUnavailable && draft.lineIds.length>0) || (draft.source && !draft.count) ? draft.hintId : undefined}
         prepare={draft.source ? values=>({...values,preparation:JSON.stringify(draft.selected)}) : undefined} fields={[
         {name:'name',label:'Projektname',required:true},
         ...(contact?[]:[{name:'contact_id',label:'Interessent',searchChoices:contactChoices(contacts),required:true}]),

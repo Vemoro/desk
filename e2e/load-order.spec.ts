@@ -12,6 +12,7 @@ const contact=(name:string)=>[{id:'kontakt',name,email:'montage@example.test'}];
 
 test.beforeEach(async({page})=>{
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[project]}));
+  await page.route('**/api/v1/lines?*',route=>route.fulfill({json:[]}));
   await page.route('**/api/v1/projects/projekt/offer-positions',route=>route.fulfill({json:[]}));
 });
 

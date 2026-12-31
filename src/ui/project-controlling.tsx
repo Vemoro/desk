@@ -5,7 +5,7 @@ import { CostReference, costSourceLabel } from './haben-cost-details';
 import { Field } from './field';
 import { ListPages, useListPages } from './list-pages';
 import { ListEmpty } from './list-page';
-import type { Data } from './projects';
+import { CalculationLoadNotice } from './calculation-read';
 import type { ScopedRead } from './scoped-read';
 import { CostLoadNotice } from './cost-load-notice';
 import { ManualCostForm } from './manual-cost-form';
@@ -18,11 +18,11 @@ function downloadCosts(costs:Row[]) {
   downloadBlob('ist-kosten.csv',csvFile(['Belegreferenz;Bezeichnung;Quelle;Netto in Euro',...lines]));
 }
 
-export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row;data:Data;costLoad:ScopedRead<Row[]>;planCurrent:boolean;run:Run}) {
+export function Controlling({project,lineLoad,costLoad,run}:{project:Row;lineLoad:ScopedRead<Row[]>;costLoad:ScopedRead<Row[]>;run:Run}) {
   const [source,setSource]=useState('');
   const [query,setQuery]=useState('');
   const searchInput=useRef<HTMLInputElement>(null);
-  const lines=data.lines.filter((row)=>row.project_id===project.id);
+  const lines=lineLoad.value;
   const costs=(costLoad.value ?? []).filter((row)=>row.project_id===project.id);
   const sources=[...new Set<string>(costs.map(row=>row.source))].sort();
   const selectedSource=sources.includes(source)?source:'';
@@ -38,7 +38,8 @@ export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row
     setSource(selectedSource);
     setPage(0);
   },[costLoad.status,source,selectedSource,setPage]);
-  const budget=(kind:string)=>lines.filter((row)=>row.kind===kind).reduce((sum,row)=>sum+row.quantity*row.unit_cents,0);
+  const budget=(kind:string)=>lines?.filter((row)=>row.kind===kind).reduce((sum,row)=>sum+row.quantity*row.unit_cents,0);
+  const plannedBuy=budget('buy');
   const actual=costs.reduce((sum,row)=>sum+row.cents,0);
 
   function clearSearch() {
@@ -49,9 +50,9 @@ export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row
 
   return <>
     <div className="metrics">{[
-      ['Einkauf geplant',budget('buy')],['Ist-Kosten',costLoad.status==='ready'?actual:null],['Abweichung',costLoad.status==='ready' && planCurrent ? actual-budget('buy') : null],['Verkauf geplant',budget('sell')],
-    ].map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{value===null?'–':euros(Number(value))}</strong></div>)}</div>
-    {costLoad.status==='ready' && !planCurrent && <p className="subtle" role="status">Die Abweichung wird nach dem Laden der Planwerte angezeigt.</p>}
+      ['Einkauf geplant',plannedBuy],['Ist-Kosten',costLoad.status==='ready'?actual:null],['Abweichung',costLoad.status==='ready' && lineLoad.status==='ready' && plannedBuy!==undefined ? actual-plannedBuy : null],['Verkauf geplant',budget('sell')],
+    ].map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{value===null || value===undefined?'–':euros(Number(value))}</strong></div>)}</div>
+    <CalculationLoadNotice {...lineLoad}/>
     <Panel title="Belegbezogene Ist-Kosten" action={<button type="button" disabled={costLoad.status!=='ready' || !visibleCosts.length}
       onClick={()=>downloadCosts(visibleCosts)}>Ist-Kosten der Auswahl als CSV herunterladen</button>}>
       <div className="panel-body">

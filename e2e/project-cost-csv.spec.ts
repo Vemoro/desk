@@ -34,6 +34,7 @@ async function start(page:Page) {
     [{id:'d',project_id:office.id,reference:'RE-M-25',name:'Montagebügel',source:'haben-export',cents:4560}],
   ];
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[office,other,empty]}));
+  await page.route('**/api/v1/lines?*',route=>route.fulfill({json:[]}));
   await page.route('**/api/v1/costs?*',route=>{
     const cursor=new URL(route.request().url()).searchParams.get('cursor');
     expect(['start','other-196']).toContain(cursor);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { holdRoute, project, signIn } from './session';
+import { project, signIn } from './session';
 
 const projectName='Musterinstallation';
 const projectRow={id:'subtotal-project',name:projectName,stage:'planning'};
@@ -62,13 +62,15 @@ test('Projektcontrolling summiert sichtbare Belege unabhängig von den Projektke
   await panel.getByLabel('Belegreferenz').fill('RE-03');
   await panel.getByLabel('Bezeichnung').fill('Musterbeleg');
   await panel.getByLabel('Netto in Euro').fill('0');
-  const plan=holdRoute();
-  await page.route('**/api/v1/lines?*',route=>plan.resolve(route),{times:1});
+  let planRequests=0;
+  await page.route('**/api/v1/lines?*',route=>{
+    planRequests++;
+    return route.fulfill({status:503,json:{error:'Musterfehler im unabhängigen Planabruf'}});
+  });
   await panel.getByRole('button',{name:'Kosten speichern'}).click();
   await expect(filter).toHaveValue('');
   await expect(rows).toHaveCount(2);
   await expect(subtotal).toHaveCount(0);
-  await expect(metrics).toHaveText(['25,00 €','0,00 €','–','66,00 €']);
-  await (await plan.request).fallback();
   await expect(metrics).toHaveText(['25,00 €','0,00 €','-25,00 €','66,00 €']);
+  expect(planRequests).toBe(0);
 });

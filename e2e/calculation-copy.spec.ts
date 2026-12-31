@@ -1,5 +1,5 @@
 import { expect,test,type Page } from '@playwright/test';
-import { signIn } from './session';
+import { holdRoute,signIn } from './session';
 
 type Line={id:string;project_id:string;kind:'buy'|'sell';name:string;quantity:number;unit_cents:number};
 const label='Positionen aus Projekt übernehmen';
@@ -52,10 +52,10 @@ async function targetLines(page:Page,target:string) {
   const lines:Line[]=[];
   let cursor='start';
   for (;;) {
-    const response=await page.request.get('/api/v1/lines',{params:{cursor,limit:200}});
+    const response=await page.request.get('/api/v1/lines',{params:{cursor,limit:200,project_id:target}});
     expect(response.status()).toBe(200);
     const pageRows=await response.json() as Line[];
-    lines.push(...pageRows.filter(line=>line.project_id===target));
+    lines.push(...pageRows);
     if(pageRows.length<200) return lines;
     cursor=pageRows.at(-1)!.id;
   }
@@ -153,14 +153,14 @@ test('aktualisiert die Vorschau bei Konflikt und wiederholt einen gespeicherten 
 
 test('Übernahme aus zwei Projekten ändert kopierte Zeilen unabhängig von der Quelle',async({page})=>{
   const {source,target,empty,first,headers}=await fixture(page);
+  await open(page).click();
+  await chooseSource(page,empty.name);
+  await expect(dialog(page).getByText('Dieses Projekt hat keine Kalkulationspositionen.')).toBeVisible();
   const second=await page.request.post('/api/v1/lines',{headers,data:{
     project_id:empty.id,kind:'sell',name:'Versand aus früherer Büroinstallation',quantity:1,unit_cents:4900,
   }});
   expect(second.status()).toBe(201);
   const original=await second.json() as Line;
-  await open(page).click();
-  await chooseSource(page,empty.name);
-  await expect(dialog(page).getByText('Dieses Projekt hat keine Kalkulationspositionen.')).toBeVisible();
   await dialog(page).getByRole('button',{name:'Vorschau aktualisieren',exact:true}).click();
   await dialog(page).getByRole('checkbox',{name:/Versand aus früherer Büroinstallation Verkauf/}).check();
   await save(page).click();
@@ -207,15 +207,49 @@ test('ein Kontowechsel im zweiten Tab legt aus dem alten Dialog keine Position a
   await chooseSource(page,source.name);
   await dialog(page).getByRole('checkbox',{name:/Montagematerial Einkauf/}).check();
   const other=await context.newPage();
+  let writes=0;
+  page.on('request',request=>{
+    if(request.method()==='POST' && request.url().endsWith(`/projects/${target.id}/calculation/copy`)) writes++;
+  });
   try {
     await other.goto('/');
     await other.getByRole('button',{name:'Abmelden',exact:true}).click();
     await expect(other.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
     await signIn(other,'noah@example.test');
-    const response=page.waitForResponse(item=>item.url().endsWith(`/projects/${target.id}/calculation/copy`));
-    await save(page).click();
-    expect((await response).status()).toBe(403);
-    await expect(dialog(page).getByRole('alert')).toContainText('Das angemeldete Konto hat gewechselt.');
-    expect((await targetLines(page,target.id)).map(line=>line.id)).toEqual([existing.id]);
+    await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(writes).toBe(0);
+    expect((await targetLines(other,target.id)).map(line=>line.id)).toEqual([existing.id]);
   } finally {await other.close();}
+});
+
+test('Quellwechsel verwirft den langsamen Abruf und lässt einen neuen Abruf per Tastatur zu',async({page})=>{
+  const {source,target,empty,first}=await fixture(page);
+  const isSource=(id:string)=>(url:URL)=>url.pathname==='/api/v1/lines' && url.searchParams.get('project_id')===id;
+  const requested:string[]=[];
+  page.on('request',request=>{
+    const url=new URL(request.url());
+    if(url.pathname==='/api/v1/lines' && url.searchParams.get('project_id')!==target.id) requested.push(url.searchParams.get('project_id') ?? '');
+  });
+  const slow=holdRoute();
+  await page.route(isSource(source.id),slow.resolve,{times:1});
+  await open(page).press('Enter');
+  expect(requested).toEqual([]);
+  await chooseSource(page,source.name);
+  const request=await slow.request;
+  await expect(dialog(page).getByText('Kalkulationspositionen werden geladen …')).toBeVisible();
+  await chooseSource(page,empty.name);
+  await expect(dialog(page).getByText('Dieses Projekt hat keine Kalkulationspositionen.')).toBeVisible();
+  await request.fulfill({json:[first]}).catch(()=>{});
+  await expect(dialog(page).getByRole('checkbox',{name:/Montagematerial/})).toHaveCount(0);
+
+  await page.route(isSource(source.id),route=>route.fulfill({status:503}),{times:1});
+  await chooseSource(page,source.name);
+  await expect(dialog(page).getByText('Die Vorschau konnte nicht aktualisiert werden.')).toBeVisible();
+  await dialog(page).getByRole('button',{name:'Vorschau aktualisieren',exact:true}).press('Enter');
+  await expect(dialog(page).getByRole('checkbox',{name:/Montagematerial Einkauf/})).toBeVisible();
+  await expect(sourceChoice(page)).toBeFocused();
+  await sourceChoice(page).press('Escape');
+  await expect(open(page)).toBeFocused();
+  expect(requested).toEqual([source.id,empty.id,source.id,source.id]);
 });

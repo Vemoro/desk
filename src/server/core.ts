@@ -44,6 +44,15 @@ export async function listCoreById(table:CursorCollection,limit:number,cursor:st
   return rows(db,`${selection} WHERE id>$1 ORDER BY id LIMIT $2`,[cursor,limit]);
 }
 
+export async function listProjectLines(projectId:string,limit:number,offset:number,cursor?:string) {
+  await getProject(projectId);
+  const parameters:(string|number)[]=[projectId,limit,offset];
+  const anchor=cursor===undefined || cursor==='start' ? '' : ` AND id>$${parameters.push(cursor)}`;
+  const order=cursor===undefined ? 'kind,name,id' : 'id';
+  return rows(db,`SELECT ${selected.lines} FROM lines WHERE project_id=$1${anchor}
+    ORDER BY ${order} LIMIT $2 OFFSET $3`,parameters);
+}
+
 export async function getCore(table: Collection, id: string) {
   return required(await first<{id:string} & Record<string,unknown>>(db, `SELECT ${selected[table]} FROM ${table} WHERE id=$1`, [id]));
 }

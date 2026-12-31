@@ -80,6 +80,7 @@ test('Controlling exportiert alle Treffer und zeigt Buchungsdetails hinter Seite
   costs[100].source='haben-api';
   costs[100].cents=300;
   await page.route('**/api/v1/projects?*',route=>route.fulfill({json:[office]}));
+  await page.route('**/api/v1/lines?*',route=>route.fulfill({json:[]}));
   await page.route('**/api/v1/costs?*',route=>route.fulfill({json:costs}));
   await page.route('**/api/v1/integrations/haben/costs/kosten-101',route=>route.fulfill({json:{
     id:'kosten-101',bookingDate:'2026-03-20',amount:300,entryId:'muster-vorgang',costCenters:{kost1:'Muster'},
