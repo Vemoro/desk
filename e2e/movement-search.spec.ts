@@ -101,9 +101,13 @@ test('Suche und Buchungstag erhalten offene und laufende Lagerkorrekturen',async
   expect(request.request().postDataJSON()).toMatchObject({quantity:1,reason:'Musterlieferung nachgezählt'});
   await to.fill('2028-05-16');
   await expect(panel.getByText('Eine ausgeblendete Korrektur wird noch gebucht.',{exact:true})).toBeVisible();
+  // Model a filter losing focus before the saved correction refreshes the journal.
+  await to.blur();
   received=true;
   await request.fulfill({status:201,json:booked});
   await expect(panel.getByText('Eine ausgeblendete Korrektur wird noch gebucht.',{exact:true})).toHaveCount(0);
+  await expect(to).toHaveValue('2028-05-16');
+  await expect(query).toBeFocused();
   await to.fill('2028-05-17');
   await expect(panel.getByText('1 von 3 Bewegungen',{exact:true})).toBeVisible();
   await panel.getByRole('button',{name:'Korrigieren',exact:true}).click();
@@ -111,4 +115,42 @@ test('Suche und Buchungstag erhalten offene und laufende Lagerkorrekturen',async
   await panel.getByRole('button',{name:'Filter zurücksetzen',exact:true}).press('Enter');
   await expect(query).toBeFocused();
   await expect(stock).toHaveValue('MAT-11');
+});
+
+test('Bei einer kürzeren Liste begrenzt Desk die Seite und erhält einen erreichbaren Fokus',async({page})=>{
+  const rows=Array.from({length:101},(_,index)=>({
+    id:`muster-eingang-${index}`,item_id:'kit',location_id:'lager',created_at:'2028-05-17T12:00:00Z',
+    action:'receive',quantity:1,delivery_reference:`LS-MUSTER-${index}`,
+  }));
+  const path='**/api/v1/movements';
+  await page.route(path+'?*',route=>route.fulfill({json:rows}));
+  await page.route(path+'/*/corrections',route=>route.fulfill({status:201,json:{id:'muster-korrektur'}}));
+  await signIn(page);
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
+  const ledger=page.locator('section').filter({has:page.getByRole('heading',{name:'Lagerbewegungen',exact:true})});
+  const pager=ledger.getByRole('navigation',{name:'Seiten der Lagerbewegungen'});
+  const next=pager.getByRole('button',{name:'Weiter'});
+  const previous=pager.getByRole('button',{name:'Zurück'});
+  await next.click();
+  await next.click();
+  await expect(pager).toContainText('Bewegungen 101–101 von 101');
+
+  async function replaceJournal(count:number) {
+    await ledger.getByRole('button',{name:'Korrigieren',exact:true}).click();
+    await ledger.getByLabel('Begründung').fill('Musterprüfung eines Journalabrufs');
+    const held=holdRoute();
+    await page.route(path+'?*',held.resolve,{times:1});
+    await ledger.getByRole('button',{name:'Korrektur buchen',exact:true}).click();
+    const load=await held.request;
+    await previous.focus();
+    await load.fulfill({json:rows.slice(0,count)});
+  }
+  await replaceJournal(51);
+  await expect(pager).toContainText('Bewegungen 51–51 von 51');
+  await expect(previous).toBeFocused();
+  await replaceJournal(0);
+  await expect(ledger.getByText('Es gibt keine Lagerbewegungen.',{exact:true})).toBeVisible();
+  await expect(pager).toHaveCount(0);
+  await expect(ledger.getByRole('searchbox',{name:'Lagerbewegungen suchen'})).toBeFocused();
+  await expect(ledger.getByRole('button',{name:'CSV herunterladen',exact:true})).toBeDisabled();
 });
