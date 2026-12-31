@@ -6,6 +6,7 @@ import { Field } from './field';
 import { ListPages, useListPages } from './list-pages';
 import { ListEmpty } from './list-page';
 import { CalculationLoadNotice } from './calculation-read';
+import { CalculationAmount,calculationTotals } from './calculation-money';
 import type { ScopedRead } from './scoped-read';
 import { CostLoadNotice } from './cost-load-notice';
 import { ManualCostForm } from './manual-cost-form';
@@ -18,11 +19,15 @@ function downloadCosts(costs:Row[]) {
   downloadBlob('ist-kosten.csv',csvFile(['Belegreferenz;Bezeichnung;Quelle;Netto in Euro',...lines]));
 }
 
+function sumCostCents(costs:readonly Row[]) {
+  return costs.reduce((sum,row)=>sum+BigInt(row.cents),0n);
+}
+
 export function Controlling({project,lineLoad,costLoad,run}:{project:Row;lineLoad:ScopedRead<Row[]>;costLoad:ScopedRead<Row[]>;run:Run}) {
   const [source,setSource]=useState('');
   const [query,setQuery]=useState('');
   const searchInput=useRef<HTMLInputElement>(null);
-  const lines=lineLoad.value;
+  const plan=lineLoad.value && calculationTotals(lineLoad.value);
   const costs=(costLoad.value ?? []).filter((row)=>row.project_id===project.id);
   const sources=[...new Set<string>(costs.map(row=>row.source))].sort();
   const selectedSource=sources.includes(source)?source:'';
@@ -38,9 +43,12 @@ export function Controlling({project,lineLoad,costLoad,run}:{project:Row;lineLoa
     setSource(selectedSource);
     setPage(0);
   },[costLoad.status,source,selectedSource,setPage]);
-  const budget=(kind:string)=>lines?.filter((row)=>row.kind===kind).reduce((sum,row)=>sum+row.quantity*row.unit_cents,0);
-  const plannedBuy=budget('buy');
-  const actual=costs.reduce((sum,row)=>sum+row.cents,0);
+  const actual=costLoad.status==='ready' ? sumCostCents(costs) : undefined;
+  const deviation=lineLoad.status==='ready' && plan && actual!==undefined ? actual-plan.buy : undefined;
+  const metrics=[
+    ['Einkauf geplant',plan?.buy],['Ist-Kosten',actual],
+    ['Abweichung',deviation],['Verkauf geplant',plan?.sell],
+  ] as const;
 
   function clearSearch() {
     setQuery('');
@@ -49,9 +57,9 @@ export function Controlling({project,lineLoad,costLoad,run}:{project:Row;lineLoa
   }
 
   return <>
-    <div className="metrics">{[
-      ['Einkauf geplant',plannedBuy],['Ist-Kosten',costLoad.status==='ready'?actual:null],['Abweichung',costLoad.status==='ready' && lineLoad.status==='ready' && plannedBuy!==undefined ? actual-plannedBuy : null],['Verkauf geplant',budget('sell')],
-    ].map(([label,value])=><div className="metric" key={label}><span>{label}</span><strong>{value===null || value===undefined?'–':euros(Number(value))}</strong></div>)}</div>
+    <div className="metrics">{metrics.map(([label,value])=><div className="metric" key={label}>
+      <span>{label}</span><strong>{value===undefined?'–':<CalculationAmount cents={value}/>}</strong>
+    </div>)}</div>
     <CalculationLoadNotice {...lineLoad}/>
     <Panel title="Belegbezogene Ist-Kosten" action={<button type="button" disabled={costLoad.status!=='ready' || !visibleCosts.length}
       onClick={()=>downloadCosts(visibleCosts)}>Ist-Kosten der Auswahl als CSV herunterladen</button>}>
@@ -79,7 +87,7 @@ export function Controlling({project,lineLoad,costLoad,run}:{project:Row;lineLoa
         </ListEmpty>
         : <Table numeric={[3]} headers={['Belegreferenz','Bezeichnung','Quelle','Netto']} rows={pageCosts.map((row)=>({key:row.id,cells:[<CostReference row={row} run={run}/>,row.name,row.source==='haben-api'?costSourceLabel(row.source):row.source,euros(row.cents)]}))}/>}
       {filterActive&&visibleCosts.length>0&&<div className="panel-body">
-        <output>Summe der gefilterten Belege <strong className="cost-subtotal">{euros(visibleCosts.reduce((sum,row)=>sum+row.cents,0))}</strong></output>
+        <output>Summe der gefilterten Belege <strong className="cost-subtotal"><CalculationAmount cents={sumCostCents(visibleCosts)}/></strong></output>
       </div>}</>}
     </Panel>
   </>;
