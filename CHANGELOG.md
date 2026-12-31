@@ -10,21 +10,30 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 - Lade einen einzelnen Buchungstag mit bis zu 1.500 Zeilen schrittweise. Desk zeigt den Fortschritt und hält die Übernahme bis zur ausdrücklichen Bestätigung zurück. Die Vorschau gilt 15 Minuten. Für einen Zeitraum mit mehreren Tagen können bis zu 500 Zeilen übernommen werden. [Haben-Ist-Kosten](docs/desk.md#gebuchte-ist-kosten-pr%C3%BCfen)
 - Ordne gespeicherten Aufwand und zugehörige Gegenbuchungen einem Projekt gemeinsam zu. Desk zeigt auch die Buchungen der Gruppe an, die der aktuelle Listenfilter ausblendet.
 - Blättere in der globalen Ist-Kosten-Ansicht und im Projektcontrolling durch bis zu 50 Belege je Seite. Die Suche berücksichtigt in beiden Ansichten alle passenden Belege. Im Projektcontrolling gilt das auch für die gefilterte Teilsumme und den CSV-Export. Die Projektkennzahlen berücksichtigen den gesamten Auftrag.
-
-- Die Übersicht lädt zunächst nur die Anzahl nicht zugeordneter Kosten. Desk lädt Belege beim Öffnen von **Ist-Kosten** oder **Controlling**. Bei einem Ladefehler kannst du den Abruf in der betroffenen Ansicht wiederholen.
+- Die Übersicht lädt zunächst nur die Anzahl nicht zugeordneter Kosten. Desk lädt Belege beim Öffnen von **Ist-Kosten** oder **Controlling**. Das Projektcontrolling fragt nur die Belege des geöffneten Auftrags ab. Bei einem Ladefehler kannst du den Abruf in der betroffenen Ansicht wiederholen.
+- Kalkulation und Controlling berechnen Planbeträge, Ist-Kosten und Abweichung auch bei großen Werten centgenau. Über die REST-API kannst du die Projektbeträge mit `amount_format=exact` als Dezimalzeichenketten in ganzen Cent abrufen. [Centgenauer Abruf](docs/desk.md#ist-kosten-filtern)
 
 ### Projekte, Suche und Lager
 
 - Finde Projekte auch über Teile der Rechnungsreferenz und Kontakte über Telefonnummern mit oder ohne übliche Trennzeichen. Füge einen Zammad-Ticketlink in die globale Suche ein, um die Kommunikation des zugehörigen Projekts zu öffnen.
 - Grenze die Projektliste auf Termine der nächsten sieben Tage ein. Wenn du aus einem geänderten Kontaktdetail ein Projekt öffnest, fragt Desk vor dem Verwerfen der Kontaktänderungen nach. Beim Wechsel zwischen Ansichten desselben Projekts bleiben ungespeicherte Projektdaten erhalten.
 - Erkenne ausstehende Geräterückgaben ab dem vorgesehenen Einsatzende in der Übersicht und springe zur gefilterten Lageransicht.
-
 - **Desk durchsuchen** zeigt die Trefferzahl direkt über der Liste. Bei mehr als 40 Treffern nennt Desk zusätzlich die Gesamtzahl. Der Fokus bleibt beim Tippen im Suchfeld.
 - Hell-Dunkel-Design und Seitenleistenbreite lassen sich in der laufenden Ansicht auch ändern, wenn der Browser Anzeigeoptionen nicht speichern kann.
+- Desk lädt den Bestand und das Journal beim Öffnen des Projektlagers, unabhängig von der Anmeldung und Projektarbeit. Du kannst einen fehlgeschlagenen Lagerabruf wiederholen und die verfügbaren Lageransichten weiter nutzen.
+- Blättere im Lagerjournal durch bis zu 50 Bewegungen pro Seite. Die Suche und der CSV-Export berücksichtigen alle passenden Bewegungen. Verweise auf frühere Buchungen öffnen die passende Seite.
+- Desk lädt Kalkulationspositionen für das benötigte Projekt beim Öffnen der Kalkulation oder des Controllings und bei der Auswahl eines Quellprojekts. Einen fehlgeschlagenen Abruf kannst du in der jeweiligen Ansicht wiederholen.
+
+### Parallele Änderungen
+
+- Desk schützt Projektdaten, externe Verweise sowie Angebots- und Rechnungsreferenzen, wenn jemand dasselbe Feld inzwischen anders gespeichert hat. Bei einem Konflikt siehst du den aktuellen Wert und behältst deinen Entwurf. Nach Übernahme des aktuellen Ausgangswerts kannst du erneut speichern. Das gilt auch beim Bearbeiten von Kalkulationspositionen. [Projektfelder ändern](docs/desk.md#projektfelder-ändern) · [Kalkulationspositionen ändern](docs/desk.md#kalkulationspositionen-ändern)
+- Desk weist veraltete Bestätigungen für Projektstatuswechsel, das Entfernen von Kalkulationspositionen und einzelne Festlegungen oder Freigaben von Reservierungen ab. Entscheide nach der Aktualisierung anhand des neuen Stands erneut. [Projektstatus ändern](docs/desk.md#projektstatus-ändern) · [Ressourcenplanung](docs/desk.md#reservierungszeitraum-ändern)
+- Beim Haben-Angebotsabgleich schützt Desk inzwischen gespeicherte Angebots- und Rechnungsreferenzen vor dem Überschreiben. Ändert sich beim Kontaktabgleich seit dem Vergleich ein Feld, zeigt Desk die aktuellen Werte und wartet auf eine neue Auswahl. [Haben-Kontaktabgleich](docs/haben-kontaktabgleich.md)
 
 ### Kommunikation
 
 - Desk bestätigt einen Zammad-Versuch, wenn die Artikelantwort zum Ticket und zum konkreten Versuch passt. Bei unklarer Antwort bleiben PDF-Daten für die Prüfung erhalten. Der Ticketverlauf kann den gespeicherten Artikel später ohne erneuten Versand bestätigen.
+- Ist der Zammad-Ticketverlauf vorübergehend nicht erreichbar, zeigt Desk die zuletzt gespeicherten E-Mail- und Notizversuche der aktuellen Ticketzuordnung. Du kannst den Verlauf separat erneut abrufen.
 
 ### Installation und Aktualisierung
 
