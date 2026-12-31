@@ -49,7 +49,7 @@ Wählst du **Abgesagt** oder **Abgerechnet**, zeigt Desk vor dem Statuswechsel d
 
 Sind noch Karten in **Offen**, **In Arbeit** oder **Prüfung**, nennt der Dialog ihre Anzahl aus dem geladenen Projektstand. Die Karten bleiben nach der Bestätigung im Projekt-Kanban. Offene Aufgaben dieses Projekts mit Termin fallen aus **Fällige Aufgaben** in der Übersicht. Wähle **Abbrechen**, wenn du vor dem Statuswechsel ins Kanban wechseln möchtest.
 
-Wechselt eine andere Person den Projektstatus inzwischen, stoppt Desk die alte Aktion und zeigt den aktuellen Status. Schließe bei einer Absage oder Abrechnung den Dialog und prüfe den Auftrag erneut. Wenn der Wechsel weiterhin passt, öffne einen neuen Dialog und bestätige ihn.
+Wenn Desk einen inzwischen geänderten Projektstatus meldet, prüfe den Auftrag erneut. Schließe bei einer Absage oder Abrechnung zuerst den Dialog. Wenn der Wechsel weiterhin passt, öffne einen neuen Dialog und bestätige ihn.
 
 Solange Geräte ausstehen, zeigt **Auftrag und Abrechnung** auch, wie viele Geräte für das Projekt insgesamt zurückzugeben sind. Die Anzahl bleibt nach Abrechnung oder Absage sichtbar und sinkt mit jeder Rückgabe. Wähle **Ressourcen & Kalkulation öffnen** und aktiviere **Nur offene Geräteausgaben**, um die betroffenen Reservierungen zu sehen. Die Rückgabe buchst du im **Projektlager**.
 
@@ -563,9 +563,11 @@ Wende die Migrationen vor dem [Dienststart](#betrieb) an. `021_task_create_reque
 
 `PATCH /api/v1/projects/{id}` akzeptiert optional `expected_fields` mit den gespeicherten Ausgangswerten für genau die gesendeten Felder. Für `due` verwende `YYYY-MM-DD` oder `null`. Wurde eines der Felder zwischenzeitlich anders geändert, liefert Desk HTTP 409 mit `project_fields_conflict` und den betroffenen Werten in `current_fields`. Desk speichert in diesem Fall keines der gesendeten Felder. Bereits gespeicherte Sollwerte werden bei einem wiederholten PATCH akzeptiert. Aufrufe ohne `expected_fields` verwenden den bisherigen Teil-PATCH.
 
-### Kontaktfelder ändern
+### Projektstatus ändern
 
-Bei `PATCH /api/v1/projects/{id}/stage` kannst du den zuletzt sichtbaren Status als `expected_stage` senden. Weicht der aktuelle Status ab, antwortet Desk mit HTTP 409, `project_stage_conflict` und `current_stage`. Status, Reservierungen und Verlauf bleiben in diesem Fall erhalten. Wenn das Ziel bereits erreicht ist, bestätigt Desk es ohne weitere Änderungen. Ohne Ausgangsstatus gilt der bisherige Vertrag.
+Bei `PATCH /api/v1/projects/{id}/stage` kannst du den zuletzt sichtbaren Status als `expected_stage` senden. Ist der Zielstatus bereits erreicht, antwortet Desk mit HTTP 200 ohne weitere Änderungen. Bei einem anderen Ziel und abweichendem Ausgangsstatus antwortet Desk mit HTTP 409, `project_stage_conflict` und `current_stage`. Status, Reservierungen und Verlauf bleiben in diesem Fall erhalten. Ohne Ausgangsstatus gilt der bisherige Vertrag.
+
+### Kontaktfelder ändern
 
 Bei `PATCH /api/v1/contacts/{id}` kannst du für die übergebenen Felder `name`, `email`, `phone` und `notes` die zuvor gelesenen Originalwerte in `expected_fields` mitsenden. Die Schlüssel müssen genau den gesendeten Zielfeldern entsprechen. Fehlende, zusätzliche oder unbekannte Schlüssel ergeben HTTP 400. Ohne `expected_fields` gilt das bisherige Verhalten.
 
