@@ -8,6 +8,90 @@ const {createAccount,createToken}=await import('../src/server/auth');
 const {handle}=await import('../src/server/api');
 const {saveCore}=await import('../src/server/core');
 
+test('Zammad-Lesefehler liefert nur die lokalen Versuchsdaten zur aktuellen Zuordnung',async()=>{
+  const actor=(await createAccount({email:crypto.randomUUID()+'@example.test',name:'Muster Kommunikation',
+    password:'muster-test-passwort',role:'admin'}))!;
+  const token=await createToken(actor,{label:'Lokale Sendeversuche prüfen',scope:'write'});
+  const contact=await saveCore('contacts',{name:'Muster Auftragsservice'});
+  const project=await saveCore('projects',{name:'Muster Büroinstallation',contact_id:contact.id});
+  const ticketId=1042;
+  const started=Promise.withResolvers<void>();
+  const release=Promise.withResolvers<void>();
+  let failure=true;
+  let hold=false;
+  let articlePosts=0;
+  const service=Bun.serve({hostname:'127.0.0.1',port:0,async fetch(request){
+    const path=new URL(request.url).pathname;
+    if(path===`/api/v1/tickets/${ticketId}`) return Response.json({id:ticketId,number:'1042',title:'Musteranfrage'});
+    if(path==='/api/v1/mentions') return Response.json({mentions:[]});
+    if(path==='/api/v1/ticket_articles') articlePosts++;
+    if(path===`/api/v1/ticket_articles/by_ticket/${ticketId}`) {
+      if(hold) {
+        started.resolve();
+        await release.promise;
+      }
+      if(!failure) return Response.json([]);
+    }
+    return new Response(null,{status:503});
+  }});
+  const previousUrl=process.env.ZAMMAD_URL;
+  const previousToken=process.env.ZAMMAD_TOKEN;
+  try {
+    process.env.ZAMMAD_URL=service.url.origin;
+    process.env.ZAMMAD_TOKEN='muster-zammad-token';
+    const endpoint=`http://desk.local/api/v1/projects/${project.id}/zammad`;
+    const call=(suffix='',data?:object)=>handle(new Request(endpoint+suffix,{
+      method:data?'POST':'GET',headers:{Authorization:`Bearer ${token.token}`,'Content-Type':'application/json'},
+      body:data?JSON.stringify(data):undefined,
+    }));
+    const linked=await call('/link',{id:ticketId});
+    expect(linked.status).toBe(201);
+    const {revision}=await linked.json();
+    const emailId=crypto.randomUUID();
+    const noteId=crypto.randomUUID();
+    const email=await call('/messages',{id:emailId,revision,subject:'Montageangebot',recipient:'kunde@example.test',
+      body:'Mustertext des Angebots',attachment:{name:'Musterangebot.pdf',data:Buffer.from('%PDF-1.7\nMusterangebot').toString('base64')}});
+    const note=await call('/notes',{id:noteId,revision,ticketId,body:'Rückruf erbeten'});
+    expect(await email.json()).toMatchObject({status:'unknown'});
+    expect(await note.json()).toMatchObject({status:'unknown'});
+
+    const response=await call();
+    expect(response.status).toBe(502);
+    const problem=await response.json();
+    expect(Object.keys(problem).sort()).toEqual(['code','error','outgoing','revision']);
+    expect(problem).toMatchObject({code:'zammad_history_unavailable',revision,outgoing:expect.arrayContaining([
+      {id:emailId,status:'unknown',recipient:'kunde@example.test',subject:'Montageangebot',attempted_at:expect.any(String)},
+      {id:noteId,status:'unknown',recipient:null,subject:'Interne Notiz',attempted_at:expect.any(String)},
+    ])});
+    for(const entry of problem.outgoing) {
+      expect(Object.keys(entry).sort()).toEqual(['attempted_at','id','recipient','status','subject']);
+    }
+    expect(articlePosts).toBe(2);
+
+    failure=false;
+    const available=await call();
+    expect(available.status).toBe(200);
+    expect(await available.json()).toMatchObject({ticket:{revision},articles:[],outgoing:problem.outgoing});
+
+    failure=true;
+    hold=true;
+    const old=call();
+    await started.promise;
+    await db.unsafe('UPDATE projects SET zammad_ticket_revision=gen_random_uuid() WHERE id=$1',[project.id]);
+    release.resolve();
+    const changed=await old;
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({error:'Die Ticketverknüpfung hat sich geändert. Lade den Verlauf erneut.',code:'zammad_ticket_link_changed'});
+    expect(articlePosts).toBe(2);
+  } finally {
+    release.resolve();
+    if(previousUrl===undefined)delete process.env.ZAMMAD_URL; else process.env.ZAMMAD_URL=previousUrl;
+    if(previousToken===undefined)delete process.env.ZAMMAD_TOKEN; else process.env.ZAMMAD_TOKEN=previousToken;
+    service.stop(true);
+    await db.unsafe('DELETE FROM api_tokens WHERE id=$1',[token.id]);
+  }
+});
+
 test('Zammad bestätigt nur die dokumentierte Artikelanlage für das verknüpfte Ticket',async()=>{
   const suffix=crypto.randomUUID();
   const staff=await createAccount({email:`${suffix}@example.test`,name:'Musterperson',password:'muster-test-passwort',role:'admin'});

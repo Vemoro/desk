@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { api, ApiError, type Row } from './client';
+import { zammadHistoryUnavailableResponse } from '../server/contracts';
 import type { Article } from './communication-articles';
 import type { ReplyTarget } from './communication-editor';
 import { ConfirmationRequests, type Run } from './widgets';
@@ -65,6 +66,14 @@ export function useTicketConversation(projectId:string,ticketId:number|null,revi
       if(version===refreshVersion.current) {
         const message=error instanceof Error ? error.message : 'Verlauf nicht verfügbar.';
         if (error instanceof ApiError && [502,503,504].includes(error.status)) {
+          const partial=zammadHistoryUnavailableResponse.safeParse(error.data);
+          if(partial.success) {
+            if(partial.data.revision!==revision) {
+              blockLink('Die Ticketverknüpfung hat sich geändert. Lade die Projektseite erneut.');
+              return;
+            }
+            setConversation(current=>({...(current ?? {articles:[]}),outgoing:partial.data.outgoing}));
+          }
           // A temporary history error does not invalidate the project revision checked on every write.
           setAccess(previous=>previous==='blocked' ? previous : 'available');
           setProblem(message);

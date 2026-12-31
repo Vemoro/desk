@@ -5,8 +5,7 @@ import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
-import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, projectStageConflictResponse, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadCreateInput, zammadMessage } from './contracts';
-import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
+import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, projectStageConflictResponse, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
 import { assignCost, changeStage, controlling, CostAssignmentConflict, ProjectStageConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { lineProjectFilter,listCursor,listWithCursor,readListCursor } from './api-list';
@@ -26,8 +25,7 @@ import { registerStockRoutes } from './api-stock-routes';
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchPreviewResponse, reservationBatchResponse } from './reservation-batch-contract';
 import { habenOfferSyncConflict, pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
-import { conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
-import { createTicket, ticketCreationStatus } from './zammad-ticket-creation';
+import { ZammadHistoryUnavailable } from './zammad';
 import { registerIntegrationRoutes } from './api-integration-routes';
 import { readJson } from './request-body';
 import { activityCategory,activityCursor,listProjectActivity,listProjectHistory,timelineCursor } from './project-history';
@@ -48,6 +46,7 @@ type Operation = {
   input?: z.ZodType;
   response?: z.ZodType;
   conflictResponse?: z.ZodType;
+  upstreamFailureResponse?: z.ZodType;
   successStatus?: 200;
   fileResponse?: boolean;
   notFound?: string;
@@ -65,7 +64,7 @@ const movementCursor=listCursor.describe(
   'Optionale Fortsetzung nach Buchungszeitpunkt absteigend und ID aufsteigend. Mit start beginnen, dann die letzte Bewegungs-ID als cursor senden. offset muss 0 bleiben. Unbekannte Bewegungs-IDs ergeben HTTP 400.',
 );
 
-function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'|'notFound'> = {}) {
+function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'|'notFound'|'upstreamFailureResponse'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
@@ -241,24 +240,6 @@ action('POST','/projects/{id}/haben-offer-draft','Bestätigte Verkaufspositionen
   ({path},input)=>confirmHabenOffer(id.parse(path[1]),input),{response:habenOfferTransferView});
 action('POST','/projects/{id}/haben-offer-draft/retry','Haben-Angebotsentwurf erneut abgleichen',z.strictObject({}),
   ({path})=>retryHabenOffer(id.parse(path[1])),{response:habenOfferTransferView});
-get('/projects/{id}/zammad','Ticket, Verlauf und Desk-Sendeversuche',({path})=>conversations(path[1]),{response:zammadConversationResponse});
-const attachmentId=z.coerce.number().int().positive();
-const attachmentQuery=z.strictObject({ticket:attachmentId,article:attachmentId,attachment:attachmentId,revision:zammadRevision});
-get('/projects/{id}/zammad/attachment','Anhang am verknüpften Zammad-Ticket herunterladen',({path,searchParams,signal})=>{
-  const {ticket,article,attachment,revision}=attachmentQuery.parse(Object.fromEntries(searchParams));
-  return downloadAttachment(path[1],ticket,article,attachment,revision,signal);
-},{queryParameters:attachmentQuery.shape,fileResponse:true});
-action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadTicketLinkInput,({path},input)=>linkTicket(path[1],input.id,{
-  creationRevision:input.creation_revision,expectedUnlinked:input.expected_unlinked,
-}),{response:zammadTicketResponse});
-action('POST','/projects/{id}/zammad/unlink','Zammad-Ticketverknüpfung lösen',zammadUnlinkInput,({path},input)=>unlinkTicket(path[1],input.id,input.revision));
-action('POST','/projects/{id}/zammad/tickets','Zammad-Ticket anlegen',zammadCreateInput,({path},input)=>createTicket(path[1],input),{response:zammadTicketResponse});
-get('/projects/{id}/zammad/ticket-creation','Stand einer Zammad-Ticketanlage lesen',({path})=>ticketCreationStatus(path[1]),
-  {response:zammadTicketCreationStatus});
-action('POST','/projects/{id}/zammad/messages','Zammad-Antwort senden',zammadMessage,({path},input)=>send(path[1],input));
-action('POST','/projects/{id}/zammad/notes','Interne Zammad-Notiz anlegen',zammadNoteInput,({path},input)=>send(path[1],input));
-action('POST','/projects/{id}/zammad/outgoing/{messageId}','Sendeversuch prüfen oder ausdrücklich erneut senden',
-  z.strictObject({ retry:z.boolean(),revision:zammadRevision }),({path},input)=>reviewOutgoing(path[1],path[4],input.retry,input.revision));
 
 const limitBounds = {minimum:1,maximum:200,default:100};
 const offsetBounds = {minimum:0,maximum:1_000_000,default:0};
@@ -334,6 +315,9 @@ export async function handle(request: Request) {
     if(error instanceof ReservationBatchConflict) return json({
       error:error.message,code:error.code,reservation_id:error.reservationId,reason:error.reason,
     },error.status);
+    if (error instanceof ZammadHistoryUnavailable) return json({
+      error:error.message,code:error.code,revision:error.revision,outgoing:error.outgoing,
+    },error.status);
     if (error instanceof DeskError) return json({ error:error.message, ...(error.code ? {code:error.code} : {}) },error.status);
     if (error instanceof z.ZodError) return json({ error:error.issues.map((issue)=>`${issue.path.join('.') || 'Eingabe'}: ${issue.message}`).join('; '),code:'invalid_input' },400);
     const databaseError = error as { errno?:string; code?:string; constraint?:string };
@@ -387,6 +371,8 @@ function openApi() {
       }, 400:{description:'Ungültige Eingabe'},
         401:{description:'Anmeldung erforderlich'},403:{description:'Zugriff verweigert'},
         ...(op.fileResponse || op.notFound ? {404:{description:op.notFound ?? 'Anhang im verknüpften Ticket nicht verfügbar'}} : {}),
+        ...(op.upstreamFailureResponse ? {502:{description:'Ticketverlauf nicht verfügbar',
+          content:{'application/json':{schema:z.toJSONSchema(op.upstreamFailureResponse,{target:'draft-2020-12'})}}}} : {}),
         409:{description:'Konflikt',
           ...(op.conflictResponse ? {content:{'application/json':{schema:z.toJSONSchema(op.conflictResponse,{target:'draft-2020-12'})}}} : {})} },
     };

@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import type { IntegrationRouteRegistration } from './api';
 import { requireAdmin } from './auth';
-import { id, zammadLinkInput } from './contracts';
+import {
+  id, zammadConversationResponse, zammadCreateInput, zammadHistoryUnavailableResponse, zammadLinkInput,
+  zammadMessage, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput,
+  zammadTicketResponse, zammadUnlinkInput,
+} from './contracts';
 import { first } from './db';
 import { DeskError, required } from './errors';
 import { handleHabenCostDay } from './haben-cost-day';
@@ -11,7 +15,8 @@ import { habenCostConfirmInput, habenCostConfirmResponse, habenCostLine, habenCo
 import { assignHabenCostGroup, readHabenCostAssignmentGroup } from './haben-cost-group-assignment';
 import { habenCostAssignmentGroup, habenCostGroupAssignment, habenCostGroupAssignmentConflict } from './haben-cost-group-contract';
 import { integrationStatus } from './remote';
-import { checkZammadConnection } from './zammad';
+import { checkZammadConnection, conversations, downloadAttachment, linkTicket, reviewOutgoing, send, unlinkTicket } from './zammad';
+import { createTicket, ticketCreationStatus } from './zammad-ticket-creation';
 
 export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegistration) {
   get('/costs/unassigned-count','Anzahl der Ist-Kosten ohne Projektzuordnung',
@@ -23,6 +28,24 @@ export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegis
       requireAdmin(actor);
       return checkZammadConnection(input.id);
     },{adminSession:true});
+  get('/projects/{id}/zammad','Ticket, Verlauf und Desk-Sendeversuche',({path})=>conversations(path[1]),{response:zammadConversationResponse,upstreamFailureResponse:zammadHistoryUnavailableResponse});
+  const attachmentId=z.coerce.number().int().positive();
+  const attachmentQuery=z.strictObject({ticket:attachmentId,article:attachmentId,attachment:attachmentId,revision:zammadRevision});
+  get('/projects/{id}/zammad/attachment','Anhang am verknüpften Zammad-Ticket herunterladen',({path,searchParams,signal})=>{
+    const {ticket,article,attachment,revision}=attachmentQuery.parse(Object.fromEntries(searchParams));
+    return downloadAttachment(path[1],ticket,article,attachment,revision,signal);
+  },{queryParameters:attachmentQuery.shape,fileResponse:true});
+  action('POST','/projects/{id}/zammad/link','Zammad-Ticket verknüpfen',zammadTicketLinkInput,({path},input)=>linkTicket(path[1],input.id,{
+    creationRevision:input.creation_revision,expectedUnlinked:input.expected_unlinked,
+  }),{response:zammadTicketResponse});
+  action('POST','/projects/{id}/zammad/unlink','Zammad-Ticketverknüpfung lösen',zammadUnlinkInput,({path},input)=>unlinkTicket(path[1],input.id,input.revision));
+  action('POST','/projects/{id}/zammad/tickets','Zammad-Ticket anlegen',zammadCreateInput,({path},input)=>createTicket(path[1],input),{response:zammadTicketResponse});
+  get('/projects/{id}/zammad/ticket-creation','Stand einer Zammad-Ticketanlage lesen',({path})=>ticketCreationStatus(path[1]),
+    {response:zammadTicketCreationStatus});
+  action('POST','/projects/{id}/zammad/messages','Zammad-Antwort senden',zammadMessage,({path},input)=>send(path[1],input));
+  action('POST','/projects/{id}/zammad/notes','Interne Zammad-Notiz anlegen',zammadNoteInput,({path},input)=>send(path[1],input));
+  action('POST','/projects/{id}/zammad/outgoing/{messageId}','Sendeversuch prüfen oder ausdrücklich erneut senden',
+    z.strictObject({ retry:z.boolean(),revision:zammadRevision }),({path},input)=>reviewOutgoing(path[1],path[4],input.retry,input.revision));
   action('POST','/integrations/haben/costs/preview','Gebuchte Haben-Ist-Kosten als Vorschau lesen',
     habenCostPreviewInput,({actor,sessionId,signal},input)=>{
       requireAdmin(actor);

@@ -97,6 +97,14 @@ test('OpenAPI beschreibt Konflikte mit Referenzen beim Haben-Angebotsabgleich',a
   expect(byPath.get(conflict+'/required')).toEqual(['error']);
 });
 
+test('OpenAPI beschreibt lokale Sendeversuche bei nicht verfügbarem Zammad-Verlauf',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const reply='/paths/~1projects~1{id}~1zammad/get/responses/502/content/application~1json/schema';
+  expect(byPath.get(reply+'/properties/code')).toMatchObject({const:'zammad_history_unavailable'});
+  expect(byPath.get(reply+'/required')).toEqual(expect.arrayContaining(['error','code','revision','outgoing']));
+  expect(byPath.get(reply+'/properties/outgoing/items/required')).toEqual(['id','status','recipient','subject','attempted_at']);
+});
+
 test('OpenAPI unterscheidet beim Controlling Standardzahlen und exakte Cent-Zeichenketten',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const route='/paths/~1projects~1{id}~1controlling/get';

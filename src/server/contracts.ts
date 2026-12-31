@@ -348,6 +348,10 @@ export const zammadConversationResponse = z.strictObject({
     id,status:z.enum(['pending','unknown','sent','failed']),recipient:z.string().nullable(),subject:z.string(),attempted_at:z.iso.datetime(),
   })),
 });
+export const zammadHistoryUnavailableCode='zammad_history_unavailable';
+export const zammadHistoryUnavailableResponse=zammadConversationResponse.pick({outgoing:true}).extend({
+  error:z.string(),code:z.literal(zammadHistoryUnavailableCode),revision:zammadRevision,
+});
 export const zammadUnlinkInput = zammadLinkInput.extend({ revision:zammadRevision });
 export const zammadCreateInput = z.strictObject({ title, customer: z.email().max(254), note: memo.min(1) });
 export const zammadNoteInput = z.strictObject({ id, ticketId, revision:zammadRevision, body: memo.min(1) });
