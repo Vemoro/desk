@@ -100,6 +100,40 @@ test('Fehler beim ersten Abruf zeigt keinen leeren Ticketverlauf',async({page})=
   await expect(page.getByRole('status').filter({hasText:loadingLabel})).toHaveCount(0);
 });
 
+test('Lokale Sendeversuche bleiben beim ersten 502 sichtbar und folgen nur der passenden Revision',async({page})=>{
+  const attempt={id:'618af50d-66d5-4acd-8f83-87c6c807e414',subject:'Montageangebot',status:'unknown',
+    recipient:'kunde@example.test',attempted_at:'2026-11-25T10:00:00.000Z'};
+  const otherAttempt={...attempt,subject:'Versuch anderer Zuordnung'};
+  const otherRevision='5e603ba2-4c09-46f8-85df-47b6e853cea9';
+  let phase:'matching'|'mismatch'|'recovered'='matching';
+  await page.route(path,route=>{
+    if(phase==='recovered') return route.fulfill({json:{ticket,articles:[],outgoing:[attempt]}});
+    return route.fulfill({status:502,json:{code:'zammad_history_unavailable',error:'Verlauf vorübergehend nicht verfügbar.',
+      revision:phase==='matching'?ticket.revision:otherRevision,outgoing:[phase==='matching'?attempt:otherAttempt]}});
+  });
+  await openTarget(page);
+  const history=page.getByRole('region',{name:'Ticketverlauf'});
+  await expect(history.getByRole('alert')).toHaveText('Verlauf vorübergehend nicht verfügbar.');
+  const saved=page.getByRole('row',{name:/Montageangebot.*Ausgang unklar/});
+  await expect(saved).toBeVisible();
+  await expect(history.getByText(emptyLabel,{exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Ticketverknüpfung lösen',exact:true})).toHaveCount(0);
+  await expect(saved.getByRole('button',{name:'Prüfen'})).toBeVisible();
+
+  phase='mismatch';
+  const refresh=page.getByRole('button',{name:'Verlauf aktualisieren',exact:true});
+  await refresh.click();
+  await expect(history.getByRole('alert')).toHaveText('Die Ticketverknüpfung hat sich geändert. Lade die Projektseite erneut.');
+  await expect(page.getByText('Versuch anderer Zuordnung')).toHaveCount(0);
+  await expect(saved).toBeVisible();
+  await expect(saved.getByRole('button',{name:'Prüfen'})).toHaveCount(0);
+
+  phase='recovered';
+  await refresh.click();
+  await expect(history.getByRole('alert')).toHaveCount(0);
+  await expect(saved.getByRole('button',{name:'Prüfen'})).toBeVisible();
+});
+
 test('Eine ungültige Zammad-Adresse sperrt die externen Aktionen',async({page})=>{
   const problem='ZAMMAD_URL muss eine HTTPS-Basisadresse sein.';
   await page.route(path,route=>route.fulfill({json:{articles:[],outgoing,problem}}));

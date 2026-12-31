@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db, first, rows, type Query } from './db';
 import { DeskError } from './errors';
 import { integration, integrationStatus, RemoteError } from './remote';
-import { ticketId as projectTicketId, zammadRecordId, type zammadMessage, type zammadNoteInput } from './contracts';
+import { ticketId as projectTicketId, zammadHistoryUnavailableCode, zammadRecordId, type zammadMessage, type zammadNoteInput } from './contracts';
 import { assertTicketOrigin, assertTicketRevision, projectTicketLink, ticketOriginProblem, ticketSchema, writeTicketLink } from './zammad-ticket-link';
 
 import { assertTicketCreationRevision, clearTicketCreation, readTicketCreation, verifyTicketCreation } from './zammad-ticket-creation';
@@ -142,33 +142,50 @@ export async function unlinkTicket(projectId: string, expectedId: number, revisi
   });
 }
 
+type AttemptSummary=Pick<Outgoing,'id'|'status'|'recipient'|'subject'|'attempted_at'>;
+
+export class ZammadHistoryUnavailable extends DeskError {
+  constructor(message:string,public readonly revision:string,public readonly outgoing:AttemptSummary[]) {
+    super(502,message,zammadHistoryUnavailableCode);
+  }
+}
+
 export async function conversations(projectId: string) {
   const link=await projectTicketLink(projectId);
   if (!link.ticketId) return {articles:[],outgoing:[]};
-  const outgoing=await rows(db,`SELECT id,status,recipient,subject,attempted_at FROM outgoing WHERE project_id=$1 AND ticket_id=$2
+  const readOutgoing=()=>rows<AttemptSummary>(db,`SELECT id,status,recipient,subject,attempted_at FROM outgoing WHERE project_id=$1 AND ticket_id=$2
     UNION ALL SELECT id,status,recipient,subject,attempted_at FROM zammad_note_attempts WHERE project_id=$1 AND ticket_id=$2
     ORDER BY attempted_at DESC LIMIT 30`,[projectId,link.ticketId]);
   if (!integrationStatus().zammad) {
-    return {articles:[],outgoing,problem:'Zammad ist nicht eingerichtet.'};
+    return {articles:[],outgoing:await readOutgoing(),problem:'Zammad ist nicht eingerichtet.'};
   }
   let remote:ReturnType<typeof integration>;
   try {
     remote=integration('ZAMMAD');
   } catch (error) {
-    if (error instanceof DeskError && error.status===503) return {articles:[],outgoing,problem:error.message};
+    if (error instanceof DeskError && error.status===503) return {articles:[],outgoing:await readOutgoing(),problem:error.message};
     throw error;
   }
   const problem=ticketOriginProblem(link,remote.origin);
-  if (problem) return {articles:[],outgoing,problem};
-  const [ticket, history] = await Promise.all([
-    remote.request(`/tickets/${link.ticketId}`),
-    loadArticles(remote,link.ticketId),
-  ]);
-  assertTicketRevision(await projectTicketLink(projectId),link.revision);
-  const parsed=ticketSchema.parse(ticket);
-  if (parsed.id!==link.ticketId) throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
-  return {ticket:{...parsed,revision:link.revision,url:zammadTicketUrl(remote.origin,link.ticketId)},
-    articles:history.map(({article})=>article),outgoing};
+  if (problem) return {articles:[],outgoing:await readOutgoing(),problem};
+  try {
+    const [ticket, history] = await Promise.all([
+      remote.request(`/tickets/${link.ticketId}`),
+      loadArticles(remote,link.ticketId),
+    ]);
+    const parsed=ticketSchema.safeParse(ticket);
+    if (!parsed.success) throw new RemoteError('Zammad hat kein gültiges Ticket geliefert.');
+    if (parsed.data.id!==link.ticketId) throw new RemoteError('Zammad hat eine abweichende Ticket-ID geliefert.');
+    const outgoing=await readOutgoing();
+    assertTicketRevision(await projectTicketLink(projectId),link.revision);
+    return {ticket:{...parsed.data,revision:link.revision,url:zammadTicketUrl(remote.origin,link.ticketId)},
+      articles:history.map(({article})=>article),outgoing};
+  } catch(error) {
+    if (!(error instanceof RemoteError)) throw error;
+    const outgoing=await readOutgoing();
+    assertTicketRevision(await projectTicketLink(projectId),link.revision);
+    throw new ZammadHistoryUnavailable(error.message,link.revision,outgoing);
+  }
 }
 
 async function loadArticles(remote: ReturnType<typeof integration>, id: number) {
