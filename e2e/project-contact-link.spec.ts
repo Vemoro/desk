@@ -175,6 +175,7 @@ test('Eine veraltete Haben-Auswahl zeigt neue Werte und wartet auf eine neue Tas
   const desk={name:contactName,email:'eins@example.test',phone:''};
   const haben={name:'Kontor aus Haben',email:'kontakt@example.test',phone:''};
   const updated={...haben,email:'zentrale@example.test'};
+  const updatedAgain={...updated,email:'service@example.test'};
   const requests:unknown[]=[];
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
   await page.route('**/api/v1/contacts/first/haben',async route=>{
@@ -183,6 +184,9 @@ test('Eine veraltete Haben-Auswahl zeigt neue Werte und wartet auf eine neue Tas
     if(!request.prefer) return route.fulfill({json:{action:'conflict',haben_id:'muster',origin,desk,haben}});
     if(requests.length===2) return route.fulfill({json:{
       action:'conflict',haben_id:'muster',origin,desk,haben:updated,comparison_changed:true,
+    }});
+    if(requests.length===3) return route.fulfill({json:{
+      action:'conflict',haben_id:'muster',origin,desk,haben:updatedAgain,comparison_changed:true,
     }});
     return route.fulfill({json:{action:'pushed'}});
   });
@@ -193,17 +197,32 @@ test('Eine veraltete Haben-Auswahl zeigt neue Werte und wartet auf eine neue Tas
   await detail.getByRole('button',{name:'Abgleichen',exact:true}).press('Enter');
   const choose=detail.getByRole('button',{name:'Desk übernehmen',exact:true});
   await expect(detail.getByRole('cell',{name:haben.email,exact:true})).toBeVisible();
-  await choose.press('Enter');
-  await expect(detail.getByRole('status')).toContainText('inzwischen geändert');
+  await choose.focus();
+  await page.keyboard.down('Enter');
+  const status=detail.getByRole('status');
+  await expect(status).toContainText('inzwischen geändert');
+  await expect(status).toBeFocused();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   await expect(detail.getByRole('cell',{name:updated.email,exact:true})).toBeVisible();
   expect(requests).toEqual([{},{
     prefer:'desk',link_id:'muster',expected_origin:origin,expected_comparison:{desk,haben},
   }]);
+  await page.keyboard.press('Tab');
+  await expect(choose).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(detail.getByRole('cell',{name:updatedAgain.email,exact:true})).toBeVisible();
+  await expect(status).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(choose).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(detail.getByRole('status')).toHaveText('Abgleich abgeschlossen.');
+  expect(requests).toHaveLength(4);
   expect(requests[2]).toEqual({
     prefer:'desk',link_id:'muster',expected_origin:origin,expected_comparison:{desk,haben:updated},
+  });
+  expect(requests[3]).toEqual({
+    prefer:'desk',link_id:'muster',expected_origin:origin,expected_comparison:{desk,haben:updatedAgain},
   });
 });
 

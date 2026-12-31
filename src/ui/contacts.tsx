@@ -1,6 +1,6 @@
 import { phoneMatcher } from './contact-search';
 import { Field } from './field';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
@@ -179,12 +179,20 @@ function ContactComparison({comparison,sync}:{
   comparison:Extract<HabenContactResult,{action:'conflict'}>;
   sync:(input:HabenContactRequest)=>Promise<boolean|undefined>;
 }) {
+  const status=useRef<HTMLParagraphElement>(null);
+  const actions=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const active=document.activeElement;
+    if(comparison.comparison_changed && (active===document.body || actions.current?.contains(active))) {
+      status.current?.focus();
+    }
+  },[comparison]);
   const choose=(prefer:'desk'|'haben')=>sync({
     prefer,link_id:comparison.haben_id,expected_origin:comparison.origin,
     expected_comparison:{desk:comparison.desk,haben:comparison.haben},
   });
   return <div className="conflict">
-    <p role="status">{comparison.comparison_changed
+    <p role="status" tabIndex={-1} ref={status}>{comparison.comparison_changed
       ? 'Die Kontaktdaten wurden inzwischen geändert. Prüfe den neuen Vergleich.'
       : 'Beide Stände unterscheiden sich. Welcher soll übernommen werden?'}</p>
     <p>Abgeglichen mit {comparison.origin}</p>
@@ -192,9 +200,11 @@ function ContactComparison({comparison,sync}:{
       {key:'desk',cells:['Desk',comparison.desk.name,comparison.desk.email,comparison.desk.phone]},
       {key:'haben',cells:['Haben',comparison.haben.name,comparison.haben.email,comparison.haben.phone]},
     ]}/>
-    <div className="actions">
-      <button type="button" onClick={()=>choose('desk')}>Desk übernehmen</button>
-      <button type="button" onClick={()=>choose('haben')}>Haben übernehmen</button>
+    <div className="actions" ref={actions} onKeyDown={event=>{
+      if(event.repeat && (event.key==='Enter' || event.key===' ')) event.preventDefault();
+    }}>
+      <button type="button" onClick={event=>{if(event.detail<=1) void choose('desk');}}>Desk übernehmen</button>
+      <button type="button" onClick={event=>{if(event.detail<=1) void choose('haben');}}>Haben übernehmen</button>
     </div>
   </div>;
 }
