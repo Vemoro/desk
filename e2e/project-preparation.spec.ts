@@ -1,5 +1,5 @@
 import { expect,test,type Page,type APIResponse } from '@playwright/test';
-import { chooseObject,signIn } from './session';
+import { chooseObject,holdRoute,signIn } from './session';
 
 type CreatedProject={id:string;name:string;contact_id:string;notes:string;offer_ref:string;invoice_ref:string};
 const projectsPath='/api/v1/projects';
@@ -186,4 +186,46 @@ test.describe('Projektvorbereitung am Smartphone',()=>{
     await expect(page.getByText('Aufbau und Abnahme',{exact:true})).toHaveCount(0);
     expect((await matchingProjects(page,title)).map(project=>project.id)).toEqual([target.id]);
   });
+});
+
+test('Projektvorbereitung übernimmt Aufgaben auch ohne Positionsantwort',async({page})=>{
+  const {title,newContact,source}=await fixture(page,'Quelle mit Positionsfehler','Projekt nur mit Aufgaben');
+  const held=holdRoute();
+  await page.route(url=>url.pathname==='/api/v1/lines' && url.searchParams.get('project_id')===source.id,held.resolve);
+  await fillProjectForm(page,title,newContact);
+  await chooseObject(page,sourceChoice(page),source.name);
+  const request=await held.request;
+  await card(page,'Abnahme vorbereiten').check();
+  await expect(save(page)).toBeEnabled();
+  await request.fulfill({status:503,json:{error:'Muster-Positionsabruf fehlgeschlagen'}});
+  await expect(page.getByRole('alert')).toContainText('Die Vorschau konnte nicht aktualisiert werden.');
+  await expect(card(page,'Abnahme vorbereiten')).toBeChecked();
+  await expect(save(page)).toBeEnabled();
+  const response=projectPost(page);
+  await save(page).press('Enter');
+  const target=await created<CreatedProject>(await response);
+  expect((await targetTasks(page,target.id)).map(task=>task.name)).toEqual(['Abnahme vorbereiten']);
+  expect(await (await page.request.get('/api/v1/lines',{params:{project_id:target.id}})).json()).toEqual([]);
+});
+
+test('Ein später Positionsabruf bleibt nach Auswahl ohne Quellprojekt wirkungslos',async({page})=>{
+  const {title,newContact,source}=await fixture(page,'Quelle mit später Antwort','Projekt ohne Übernahme');
+  const held=holdRoute();
+  await page.route(url=>url.pathname==='/api/v1/lines' && url.searchParams.get('project_id')===source.id,held.resolve);
+  await fillProjectForm(page,title,newContact);
+  await chooseObject(page,sourceChoice(page),source.name);
+  const request=await held.request;
+  await card(page,'Abnahme vorbereiten').check();
+  await chooseObject(page,sourceChoice(page),'Ohne Quellprojekt');
+  const response=await request.fetch();
+  await request.fulfill({response}).catch(()=>{});
+  await expect(sourceChoice(page)).toHaveValue('');
+  await expect(card(page,'Abnahme vorbereiten')).toHaveCount(0);
+  await expect(line(page,'Montagematerial')).toHaveCount(0);
+  await expect(save(page)).toBeEnabled();
+  const createdProject=projectPost(page);
+  await save(page).press('Enter');
+  const saved=await created<CreatedProject>(await createdProject);
+  expect(await targetTasks(page,saved.id)).toEqual([]);
+  expect(await (await page.request.get('/api/v1/lines',{params:{project_id:saved.id}})).json()).toEqual([]);
 });

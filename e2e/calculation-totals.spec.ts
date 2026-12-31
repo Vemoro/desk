@@ -63,6 +63,7 @@ test('Kalkulationssummen sind über mehrere API-Seiten centgenau',async({page})=
     ...Array.from({length:91},(_,index)=>position('Einkauf '+index,'buy',1_000_000,100_000_000)),
     ...Array.from({length:71},(_,index)=>position('Verkauf '+index,'sell',1_000_000,100_000_000)),
     ...Array.from({length:40},(_,index)=>position('Fremdposition '+index,'buy',1_000_000,100_000_000,'anderes-projekt')),
+    ...Array.from({length:40},(_,index)=>position('Einkauf ohne Betrag '+index,'buy',1,0)),
     position('Einkauf Cent','buy',1,1),
     position('Verkauf Cent','sell',1,1),
   ].map((line,index)=>({...line,id:'10000000-0000-4000-8000-'+String(index+1).padStart(12,'0')}));
@@ -70,10 +71,12 @@ test('Kalkulationssummen sind über mehrere API-Seiten centgenau',async({page})=
   await page.route('**/api/v1/lines?*',route=>{
     const search=new URL(route.request().url()).searchParams;
     const cursor=search.get('cursor');
-    const previous=cursor==='start'?-1:lines.findIndex(line=>line.id===cursor);
+    expect(search.get('project_id')).toBe(id);
+    const matching=lines.filter(line=>line.project_id===search.get('project_id'));
+    const previous=cursor==='start'?-1:matching.findIndex(line=>line.id===cursor);
     if(cursor!=='start') expect(previous).toBeGreaterThanOrEqual(0);
     const limit=Number(search.get('limit'));
-    return route.fulfill({json:lines.slice(previous+1,previous+1+limit)});
+    return route.fulfill({json:matching.slice(previous+1,previous+1+limit)});
   });
   await signIn(page);
   const panel=await openCalculation(page,'Musterkalkulation');

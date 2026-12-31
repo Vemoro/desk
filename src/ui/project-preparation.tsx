@@ -1,15 +1,17 @@
-import { useId,useState } from 'react';
+import { useEffect,useId,useState } from 'react';
 import { preparationInput,type ProjectPreparation } from '../server/project-preparation-contract';
-import type { Snapshot } from '../server/calculation-copy-contract';
 import { api,type Row } from './client';
 import { ChecklistOptions,sourceCards } from './kanban-checklist';
 import { LineDescription,LineOptions,sourceLines } from './calculation-copy';
-import { loadCalculationLines } from './named-list-data';
+import { useCalculationLines,type CalculationSession } from './calculation-read';
+import { useScopedRead } from './scoped-read';
 import { ObjectChoice,projectChoices } from './object-choice';
 
-export type PreparationSources={projects:Row[];tasks:Row[];lines:Row[]};
-type Entries={cards:Row[];lines:Snapshot[]};
-type SourceRows=Pick<PreparationSources,'tasks'|'lines'>;
+export type PreparationSources={projects:Row[];tasks:Row[];access:CalculationSession};
+
+function loadPreparationTasks(signal:AbortSignal) {
+  return api<Row[]>('tasks/kanban','GET',undefined,undefined,undefined,signal);
+}
 
 export const preparationSourceErrors=['kanban_checklist_source_changed','calculation_copy_source_changed',
   'project_preparation_source_missing'];
@@ -21,52 +23,65 @@ export function readPreparation(serialized?:string) {
 
 export function useProjectPreparation(data?:PreparationSources) {
   const [source,setSource]=useState('');
-  const [entries,setEntries]=useState<Entries>({cards:[],lines:[]});
-  const [refreshedRows,setRefreshedRows]=useState<SourceRows>();
+  const [cards,setCards]=useState<Row[]>([]);
   const [cardIds,setCardIds]=useState<string[]>([]);
   const [lineIds,setLineIds]=useState<string[]>([]);
   const [stale,setStale]=useState(false);
   const [refreshing,setRefreshing]=useState(false);
-  const [refreshError,setRefreshError]=useState('');
+  const [taskError,setTaskError]=useState(false);
   const hintId=useId();
+  const lineRead=useCalculationLines(source || undefined,data?.access);
+  const taskRead=useScopedRead(loadPreparationTasks,data?.access.session,refreshing ? source : undefined,0,
+    session=>data?.access.endSession(session));
+  const lines=sourceLines(lineRead.value ?? [],source);
+  const entries={cards,lines};
   const selected={
     source_project_id:source,
-    cards:entries.cards.filter(card=>cardIds.includes(card.id)).map(({id,name})=>({id,name})),
-    lines:entries.lines.filter(line=>lineIds.includes(line.id)),
+    cards:cards.filter(card=>cardIds.includes(card.id)).map(({id,name})=>({id,name})),
+    lines:lines.filter(line=>lineIds.includes(line.id)),
   };
   const count=selected.cards.length+selected.lines.length;
+  const linesUnavailable=lineRead.status!=='ready';
 
-  function choose(project:string,rows:SourceRows|undefined=refreshedRows ?? data) {
+  useEffect(()=>{
+    if(!refreshing || taskRead.status==='loading' || lineRead.status==='loading') return;
+    setRefreshing(false);
+    setTaskError(taskRead.status==='error');
+    if(taskRead.status==='ready' && lineRead.status==='ready') {
+      setCards(sourceCards(taskRead.value ?? [],source));
+      setCardIds([]);
+      setLineIds([]);
+      setStale(false);
+    }
+  },[refreshing,taskRead.status,taskRead.value,lineRead.status,source]);
+
+  function choose(project:string) {
     setSource(project);
-    setEntries({cards:sourceCards(rows?.tasks ?? [],project),lines:sourceLines(rows?.lines ?? [],project)});
+    setCards(sourceCards(data?.tasks ?? [],project));
     setCardIds([]);
     setLineIds([]);
     setStale(false);
-    setRefreshError('');
+    setRefreshing(false);
+    setTaskError(false);
   }
 
   function invalidate(input:ProjectPreparation) {
     setSource(input.source_project_id);
     setStale(true);
-    setRefreshError('');
+    setTaskError(false);
   }
 
-  async function refresh() {
-    if(refreshing) return;
-    setRefreshing(true);
-    setRefreshError('');
-    try {
-      const [tasks,lines]=await Promise.all([api<Row[]>('tasks/kanban'),loadCalculationLines()]);
-      const current={tasks,lines};
-      setRefreshedRows(current);
-      choose(source,current);
-    } catch {setRefreshError('Die Vorschau konnte nicht aktualisiert werden.');}
-    finally {setRefreshing(false);}
+  function refresh() {
+    if(refreshing || !source) return;
+    if(stale || lineRead.status==='ready' || taskError) {
+      setRefreshing(true);
+      taskRead.reload();
+    }
+    lineRead.reload();
   }
 
-  return {source,entries,cardIds,lineIds,setCardIds,setLineIds,selected,count,stale,refreshing,refreshError,hintId,choose,invalidate,refresh};
+  return {source,entries,cardIds,lineIds,setCardIds,setLineIds,selected,count,stale,refreshing,taskError,lineRead,linesUnavailable,hintId,choose,invalidate,refresh};
 }
-
 function toggle(ids:string[],id:string,checked:boolean) {
   return checked ? [...ids,id] : ids.filter(value=>value!==id);
 }
@@ -81,7 +96,7 @@ function HeldPreparation({selection}:{selection:ProjectPreparation}) {
 export function ProjectPreparationOptions({draft,projects,contacts,locked,pending}:{draft:ReturnType<typeof useProjectPreparation>;
   projects:Row[];contacts:Row[];locked:boolean;pending?:ProjectPreparation;
 }) {
-  const {source,entries,cardIds,lineIds,setCardIds,setLineIds,count,stale,refreshing,refreshError,hintId,choose,refresh}=draft;
+  const {source,entries,cardIds,lineIds,setCardIds,setLineIds,count,stale,refreshing,taskError,lineRead,linesUnavailable,hintId,choose,refresh}=draft;
   const busy=locked || refreshing;
   const choices=projectChoices(projects,contacts);
   const displayedSource=pending?.source_project_id ?? source;
@@ -95,21 +110,23 @@ export function ProjectPreparationOptions({draft,projects,contacts,locked,pendin
     </div>
     {pending ? <HeldPreparation selection={pending}/> : source && <>
       <p className="subtle" id={hintId}>{stale ? 'Aktualisiere die Vorschau oder wähle ein anderes Quellprojekt.'
-        : !entries.cards.length && !entries.lines.length ? 'Dieses Projekt hat keine Aufgabentitel oder Kalkulationspositionen.'
+        : !linesUnavailable && !entries.cards.length && !entries.lines.length ? 'Dieses Projekt hat keine Aufgabentitel oder Kalkulationspositionen.'
         : 'Wähle die Angaben für das neue Projekt. Aufgabentitel beginnen in „Offen“.'}</p>
       {!stale && <div className="form-grid">
         {entries.cards.length>0 && <ChecklistOptions cards={entries.cards} selected={cardIds} disabled={busy}
           toggle={(id,value)=>setCardIds(previous=>toggle(previous,id,value))}/>}
-        {entries.lines.length>0 && <LineOptions lines={entries.lines} selected={lineIds} disabled={busy}
+        {entries.lines.length>0 && <LineOptions lines={entries.lines} selected={lineIds} disabled={busy || linesUnavailable}
           toggle={(id,value)=>setLineIds(previous=>toggle(previous,id,value))}/>}
       </div>}
       {!stale && (entries.cards.length+entries.lines.length>0) && <p role="status" className="subtle">
         {count===1?'1 Eintrag ausgewählt.':`${count} Einträge ausgewählt.`}
       </p>}
-      <button type="button" aria-disabled={busy || undefined} onClick={()=>{if(!busy) void refresh();}}>
-        {refreshing?'Wird geladen …':'Vorschau aktualisieren'}
+      <button type="button" aria-disabled={busy || lineRead.status==='loading' || undefined}
+        onClick={()=>{if(!busy && lineRead.status!=='loading') refresh();}}>
+        {refreshing || lineRead.status==='loading'?'Wird geladen …':'Vorschau aktualisieren'}
       </button>
-      {refreshError && <p className="inline-error" role="alert">{refreshError}</p>}
+      {lineRead.status==='loading' && <p className="subtle" role="status">Kalkulationspositionen werden geladen …</p>}
+      {(taskError || lineRead.status==='error') && <p className="inline-error" role="alert">Die Vorschau konnte nicht aktualisiert werden.</p>}
     </>}
   </div>;
 }
