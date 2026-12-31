@@ -54,6 +54,25 @@ test('Der ausgelieferte API-Vertrag entspricht dem Schema seiner OpenAPI-Version
   expect(await specificationErrors(await servedSpecification())).toEqual([]);
 });
 
+test('OpenAPI unterscheidet beim Controlling Standardzahlen und exakte Cent-Zeichenketten',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const route='/paths/~1projects~1{id}~1controlling/get';
+  expect(byPath.get(route+'/parameters/1')).toMatchObject({
+    name:'amount_format',in:'query',required:false,schema:{const:'exact'},
+  });
+  const response=byPath.get(route+'/responses/200/content/application~1json/schema/anyOf') as Array<{
+    required:string[];properties:Record<string,{type:string;pattern?:string}>;
+  }>;
+  const fields=['planned_buy','planned_sell','actual','difference'];
+  expect(response).toHaveLength(2);
+  expect(response[0].required).toEqual(fields);
+  expect(response[1].required).toEqual(fields);
+  for(const field of fields) {
+    expect(response[0].properties[field].type).toBe('number');
+    expect(response[1].properties[field]).toMatchObject({type:'string',pattern:'^(?:0|-?[1-9][0-9]*)$'});
+  }
+});
+
 test('OpenAPI beschreibt den eindeutigen Belegschlüssel im Kostenimport',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const schema='/paths/~1costs/post/requestBody/content/application~1json/schema/properties/entries';

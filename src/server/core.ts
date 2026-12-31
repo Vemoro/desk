@@ -367,11 +367,16 @@ export async function costImportPreview(query:Query,entries:CostImportKey[]) {
     JOIN costs USING (source,reference)`,[JSON.stringify(keys)]);
 }
 
-export async function controlling(projectId: string) {
+export async function controlling(projectId: string, exact = false) {
   await getProject(projectId);
-  const result = await first<{ planned_buy: number; planned_sell: number; actual: number }>(db, `
-    SELECT COALESCE((SELECT sum(quantity::bigint*unit_cents) FROM lines WHERE project_id=$1 AND kind='buy'),0)::float8 AS planned_buy,
-           COALESCE((SELECT sum(quantity::bigint*unit_cents) FROM lines WHERE project_id=$1 AND kind='sell'),0)::float8 AS planned_sell,
-           COALESCE((SELECT sum(cents) FROM costs WHERE project_id=$1),0)::float8 AS actual`, [projectId]);
-  return { ...result, difference: (result?.actual ?? 0) - (result?.planned_buy ?? 0) };
+  const amounts = required(await first<{ planned_buy: string; planned_sell: string; actual: string }>(db, `
+    SELECT COALESCE((SELECT sum(quantity::bigint*unit_cents) FROM lines WHERE project_id=$1 AND kind='buy'),0)::text AS planned_buy,
+           COALESCE((SELECT sum(quantity::bigint*unit_cents) FROM lines WHERE project_id=$1 AND kind='sell'),0)::text AS planned_sell,
+           COALESCE((SELECT sum(cents::bigint) FROM costs WHERE project_id=$1),0)::text AS actual`, [projectId]));
+  if (exact) {
+    return { ...amounts, difference: (BigInt(amounts.actual) - BigInt(amounts.planned_buy)).toString() };
+  }
+  const planned_buy = Number(amounts.planned_buy);
+  const actual = Number(amounts.actual);
+  return { planned_buy, planned_sell: Number(amounts.planned_sell), actual, difference: actual - planned_buy };
 }
