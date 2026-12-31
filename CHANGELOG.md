@@ -20,20 +20,27 @@ Jeder Eintrag nennt die Version und fasst Änderungen für Nutzende, Schritte f�
 - Erkenne ausstehende Geräterückgaben ab dem vorgesehenen Einsatzende in der Übersicht und springe zur gefilterten Lageransicht.
 - **Desk durchsuchen** zeigt die Trefferzahl direkt über der Liste. Bei mehr als 40 Treffern nennt Desk zusätzlich die Gesamtzahl. Der Fokus bleibt beim Tippen im Suchfeld.
 - Hell-Dunkel-Design und Seitenleistenbreite lassen sich in der laufenden Ansicht auch ändern, wenn der Browser Anzeigeoptionen nicht speichern kann.
-- Desk lädt den Bestand und das Journal beim Öffnen des Projektlagers, unabhängig von der Anmeldung und Projektarbeit. Du kannst einen fehlgeschlagenen Lagerabruf wiederholen und die verfügbaren Lageransichten weiter nutzen.
-- Blättere im Lagerjournal durch bis zu 50 Bewegungen pro Seite. Die Suche und der CSV-Export berücksichtigen alle passenden Bewegungen. Verweise auf frühere Buchungen öffnen die passende Seite.
-- Desk lädt Kalkulationspositionen für das benötigte Projekt beim Öffnen der Kalkulation oder des Controllings und bei der Auswahl eines Quellprojekts. Einen fehlgeschlagenen Abruf kannst du in der jeweiligen Ansicht wiederholen.
+- Desk lädt den Bestand und das Journal erst beim Öffnen des Projektlagers. Anmeldung und Projektarbeit warten nicht auf diese Abrufe. Du kannst Bestands- und Journalabrufe bei einem Fehler separat wiederholen und die verfügbaren Lageransichten weiter nutzen. Der Bestands-CSV-Export braucht einen erfolgreich geladenen Bestand mit den zugehörigen Stammdaten.
+- Blättere im Lagerjournal durch bis zu 50 Bewegungen pro Seite. Die Suche und der CSV-Export berücksichtigen alle passenden Bewegungen. Ist die Originalbuchung im aktuellen Filter enthalten, öffnet ihr Verweis die passende Seite.
+- Desk lädt Kalkulationspositionen für das benötigte Projekt beim Öffnen der Kalkulation oder des Controllings und bei der Auswahl eines Quellprojekts. Einen fehlgeschlagenen Abruf kannst du in der jeweiligen Ansicht wiederholen. Bei der Vorbereitung eines ähnlichen Auftrags kannst du auch während eines Positionsfehlers Aufgabentitel übernehmen, wenn keine Positionen ausgewählt sind.
 
 ### Parallele Änderungen
 
 - Desk schützt Projektdaten, externe Verweise sowie Angebots- und Rechnungsreferenzen, wenn jemand dasselbe Feld inzwischen anders gespeichert hat. Bei einem Konflikt siehst du den aktuellen Wert und behältst deinen Entwurf. Nach Übernahme des aktuellen Ausgangswerts kannst du erneut speichern. Das gilt auch beim Bearbeiten von Kalkulationspositionen. [Projektfelder ändern](docs/desk.md#projektfelder-ändern) · [Kalkulationspositionen ändern](docs/desk.md#kalkulationspositionen-ändern)
-- Desk weist veraltete Bestätigungen für Projektstatuswechsel, das Entfernen von Kalkulationspositionen und einzelne Festlegungen oder Freigaben von Reservierungen ab. Entscheide nach der Aktualisierung anhand des neuen Stands erneut. [Projektstatus ändern](docs/desk.md#projektstatus-ändern) · [Ressourcenplanung](docs/desk.md#reservierungszeitraum-ändern)
+- Desk weist veraltete Bestätigungen für Projektstatuswechsel, das Entfernen von Kalkulationspositionen und einzelne Festlegungen oder Freigaben von Reservierungen ab. Entscheide nach der Aktualisierung anhand des neuen Stands erneut. [Projektstatus ändern](docs/desk.md#projektstatus-ändern) · [Ressourcenplanung](docs/desk.md#reservierungen-im-projekt-filtern)
 - Beim Haben-Angebotsabgleich schützt Desk inzwischen gespeicherte Angebots- und Rechnungsreferenzen vor dem Überschreiben. Ändert sich beim Kontaktabgleich seit dem Vergleich ein Feld, zeigt Desk die aktuellen Werte und wartet auf eine neue Auswahl. [Haben-Kontaktabgleich](docs/haben-kontaktabgleich.md)
 
 ### Kommunikation
 
 - Desk bestätigt einen Zammad-Versuch, wenn die Artikelantwort zum Ticket und zum konkreten Versuch passt. Bei unklarer Antwort bleiben PDF-Daten für die Prüfung erhalten. Der Ticketverlauf kann den gespeicherten Artikel später ohne erneuten Versand bestätigen.
 - Ist der Zammad-Ticketverlauf vorübergehend nicht erreichbar, zeigt Desk die zuletzt gespeicherten E-Mail- und Notizversuche der aktuellen Ticketzuordnung. Du kannst den Verlauf separat erneut abrufen.
+
+### REST-API
+
+- Filtere Belege und Kalkulationspositionen über `GET /api/v1/costs?project_id=…` und `GET /api/v1/lines?project_id=…` vor der Seitennavigation nach Projekt. `GET /api/v1/reservations?include=movement-history` ergänzt je Reservierung das boolesche Feld `has_movements`. [Seitennavigation](docs/desk.md#seitennavigation-der-rest-api) · [Bewegungsbezug](docs/desk.md#reservierungszeitraum-ändern)
+- Übergib beim Schreiben den gelesenen Ausgangsstand. Projektfelder und Kalkulationspositionen akzeptieren `expected_fields`, der Projektstatus `expected_stage` und der Reservierungsstatus `expected` mit Status und Zeitraumrevision. Mit `POST /api/v1/lines/{id}/remove` kannst du eine Kalkulationsposition nach Prüfung ihrer Feldwerte entfernen. [Projektfelder](docs/desk.md#projektfelder-ändern) · [Kalkulationspositionen](docs/desk.md#kalkulationspositionen-ändern) · [Projektstatus](docs/desk.md#projektstatus-ändern) · [Reservierungsstatus](docs/desk.md#reservierungen-im-projekt-filtern)
+- `POST /api/v1/projects/{id}/haben-offer` meldet einen Konflikt mit inzwischen geänderten Angebots- oder Rechnungsreferenzen per HTTP 409. Bei der Kontaktauswahl kann `POST /api/v1/contacts/{id}/haben` beide verglichenen Feldstände über `expected_comparison` prüfen. [Haben-Angebot](docs/desk.md#haben) · [Kontaktabgleich](docs/haben-kontaktabgleich.md#erstabgleich-und-änderungen)
+- Liefert Zammad keinen Ticketverlauf, enthält die Fehlerantwort von `GET /api/v1/projects/{id}/zammad` mit HTTP 502 und `zammad_history_unavailable` die gespeicherten Sendeversuche und die zugehörige Ticketrevision. Nachrichtentexte und Anhänge sind in dieser Antwort ausgeschlossen. [Zammad-Fehlerantwort](docs/desk.md#zammad)
 
 ### Installation und Aktualisierung
 
