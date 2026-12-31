@@ -33,7 +33,7 @@ Desk zeigt bis zu zehn passende Aufgaben pro Seite. Mit **Zurück** und **Weiter
 
 Hat jemand dasselbe Positionsfeld inzwischen anders gespeichert, zeigt Desk im Formular den aktuellen Wert, behält deinen Entwurf und lädt die Kalkulation neu. Wähle **Aktuellen Stand als Grundlage verwenden**, prüfe die Eingaben und verwende **Position aktualisieren** erneut, wenn du sie speichern willst.
 
-Mit **Position entfernen** bestätigst du Bezeichnung, Art, Menge und Netto-Einzelpreis. Wurde die Position inzwischen geändert, bleibt sie erhalten. Schließe die Meldung, warte auf die neu geladenen Positionen und prüfe die Werte erneut. Anschließend kannst du **Position entfernen** wieder öffnen. Bei einem Ladefehler hilft **Kalkulationspositionen erneut laden**.
+Mit **Position entfernen** bestätigst du Bezeichnung, Art, Menge und Netto-Einzelpreis. Wurde die Position inzwischen geändert, bleibt sie erhalten. Wähle **Schließen** und prüfe die Werte nach dem erneuten Abruf. **Position entfernen** ist erst nach erfolgreichem Abruf wieder verfügbar. Bei einem Ladefehler hilft **Kalkulationspositionen erneut laden**.
 
 Desk lädt die Positionen dieses Projekts beim Öffnen von **Ressourcen & Kalkulation** oder **Controlling**. Bei einem Ladefehler hilft **Kalkulationspositionen erneut laden**. Bereits angezeigte Planwerte können währenddessen veraltet sein.
 

@@ -258,6 +258,7 @@ function ProjectCalculation({project,data,lineLoad,calculationAccess,run,runCalc
     if(link) setConfirmation(undefined);
   }
   const calculationPanel=useRef<HTMLElement>(null);
+  const removalNotice=useId();
   const lines=lineLoad.value;
   const contact=data.contacts.find((row)=>row.id===project.contact_id);
   const customer=contact && {name:contact.name,haben_id:contact.haben_id};
@@ -280,8 +281,9 @@ function ProjectCalculation({project,data,lineLoad,calculationAccess,run,runCalc
         <Expand title="Position bearbeiten">
           <div className="actions">
             <button type="button" className="danger" disabled={lineLoad.status!=='ready'}
+              aria-describedby={lineLoad.status!=='ready'?`${removalNotice}-${row.id}`:undefined}
               onClick={event=>setConfirmation(calculationRemoval(row,event.currentTarget,accountId,lineLoad.reload))}>Position entfernen</button>
-            {lineLoad.status!=='ready' && <span className="subtle">Erst nach erfolgreichem Abruf verfügbar.</span>}
+            {lineLoad.status!=='ready' && <span id={`${removalNotice}-${row.id}`} className="subtle">Erst nach erfolgreichem Abruf verfügbar.</span>}
           </div>
           <CalculationLineEditor line={{id:row.id,kind:row.kind,name:row.name,quantity:row.quantity,unit_cents:row.unit_cents}}
             dataVersion={lineLoad.loadedRevision ?? 0} run={runCalculation} refresh={lineLoad.reload}/>

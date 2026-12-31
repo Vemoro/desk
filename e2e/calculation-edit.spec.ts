@@ -152,6 +152,7 @@ test('Eine veraltete Löschbestätigung braucht erfolgreich nachgeladene Werte u
     const retry=calculation(page).getByRole('button',{name:'Kalkulationspositionen erneut laden',exact:true});
     await expect(retry).toBeVisible();
     await expect(trigger).toBeDisabled();
+    await expect(trigger).toHaveAccessibleDescription('Erst nach erfolgreichem Abruf verfügbar.');
     await retry.press('Enter');
     await expect(trigger).toBeEnabled();
     await expect(row.getByRole('cell',{name:'250,00 €',exact:true})).toBeVisible();
@@ -165,6 +166,15 @@ test('Eine veraltete Löschbestätigung braucht erfolgreich nachgeladene Werte u
 
     await trigger.press('Enter');
     await expect(dialog).toHaveAccessibleDescription(/125,00\s€/);
+    expect((await coworker.request.patch(linePath,{headers,data:{unit_cents:13000}})).status()).toBe(200);
+    const rejectedAgain=removal();
+    await confirmation.press('Enter');
+    expect((await rejectedAgain).status()).toBe(409);
+    await expect(confirmation).toBeDisabled();
+    await dialog.getByRole('button',{name:'Schließen',exact:true}).press('Enter');
+    await expect(trigger).toBeEnabled();
+    await trigger.press('Enter');
+    await expect(dialog).toHaveAccessibleDescription(/130,00\s€/);
     const accepted=removal();
     await confirmation.press('Enter');
     expect((await accepted).status()).toBe(200);

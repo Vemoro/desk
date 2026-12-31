@@ -109,6 +109,8 @@ test('OpenAPI beschreibt das Entfernen einer vollständig bestätigten Kalkulati
   expect(byPath.has(route+'/responses/404')).toBe(true);
   expect(byPath.get(route+'/responses/409/content/application~1json/schema/properties/code'))
     .toMatchObject({const:'calculation_fields_conflict'});
+  expect(byPath.get(route+'/responses/409/content/application~1json/schema/properties/current_fields/required'))
+    .toEqual(['kind','name','quantity','unit_cents']);
   expect(byPath.has('/paths/~1lines~1{id}/delete')).toBe(true);
 });
 

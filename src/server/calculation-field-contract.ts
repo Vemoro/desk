@@ -24,3 +24,4 @@ export const calculationFieldsConflictResponse=z.strictObject({
   error:z.string(),code:z.literal('calculation_fields_conflict'),
   current_fields:storedCalculationFields.refine(fields=>Object.keys(fields).length>0).meta({minProperties:1}),
 });
+export const calculationRemovalConflictResponse=calculationFieldsConflictResponse.extend({current_fields:storedCalculationLine});
