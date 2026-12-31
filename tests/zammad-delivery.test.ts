@@ -59,13 +59,18 @@ test('Zammad-Lesefehler liefert nur die lokalen Versuchsdaten zur aktuellen Zuor
     expect(response.status).toBe(502);
     const problem=await response.json();
     expect(Object.keys(problem).sort()).toEqual(['code','error','outgoing','revision']);
-    expect(problem).toMatchObject({code:'zammad_history_unavailable',revision,outgoing:expect.arrayContaining([
-      {id:emailId,status:'unknown',recipient:'kunde@example.test',subject:'Montageangebot',attempted_at:expect.any(String)},
-      {id:noteId,status:'unknown',recipient:null,subject:'Interne Notiz',attempted_at:expect.any(String)},
-    ])});
+    expect(problem).toMatchObject({code:'zammad_history_unavailable',revision});
+    expect(problem.outgoing).toHaveLength(2);
     for(const entry of problem.outgoing) {
       expect(Object.keys(entry).sort()).toEqual(['attempted_at','id','recipient','status','subject']);
+      expect(typeof entry.attempted_at).toBe('string');
     }
+    expect(problem.outgoing.find((entry:{id:string})=>entry.id===emailId)).toMatchObject({
+      status:'unknown',recipient:'kunde@example.test',subject:'Montageangebot',
+    });
+    expect(problem.outgoing.find((entry:{id:string})=>entry.id===noteId)).toMatchObject({
+      status:'unknown',recipient:null,subject:'Interne Notiz',
+    });
     expect(articlePosts).toBe(2);
 
     failure=false;
