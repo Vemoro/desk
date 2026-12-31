@@ -61,8 +61,61 @@ async function batchFixture() {
   }
   const apply=(selection:Selection,options?:RequestOptions)=>send('confirm',selection,options);
   const preview=(selection:Selection,options?:RequestOptions)=>send('preview',selection,options);
-  return {account,reader,writer,project,createProject,book,apply,preview,firmHistory,statuses};
+  return {account,reader,writer,project,item,location,createProject,book,apply,preview,firmHistory,statuses};
 }
+
+test('Einzelaktionen prüfen Zeitraum und Status unter der Planungssperre',async()=>{
+  const setup=await batchFixture();
+  const material=await setup.book({quantity:1});
+  const person=await setup.book({person:true});
+  const headers={Origin:origin,Authorization:`Bearer ${setup.writer.token}`,'Content-Type':'application/json'};
+  const patch=(id:string,data:object)=>handle(new Request(`${endpoint}/reservations/${id}`,{
+    method:'PATCH',headers,body:JSON.stringify(data),
+  }));
+  const snapshot=()=>Promise.all([
+    rows(db,'SELECT * FROM reservations WHERE project_id=$1 ORDER BY id',[setup.project]),
+    rows(db,'SELECT * FROM project_history WHERE project_id=$1 ORDER BY id',[setup.project]),
+    rows(db,'SELECT * FROM reservation_period_history WHERE project_id=$1 ORDER BY id',[setup.project]),
+  ]);
+  const expectConflict=async(id:string,data:object)=>{
+    const before=await snapshot();
+    const response=await patch(id,data);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({code:'reservation_status_conflict'});
+    expect(await snapshot()).toEqual(before);
+  };
+  const oldMaterial={status:'tentative',period_revision:material.revision};
+  const shifted=await rescheduleReservation(material.id,{starts_at:end,ends_at:later,revision:material.revision},setup.account.id);
+  await expectConflict(material.id,{status:'firm',expected:oldMaterial});
+  expect((await patch(material.id,{status:'firm',expected:{status:'tentative'}})).status).toBe(400);
+  const currentMaterial={status:'tentative',period_revision:shifted.revision};
+  const booked=await patch(material.id,{status:'firm',expected:currentMaterial});
+  expect(booked.status).toBe(200);
+  expect(await booked.json()).not.toHaveProperty('period_revision');
+  await expectConflict(material.id,{status:'firm',expected:oldMaterial});
+  const beforeRetry=await snapshot();
+  expect((await patch(material.id,{status:'firm',expected:currentMaterial})).status).toBe(200);
+  expect(await snapshot()).toEqual(beforeRetry);
+
+  const movedAgain=await rescheduleReservation(material.id,{starts_at:start,ends_at:end,revision:shifted.revision},setup.account.id);
+  const stock=async()=>((await (await handle(new Request(endpoint+'/stock',{headers}))).json()) as {item_id:string}[])
+    .find(row=>row.item_id===setup.item);
+  const reserved=await stock();
+  expect(reserved).toMatchObject({location_id:setup.location,reserved:1,free:3});
+  await expectConflict(material.id,{status:'released',expected:{status:'firm',period_revision:shifted.revision}});
+  expect(await stock()).toEqual(reserved);
+  expect((await patch(material.id,{status:'released',expected:{status:'firm',period_revision:movedAgain.revision}})).status).toBe(200);
+  expect(await stock()).toMatchObject({reserved:0,free:4});
+  expect((await patch(material.id,{status:'firm'})).status).toBe(409);
+
+  const oldPerson={status:'tentative',period_revision:person.revision};
+  expect((await patch(person.id,{status:'firm'})).status).toBe(200);
+  await expectConflict(person.id,{status:'released',expected:oldPerson});
+  const release=await patch(person.id,{status:'released'});
+  expect(release.status).toBe(200);
+  const result=await release.json();
+  expect(await (await patch(person.id,{status:'released'})).json()).toEqual(result);
+});
 
 test('Vorabprüfung kann eine Auswahl prüfen, ohne ihre Vormerkungen fest zu buchen',async()=>{
   const setup=await batchFixture();

@@ -6,6 +6,7 @@ import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
 import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, projectStageConflictResponse, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput } from './contracts';
+import { reservationStatusConflictResponse } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
 import { assignCost, changeStage, controlling, CostAssignmentConflict, ProjectStageConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { lineProjectFilter,listCursor,listWithCursor,readListCursor } from './api-list';
@@ -195,7 +196,8 @@ get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',contex
 },{pageOrder:'Startzeit, ID ohne cursor',queryParameters:{...planningRange.shape,cursor:listCursor},response:planningResponse});
 action('POST','/reservations','Ressource vormerken',reservationInput,({actor,requestKey},input)=>
   createReservation(input,requestKey ? {actorId:actor.id,key:requestKey} : undefined),{keyed:true});
-action('PATCH','/reservations/{id}','Reservierung festlegen oder freigeben',reservationStatus,({actor,path},input)=>setReservation(path[1],input.status,actor.id));
+action('PATCH','/reservations/{id}','Reservierung festlegen oder freigeben',reservationStatus,
+  ({actor,path},input)=>setReservation(path[1],input.status,actor.id,input.expected),{conflictResponse:reservationStatusConflictResponse});
 action('POST','/projects/{id}/reservations/confirm','Vormerkungen gemeinsam fest reservieren',reservationBatchInput,
   ({actor,path,requestKey,query},input)=>confirmReservationBatch(query,id.parse(path[1]),input,actor.id,requestKey),
   {keyed:true,expectAccount:true,accountAccess:'shared',successStatus:200,response:reservationBatchResponse,conflictResponse:reservationBatchConflictResponse});
