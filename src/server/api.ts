@@ -80,11 +80,10 @@ function readListCursor({offset,searchParams}:Context,schema:z.ZodType<string|un
   return cursor;
 }
 
-function listWithCursor(name:CursorCollection,context:Context,includeHabenLinks=false) {
+function listWithCursor(name:CursorCollection,context:Context) {
   const {limit,offset}=context;
   const cursor=readListCursor(context);
-  if(cursor===undefined) return name==='costs' ? listCosts(limit,offset,includeHabenLinks) : listCore(name,limit,offset);
-  return listCoreById(name,limit,cursor,includeHabenLinks);
+  return cursor===undefined ? listCore(name,limit,offset) : listCoreById(name,limit,cursor);
 }
 
 for (const name of Object.keys(schemas) as Collection[]) {
@@ -210,11 +209,15 @@ export type StockRouteRegistration={
 };
 
 registerStockRoutes({get,action,readListCursor,movementCursor});
-get('/costs','Ist-Kosten und offene Zuordnungen',context=>listWithCursor('costs',context,
-  costListHabenLinks.parse(context.searchParams.get('include') ?? undefined)==='haben-links'),{
+const costProjectFilter=id.optional().describe('Ist-Kosten auf ein vorhandenes Projekt begrenzen. Unbekannte Projekt-IDs ergeben HTTP 404.');
+get('/costs','Ist-Kosten und offene Zuordnungen',context=>listCosts({
+  limit:context.limit,offset:context.offset,cursor:readListCursor(context),
+  projectId:costProjectFilter.parse(context.searchParams.get('project_id') ?? undefined),
+  includeHabenLinks:costListHabenLinks.parse(context.searchParams.get('include') ?? undefined)==='haben-links',
+}),{
   pageOrder:'Nicht zugeordnete Kosten zuerst, Name, ID ohne cursor',
-  queryParameters:{cursor:listCursor,include:costListHabenLinks},
-  response:costListResponse,
+  queryParameters:{cursor:listCursor,include:costListHabenLinks,project_id:costProjectFilter},
+  response:costListResponse,notFound:'Projekt nicht gefunden.',
 });
 action('POST','/costs','Ist-Kosten übernehmen',costBatch,(context,input)=>importCosts(input.entries));
 action('POST','/costs/import/preview','Belegstand für die Importvorschau lesen',costImportPreviewInput,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { defaultProjectFilters, Project, Projects } from './projects';
 import { PasskeySettings } from './passkeys';
 import { AccountPassword } from './account-password';
@@ -39,8 +39,10 @@ export function Desk() {
   const {section,detailId,view,cardLink,reservationLink,warehouseLink,warehouseOnlyEnded,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
-  const costScope=person && (section==='costs' || (project && view==='finance')) ? project?.id ?? 'costs' : undefined;
-  const costLoad=useCostLoad(loadActualCosts,person ? session : undefined,costScope,costRevision,endSession);
+  const costProjectId=project && view==='finance' ? project.id : undefined;
+  const costScope=person ? section==='costs' ? 'costs' : costProjectId : undefined;
+  const loadCosts=useCallback((signal:AbortSignal)=>loadActualCosts(signal,costProjectId),[costProjectId]);
+  const costLoad=useCostLoad(loadCosts,person ? session : undefined,costScope,costRevision,endSession);
   const costCount=useCostLoad(loadUnassignedCosts,person ? session : undefined,person && section==='dashboard' ? 'dashboard' : undefined,
     costRevision,endSession);
 
