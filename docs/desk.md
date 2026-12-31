@@ -31,6 +31,8 @@ Desk zeigt bis zu zehn passende Aufgaben pro Seite. Mit **Zurück** und **Weiter
 
 Öffne im Projekt **Ressourcen & Kalkulation** und wähle in der Kalkulation bei der gewünschten Zeile **Position bearbeiten**. **Position aktualisieren** übernimmt deine Änderungen. Änderst du etwa den Einzelpreis, während jemand anderes die Menge speichert, verwendet Desk den neuen Preis mit der gespeicherten Menge. Beim Nachladen bleiben deine geänderten Eingaben im offenen Formular erhalten.
 
+Hat jemand dasselbe Positionsfeld inzwischen anders gespeichert, zeigt Desk im Formular den aktuellen Wert, behält deinen Entwurf und lädt die Kalkulation neu. Wähle **Aktuellen Stand als Grundlage verwenden**, prüfe die Eingaben und verwende **Position aktualisieren** erneut, wenn du sie speichern willst.
+
 Desk lädt die Positionen dieses Projekts beim Öffnen von **Ressourcen & Kalkulation** oder **Controlling**. Bei einem Ladefehler hilft **Kalkulationspositionen erneut laden**. Bereits angezeigte Planwerte können währenddessen veraltet sein.
 
 Wähle unter **Kalkulation** die Aktion **Positionen aus Projekt übernehmen**. Wähle das **Quellprojekt**, markiere die gewünschten Positionen und prüfe Art, Menge, Netto-Einzelpreis und Gesamtsumme. Desk lädt die Positionen, sobald du die Quelle gewählt hast. Schlägt der Abruf fehl, wähle **Vorschau aktualisieren**. **Ausgewählte Positionen übernehmen** fügt nur diese Zeilen in die Kalkulation des geöffneten Projekts ein. Die übernommenen Positionen lassen sich dort bearbeiten. Das Quellprojekt behält seine eigenen Werte. Verkaufspositionen erscheinen anschließend auch unter **Angebotspositionen exportieren**.
@@ -562,6 +564,10 @@ Wende die Migrationen vor dem [Dienststart](#betrieb) an. `021_task_create_reque
 ### Projektfelder ändern
 
 `PATCH /api/v1/projects/{id}` akzeptiert optional `expected_fields` mit den gespeicherten Ausgangswerten für genau die gesendeten Felder. Für `due` verwende `YYYY-MM-DD` oder `null`. Wurde eines der Felder zwischenzeitlich anders geändert, liefert Desk HTTP 409 mit `project_fields_conflict` und den betroffenen Werten in `current_fields`. Desk speichert in diesem Fall keines der gesendeten Felder. Bereits gespeicherte Sollwerte werden bei einem wiederholten PATCH akzeptiert. Aufrufe ohne `expected_fields` verwenden den bisherigen Teil-PATCH.
+
+### Kalkulationspositionen ändern
+
+Bei `PATCH /api/v1/lines/{id}` kannst du die gespeicherten Werte für genau die gesendeten Felder `kind`, `name`, `quantity` und `unit_cents` als `expected_fields` übergeben. Ein anders geänderter Feldwert führt zu HTTP 409 mit `calculation_fields_conflict` und den betroffenen Werten in `current_fields`. Desk speichert dann keines der gesendeten Felder und ergänzt den Projektverlauf nicht. Ein bereits gespeicherter Zielwert kann erneut bestätigt werden. Aufrufe ohne Ausgangswerte behalten das bisherige Verhalten.
 
 ### Projektstatus ändern
 
