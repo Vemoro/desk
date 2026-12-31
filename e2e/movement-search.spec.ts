@@ -27,8 +27,9 @@ test('Bewegungssuche findet Artikel und Lieferscheine auch auf einer späteren A
   ]}));
   await signIn(page);
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
-  expect(cursors).toEqual(['start','other-197']);
   const panel=page.locator('section').filter({has:page.getByRole('heading',{name:'Lagerbewegungen',exact:true})});
+  await expect(panel.getByText('201 von 201 Bewegungen',{exact:true})).toBeVisible();
+  expect(cursors).toEqual(['start','other-197']);
   const query=panel.getByRole('searchbox',{name:'Lagerbewegungen suchen'});
   const checkout=page.locator('section').filter({has:page.getByRole('heading',{name:'Offene Ausgaben',exact:true})});
   const checkoutProject=checkout.getByLabel('Projekt filtern');
