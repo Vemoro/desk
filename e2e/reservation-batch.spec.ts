@@ -170,14 +170,20 @@ test('Alter Buchungsdialog kann nach Anmeldung eines anderen Kontos nicht buchen
   await selectPerson(page).check();
   await bookButton(page).click();
   await expect(bookable(page)).toBeVisible();
+  let confirmations=0;
+  await page.route(batchRoute,route=>{
+    confirmations++;
+    return route.continue();
+  });
   const other=await page.context().newPage();
   try {
     await other.goto('/');
     await other.getByRole('button',{name:'Abmelden',exact:true}).click();
     await expect(other.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
     await signIn(other,'noah@example.test');
-    await confirmBooking(page).click();
-    await expect(batchDialog(page).getByRole('alert')).toContainText('Das angemeldete Konto hat gewechselt.');
+    await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+    await expect(batchDialog(page)).toHaveCount(0);
+    expect(confirmations).toBe(0);
     const reservations=await get('reservations');
     for(const row of [equipment,staff]) {
       expect(reservations.find((entry:{id:string})=>entry.id===row.id).status).toBe('tentative');

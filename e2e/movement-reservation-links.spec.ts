@@ -93,10 +93,10 @@ test('Journalbewegung führt zur gebuchten Reservierung und erhält die Filter',
 test.describe('Smartphone',()=>{
   test.use({hasTouch:true,viewport:{width:390,height:844}});
   test('Nicht ladbare Journalreservierung meldet den Fehler auf dem Smartphone',async({page})=>{
-    const project={id:'projekt',name:office,stage:'running'};
+    const project={id:crypto.randomUUID(),name:office,stage:'running'};
     const movement={id:'ausgabe',action:'issue',project_id:project.id,reservation_id:'fehlend',item_id:'geraet',
       location_id:'lager',quantity:1,created_at:'2028-05-17T10:00:00Z'};
-    const resources={projects:[project],movements:[movement],items:[{id:'geraet',name:'Montagekoffer',kind:'equipment'}],
+    const resources={projects:[project],movements:[movement],lines:[],items:[{id:'geraet',name:'Montagekoffer',kind:'equipment'}],
       locations:[{id:'lager',name:'Werkstatt'}]};
     for(const [name,json] of Object.entries(resources)) await page.route('**/api/v1/'+name+'?*',route=>route.fulfill({json}));
     let failRead=false;
