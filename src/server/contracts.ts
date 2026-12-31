@@ -270,6 +270,24 @@ function costEntries<T extends z.ZodType<CostImportKey>>(entry:T) {
     +'Bei der UTF-8-Kodierung werden einzelne UTF-16-Surrogate durch U+FFFD ersetzt. Die Zeilennummern beginnen bei 1.');
 }
 export const costBatch = z.strictObject({entries:costEntries(costInput)});
+
+export const controllingAmountFormat = z.literal('exact').optional().describe(
+  'Ohne Parameter liefert Desk JSON-Zahlen. Mit exact liefert Desk alle Beträge als exakte Cent-Zeichenketten.',
+);
+
+function controllingAmounts(amount: z.ZodType) {
+  return z.strictObject({
+    planned_buy: amount.describe('Geplanter Einkauf in Cent.'),
+    planned_sell: amount.describe('Geplanter Verkauf in Cent.'),
+    actual: amount.describe('Ist-Kosten in Cent, einschließlich Gutschriften.'),
+    difference: amount.describe('Ist-Kosten minus geplanter Einkauf in Cent.'),
+  });
+}
+
+export const controllingResponse = z.union([
+  controllingAmounts(z.number()).describe('Standardabruf als JSON-Zahlen. Bei sehr großen Summen können Cent gerundet werden.'),
+  controllingAmounts(z.string().regex(/^(?:0|-?[1-9][0-9]*)$/)).describe('Exakter Abruf mit amount_format=exact als ganze Cent mit optionalem Minuszeichen.'),
+]);
 export const checkedCostBatch = z.strictObject({entries:costEntries(checkedCostInput)});
 const costImportKey=costInput.pick({source:true,reference:true}).refine(
   ({source,reference})=>!source.includes('\0') && !reference.includes('\0'),

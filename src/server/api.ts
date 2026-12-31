@@ -31,7 +31,7 @@ import { registerIntegrationRoutes } from './api-integration-routes';
 import { readJson } from './request-body';
 import { activityCategory,activityCursor,listProjectActivity,listProjectHistory,timelineCursor } from './project-history';
 import { deleteCalculationLine,saveCalculationLine } from './calculation-line-history';
-import { checkedManualCostInput, checkedManualCostResponse } from './contracts';
+import { checkedManualCostInput, checkedManualCostResponse, controllingAmountFormat, controllingResponse } from './contracts';
 import { saveCheckedManualCost } from './manual-cost';
 import { checkedCostBatch, costImportConflictResponse, costImportPreviewInput, costImportResponse, costListHabenLinks, costListResponse } from './contracts';
 import { CostImportConflict, costImportPreview, importCheckedCosts } from './core';
@@ -158,7 +158,10 @@ get('/projects/{id}/activity','Projektverlauf einschließlich Kalkulationsänder
   await getProject(projectId);
   return listProjectActivity(projectId,context.limit,context.offset,cursor,category);
 },{pageOrder:'Zeitpunkt absteigend, Ereignisart, ID',queryParameters:{cursor:activityCursor,category:activityCategory},response:projectActivityResponse});
-get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path})=>controlling(path[1]));
+get('/projects/{id}/controlling','Plan- und Ist-Kosten',({path,searchParams})=>
+  controlling(path[1],controllingAmountFormat.parse(searchParams.get('amount_format') ?? undefined)==='exact'),{
+  queryParameters:{amount_format:controllingAmountFormat},response:controllingResponse,notFound:'Projekt nicht gefunden.',
+});
 action('POST','/projects/{id}/costs','Manuelle Ist-Kosten im Projekt speichern',projectCostInput,
   ({path},input)=>saveManualCost(id.parse(path[1]),input));
 action('POST','/projects/{id}/calculation/copy','Ausgewählte Kalkulationspositionen übernehmen',calculationCopyInput,
