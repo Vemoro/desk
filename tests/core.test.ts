@@ -794,16 +794,19 @@ describe('API und Integrationen',()=>{
     const calls: string[]=[];
     const ticketPath='/api/v1/tickets/42';
     const articlePath='/api/v1/ticket_articles/by_ticket/42';
-    let allowed=true;
+    let ticketStatus=200;
+    let articleStatus=200;
     const service=Bun.serve({hostname:'127.0.0.1',port:0,fetch(request){
       const path=new URL(request.url).pathname;
       calls.push(`${request.method} ${path}`);
       if(request.method!=='GET' || request.headers.get('authorization')!=='Token token=muster-zammad-token'){
         return new Response('Unerwarteter Aufruf',{status:400});
       }
-      if(path===ticketPath) return Response.json({id:42,number:'42',title:'Synthetisches Testticket'});
-      if(path===articlePath) return allowed ? Response.json([{id:17,body:'Synthetischer Artikel'}])
-        : new Response('Interne Antwort mit muster-zammad-token',{status:403});
+      if(path===ticketPath && ticketStatus===200) return Response.json({id:42,number:'42',title:'Synthetisches Testticket'});
+      if(path===articlePath && articleStatus===200) return Response.json([{id:17,body:'Synthetischer Artikel'}]);
+      if(path===ticketPath || path===articlePath) {
+        return new Response('Interne Antwort mit muster-zammad-token',{status:path===ticketPath ? ticketStatus : articleStatus});
+      }
       return new Response('Unbekannter Pfad',{status:404});
     }});
     const previousUrl=process.env.ZAMMAD_URL;
@@ -819,11 +822,25 @@ describe('API und Integrationen',()=>{
       expect(await success.json()).toEqual({ok:true});
       expect(calls.splice(0)).toEqual([`GET ${ticketPath}`,`GET ${articlePath}`]);
 
-      allowed=false;
-      const denied=await check({Cookie:adminCookie});
-      expect(denied.status).toBe(502);
-      expect(await denied.json()).toEqual({error:'Zammad verweigert den Zugriff auf das Ticket oder den Verlauf.'});
-      expect(calls.splice(0)).toEqual([`GET ${ticketPath}`,`GET ${articlePath}`]);
+      for(const [status, error] of [
+        [401,'Zammad-Anmeldung abgelehnt (HTTP 401). Prüfe API-Token und Token-Zugriff sowie gegebenenfalls die vorgeschaltete Anmeldung.'],
+        [403,'Zammad-Zugriff auf das Ticket oder den Verlauf verweigert (HTTP 403). Prüfe Token- und Gruppenrechte sowie gegebenenfalls den vorgeschalteten Zugang.'],
+        [404,'Zammad findet das Ticket oder den Verlauf nicht.'],
+      ] as const) {
+        ticketStatus=status;
+        const deniedTicket=await check({Cookie:adminCookie});
+        expect(deniedTicket.status).toBe(502);
+        expect(await deniedTicket.json()).toEqual({error});
+        expect(calls.splice(0)).toEqual([`GET ${ticketPath}`]);
+
+        ticketStatus=200;
+        articleStatus=status;
+        const deniedArticles=await check({Cookie:adminCookie});
+        expect(deniedArticles.status).toBe(502);
+        expect(await deniedArticles.json()).toEqual({error});
+        expect(calls.splice(0)).toEqual([`GET ${ticketPath}`,`GET ${articlePath}`]);
+        articleStatus=200;
+      }
 
       delete process.env.ZAMMAD_TOKEN;
       const unconfigured=await check({Cookie:adminCookie});

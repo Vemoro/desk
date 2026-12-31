@@ -30,6 +30,8 @@ test('Der Zammad-Lesetest startet erst beim Absenden und zeigt sein Ergebnis in 
     submitted.push(body);
     if(body.id===42) return route.fulfill({status:201,json:{ok:true}});
     if(body.id===43) return route.fulfill({status:502,json:{error:'Zammad ist nicht erreichbar oder die Antwort ist unklar.'}});
+    if(body.id===44) return route.fulfill({status:502,json:{error:'Zammad-Anmeldung abgelehnt (HTTP 401). Prüfe API-Token und Token-Zugriff sowie gegebenenfalls die vorgeschaltete Anmeldung.'}});
+    if(body.id===45) return route.fulfill({status:502,json:{error:'Zammad-Zugriff auf das Ticket oder den Verlauf verweigert (HTTP 403). Prüfe Token- und Gruppenrechte sowie gegebenenfalls den vorgeschalteten Zugang.'}});
     return route.fulfill({status:401,json:{error:'Anmeldung erforderlich.'}});
   });
   await signIn(page);
@@ -46,9 +48,18 @@ test('Der Zammad-Lesetest startet erst beim Absenden und zeigt sein Ergebnis in 
   await submit.click();
   await expect(panel.getByRole('alert')).toContainText('Zammad ist nicht erreichbar');
   await expect(panel.getByRole('status')).toHaveCount(0);
-  await id.fill('44');
+  for(const [ticketId, message] of [
+    ['44','Zammad-Anmeldung abgelehnt (HTTP 401)'],
+    ['45','Zammad-Zugriff auf das Ticket oder den Verlauf verweigert (HTTP 403)'],
+  ]) {
+    await id.fill(ticketId);
+    await submit.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText(message);
+    await expect(panel.getByRole('status')).toHaveCount(0);
+  }
+  await id.fill('46');
   await submit.click();
   await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
   await expect(page.getByRole('alert')).toHaveText('Anmeldung erforderlich.');
-  expect(submitted).toEqual([{id:42},{id:43},{id:44}]);
+  expect(submitted).toEqual([42,43,44,45,46].map(id=>({id})));
 });
