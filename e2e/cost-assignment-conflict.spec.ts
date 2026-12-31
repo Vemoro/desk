@@ -124,6 +124,9 @@ test('Eine Aktualisierung im offenen Projektdialog ersetzt die geprüfte Zuordnu
   await choice.press('Enter');
   const dialog=page.getByRole('dialog',{name:choiceName+' wählen'});
   await expect(dialog.getByRole('button').filter({hasText:first.name})).toHaveAttribute('aria-current','true');
+  await expect(dialog.getByRole('status')).toContainText('sobald die Ist-Kosten geladen sind');
+  await dialog.getByRole('searchbox').press('Enter');
+  await expect(dialog).toBeVisible();
 
   const removed=await page.request.patch(path,{headers:{Origin:origin},data:{project_id:null}});
   expect(removed.status()).toBe(200);

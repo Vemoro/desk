@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import type { Row } from './client';
 import { GlobalSearch, type SearchTarget } from './global-search';
 import { allowedSections, sections, type Person, type Section } from './navigation-targets';
+import { readDisplayPreference, saveDisplayPreference } from './display-preferences';
 import './navigation.css';
 
 export { sections, type Person, type Section } from './navigation-targets';
@@ -102,7 +103,7 @@ function useNavigationPreferences() {
   const [mac,setMac]=useState(false);
   const [searching,setSearching]=useState(false);
   useEffect(()=>{
-    setCompact(localStorage.getItem('desk-compact-sidebar')==='true');
+    setCompact(readDisplayPreference('desk-compact-sidebar')==='true');
     setMac(navigator.platform.startsWith('Mac'));
   },[]);
   useEffect(()=>{
@@ -117,8 +118,8 @@ function useNavigationPreferences() {
     return ()=>window.removeEventListener('keydown',shortcut);
   },[mac]);
   function toggleCompact() {
-    localStorage.setItem('desk-compact-sidebar',String(!compact));
     setCompact(!compact);
+    saveDisplayPreference('desk-compact-sidebar',String(!compact));
   }
   return {mac,compact,toggleCompact,searching,setSearching};
 }

@@ -56,11 +56,11 @@ export function assignmentLabel(state:CostAssignmentState,choices:ObjectOption[]
 
 type CostProjectChoiceProps={
   row:Row; state:CostAssignmentState; choices:ObjectOption[]; run:Run; onUpdate:OnUpdate;
-  onDismiss?:()=>void; onSavingChange?:(saving:boolean)=>void;
+  onDismiss?:()=>void; onSavingChange?:(saving:boolean)=>void; blocked?:boolean;
   onFocus?:(event:FocusEvent<HTMLInputElement>)=>void; onBlur?:(event:FocusEvent<HTMLInputElement>)=>void;
 };
 
-export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFocus,onBlur,onSavingChange}:CostProjectChoiceProps) {
+export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFocus,onBlur,onSavingChange,blocked}:CostProjectChoiceProps) {
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const pending=useRef(false);
@@ -68,7 +68,7 @@ export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFo
   const value=state.project_id??'';
 
   async function select(projectId:string,input:HTMLInputElement) {
-    if(pending.current || value===projectId) return;
+    if(blocked || pending.current || value===projectId) return;
     const expected=openedAssignment.current;
     pending.current=true;
     setBusy(true);
@@ -103,14 +103,15 @@ export function CostProjectChoice({row,state,choices,run,onUpdate,onDismiss,onFo
 
   return <>
     <ObjectChoice label={`Projekt für ${row.reference}`} hideLabel value={value} choices={choices}
-      emptyLabel="Ohne Zuordnung" busy={busy} error={error} onFocus={onFocus} onBlur={onBlur}
+      emptyLabel="Ohne Zuordnung" busy={busy} error={error}
+      selectionBlockedReason={blocked?'Die Zuordnung ist verfügbar, sobald die Ist-Kosten geladen sind.':undefined} onFocus={onFocus} onBlur={onBlur}
       onOpen={()=>{openedAssignment.current=state;}}
       onChoose={(projectId,input)=>void select(projectId,input)}/>
     {onDismiss && <button type="button" disabled={busy} onClick={onDismiss}>Hinweis schließen</button>}
   </>;
 }
 
-export function CostAssignmentReview({update,row,state,choices,run,onUpdate,onDismiss}:CostProjectChoiceProps & {
+export function CostAssignmentReview({update,row,state,choices,run,onUpdate,onDismiss,blocked}:CostProjectChoiceProps & {
   update:AssignmentUpdate;onDismiss:()=>void;
 }) {
   const titleId=useId();
@@ -121,7 +122,7 @@ export function CostAssignmentReview({update,row,state,choices,run,onUpdate,onDi
     <p role="alert">Die Zuordnung wurde inzwischen geändert.</p>
     <p><strong>{assignmentLabel(state,choices)}</strong>{state.auto_assignment_blocked && ' · Automatische Zuordnung gesperrt.'}</p>
     <div className="actions">
-      <CostProjectChoice row={row} state={state} choices={choices} run={run} onUpdate={onUpdate} onDismiss={onDismiss}/>
+      <CostProjectChoice row={row} state={state} choices={choices} run={run} onUpdate={onUpdate} onDismiss={onDismiss} blocked={blocked}/>
     </div>
   </section>;
 }
