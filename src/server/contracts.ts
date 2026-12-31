@@ -130,6 +130,9 @@ const reservationListTimestamp = z.union([
   z.iso.datetime(),
   z.string().regex(/^[+-]\d{6}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
 ]).describe('UTC-Zeitstempel in ISO 8601, bei Bedarf mit erweiterter Jahresangabe.');
+export const reservationMovementHistory=z.literal('movement-history').optional().describe(
+  'Mit movement-history zusätzlich je Reservierung angeben, ob eine Lagerbewegung zugeordnet ist.',
+);
 export const reservationListResponse = z.array(z.strictObject({
   id, project_id:id, user_id:id.nullable(), item_id:id.nullable(), location_id:id.nullable(),
   quantity:z.number().int().positive(), starts_at:reservationListTimestamp, ends_at:reservationListTimestamp,
@@ -141,6 +144,7 @@ export const reservationListResponse = z.array(z.strictObject({
     + 'Bei Personal und bei vorläufigen oder freigegebenen Reservierungen gilt 0. Das Ausgabezeitfenster gilt separat.'),
   starts_at_submillisecond:z.number().int().min(0).max(999), ends_at_submillisecond:z.number().int().min(0).max(999),
   duration_minutes:z.number().int().nonnegative(),
+  has_movements:z.boolean().optional().describe('Bei include=movement-history: Eine Lagerbewegung ist zugeordnet, auch nach vollständiger Rückgabe.'),
   period_revision:id.describe('Zeitraumrevision aus derselben Momentaufnahme wie Beginn und Ende.'),
 }));
 const planningTimestamp = z.iso.datetime({offset:true})

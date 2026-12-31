@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { defaultProjectFilters, Project, Projects } from './projects';
 import { PasskeySettings } from './passkeys';
 import { AccountPassword } from './account-password';
-import { defaultMovementFilters, Warehouse } from './warehouse';
+import { defaultMovementFilters, useWarehouseJournal, Warehouse } from './warehouse';
 import { useDeskData } from './desk-data';
-import { loadUnassignedCosts, useCostLoad } from './cost-load';
-import { loadActualCosts } from './named-list-data';
+import { useScopedRead } from './scoped-read';
+import { loadActualCosts, loadUnassignedCosts } from './named-list-data';
 import { finishBrowserOidc } from './browser-session';
 import { Contacts } from './contacts';
 import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
@@ -14,7 +14,7 @@ import { WeeklyPlanning } from './weekly-planning';
 import { ConfirmationRequests } from './widgets';
 import { PageHeading } from './list-page';
 import { Icon } from './icons';
-import { Navigation, sections } from './navigation';
+import { Navigation, sections, type Section } from './navigation';
 import { settingsArea } from './settings-navigation';
 import { useDeskLocation } from './desk-location';
 import { readDisplayPreference, saveDisplayPreference } from './display-preferences';
@@ -30,7 +30,7 @@ export function Desk() {
   const [theme,setTheme]=useDeskTheme();
   const contactDraft=useRef<RequestContactSwitch>(null);
   const closeSearch=useRef<()=>void>(null);
-  const {person,data,dataVersion,costRevision,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
+  const {person,data,dataVersion,requestedRead,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
     setProjectFilters(defaultProjectFilters);
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
@@ -40,11 +40,8 @@ export function Desk() {
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
   const costProjectId=project && view==='finance' ? project.id : undefined;
-  const costScope=person ? section==='costs' ? 'costs' : costProjectId : undefined;
-  const loadCosts=useCallback((signal:AbortSignal)=>loadActualCosts(signal,costProjectId),[costProjectId]);
-  const costLoad=useCostLoad(loadCosts,person ? session : undefined,costScope,costRevision,endSession);
-  const costCount=useCostLoad(loadUnassignedCosts,person ? session : undefined,person && section==='dashboard' ? 'dashboard' : undefined,
-    costRevision,endSession);
+  const {costLoad,costCount}=useDeskCosts(costProjectId,section,person ? session : undefined,requestedRead,endSession);
+  const journal=useWarehouseJournal(run,person ? session : undefined,section==='warehouse',endSession);
 
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
@@ -79,7 +76,7 @@ export function Desk() {
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
       {alert}
       {refreshRequired ? <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>
-        : project && view==='finance' && failedRead===costRevision && failedRead>appliedRead &&
+        : project && view==='finance' && failedRead===requestedRead && failedRead>appliedRead &&
         <RefreshNotice refreshing={false} onRefresh={()=>run(async()=>{},undefined,{kind:'read'})} planOnly/>}
       {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
@@ -87,7 +84,7 @@ export function Desk() {
         ? <ReservationLookupNotice lookup={lookup} missingProject/>
         : <p className="notice" role="status">Dieses Projekt ist nicht verfügbar.</p>)}
       {section==='projects' && (project?<Project key={project.id} tab={view} cardLink={cardLink} reservationLookup={lookup} project={project} data={data} dataVersion={dataVersion} costLoad={costLoad}
-        planCurrent={appliedRead===costRevision} run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
+        planCurrent={appliedRead===requestedRead} run={run} writeFields={writeFieldsForProject(project.id)} flags={flags} accountId={person.id} back={()=>navigate('projects')}/>
         :<Projects accountId={person.id} data={data} run={run} filters={projectFilters} onFilter={setProjectFilters}
           select={(id)=>navigate('projects',id)} openContacts={()=>{
             navigate('contacts');
@@ -104,8 +101,8 @@ export function Desk() {
       }}/>}
       {section==='contacts' && <Contacts accountId={person.id} data={data} dataVersion={dataVersion} run={run} haben={flags.haben} selected={detailId} draftNavigation={contactDraft}
         requestContactSwitch={requestContactSwitch} selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
-      {section==='warehouse' && <Warehouse initiallyOnlyEnded={warehouseOnlyEnded} data={data} run={run} accountId={person.id} preparationLookup={preparationLookup}
-        filters={movementFilters} onFilter={setMovementFilters}/>}
+      {section==='warehouse' && <Warehouse initiallyOnlyEnded={warehouseOnlyEnded} data={data} accountId={person.id} preparationLookup={preparationLookup}
+        filters={movementFilters} onFilter={setMovementFilters} {...journal}/>}
       {section==='costs' && <Costs data={data} costLoad={costLoad} run={run} accountId={person.id} habenCosts={person.role==='admin' && flags.habenCosts}/>}
       {section==='account' && <><AccountPassword/><PasskeySettings run={run}/><BuildInfo/></>}
       {section==='settings' && (person.role==='admin' ?
@@ -113,6 +110,13 @@ export function Desk() {
         <p className="notice" role="status">Die Einstellungen sind der Administration vorbehalten.</p>)}
     </main>
   </div></ConfirmationRequests>;
+}
+
+function useDeskCosts(projectId:string|undefined,section:Section,session:number|undefined,revision:number,endSession:(session:number)=>void) {
+  const loadCosts=useCallback((signal:AbortSignal)=>loadActualCosts(signal,projectId),[projectId]);
+  const costLoad=useScopedRead(loadCosts,session,section==='costs'?'costs':projectId,revision,endSession);
+  const costCount=useScopedRead(loadUnassignedCosts,session,section==='dashboard'?'dashboard':undefined,revision,endSession);
+  return {costLoad,costCount};
 }
 
 function useDeskTheme() {

@@ -6,7 +6,7 @@ import { Field } from './field';
 import { CostPages, useCostPages } from './cost-pages';
 import { ListEmpty } from './list-page';
 import type { Data } from './projects';
-import type { CostLoad } from './cost-load';
+import type { ScopedRead } from './scoped-read';
 import { CostLoadNotice } from './cost-load-notice';
 import { ManualCostForm } from './manual-cost-form';
 import { Panel, Table, type Run } from './widgets';
@@ -18,7 +18,7 @@ function downloadCosts(costs:Row[]) {
   downloadBlob('ist-kosten.csv',csvFile(['Belegreferenz;Bezeichnung;Quelle;Netto in Euro',...lines]));
 }
 
-export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row;data:Data;costLoad:CostLoad<Row[]>;planCurrent:boolean;run:Run}) {
+export function Controlling({project,data,costLoad,planCurrent,run}:{project:Row;data:Data;costLoad:ScopedRead<Row[]>;planCurrent:boolean;run:Run}) {
   const [source,setSource]=useState('');
   const [query,setQuery]=useState('');
   const searchInput=useRef<HTMLInputElement>(null);

@@ -31,6 +31,19 @@ function rowFor(page:Page,movement:{id:string}) {
   return page.getByRole('row').filter({has:page.locator('#bewegung-'+movement.id)});
 }
 
+test('Nach einem Journalfehler zeigt die Wiederholung beide Buchungen einer Umlagerung',async({page})=>{
+  await page.route('**/api/v1/movements?*',route=>route.fulfill({json:rows}));
+  await signIn(page);
+  await page.route('**/api/v1/movements?*',route=>route.fulfill({status:503}),{times:1});
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
+  await expect(page.getByText('Lagerbewegungen konnten nicht vollständig geladen werden.',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Lagerbewegungen erneut laden',exact:true}).click();
+  await rowFor(page,firstIn).getByRole('button',{name:action,exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:title,exact:true});
+  await expect(dialog.getByRole('region',{name:'Abgang',exact:true})).toContainText(firstOut.id);
+  await expect(dialog.getByRole('region',{name:'Zugang',exact:true})).toContainText(firstIn.id);
+});
+
 async function csv(page:Page,trigger:()=>Promise<void>) {
   const pending=page.waitForEvent('download');
   await trigger();

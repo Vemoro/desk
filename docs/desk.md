@@ -159,6 +159,8 @@ Eine feste Buchung bleibt fest. Bei einer festen Buchung prüft Desk, ob die Per
 
 Die API liest und ändert den Zeitraum mit `GET` und `PATCH /api/v1/reservations/{id}/period`. Sende beim Ändern beide Zeitpunkte als `starts_at` und `ends_at` mit Zeitzone sowie die gelesene `revision`. Im erweiterten Projektverlauf unter `GET /api/v1/projects/{id}/timeline` erscheinen auch Zeitänderungen. Der bisherige Endpunkt `GET /api/v1/projects/{id}/history` behält seinen Antwortvertrag.
 
+Mit `GET /api/v1/reservations?include=movement-history` liefert die Liste zusätzlich `has_movements` je Reservierung. Der Wert bleibt auch nach einer vollständigen Rückgabe wahr, solange Lagerbewegungen der Reservierung zugeordnet sind.
+
 ### Offene Geräteausgaben in der Ressourcenplanung
 
 **Noch ausgegeben** zeigt bei einer Gerätereservierung, wie viele Geräte zurückgegeben werden müssen. Die Zahl bleibt auch unter **Freigegeben** sichtbar. Nach einer Teilrückgabe sinkt sie um die zurückgegebene Menge. Sind alle Geräte zurück, zeigt die Spalte **0**. Bei Personal und Verbrauchsmaterial steht ein Gedankenstrich. **Nur offene Geräteausgaben** grenzt die Ressourcenplanung auf Geräte mit mindestens einer ausstehenden Rückgabe ein. Die Auswahl lässt sich mit Ressourcentyp, Status und Datum kombinieren. Bei aktiver Auswahl entfallen vollständig zurückgegebene Reservierungen beim nächsten Laden der Daten. **Filter zurücksetzen** deaktiviert die Auswahl.
@@ -232,6 +234,8 @@ Mit **Umlagerung ansehen** prüfst du Artikel, Menge, Buchungszeit, ausführende
 Öffne im **Projektlager** den **Wareneingang** und gib bei Bedarf die **Lieferscheinreferenz** ein. Nach dem Buchen steht sie unter **Lagerbewegungen** in der Spalte **Lieferschein**. Buchungen ohne Referenz zeigen einen Gedankenstrich.
 
 ### Lagerbuchung korrigieren
+
+Beim Öffnen des Projektlagers lädt Desk die **Lagerbewegungen** separat. Bestand und offene Ausgaben sind währenddessen bedienbar. Scheitert der Abruf, wähle **Lagerbewegungen erneut laden**. Eine vollständige Liste bleibt beim Wechsel zwischen Desk-Bereichen im selben Tab bis zum Sitzungsende oder Neuladen der Browserseite verfügbar. Nach einem Abruffehler kennzeichnet Desk sie als möglicherweise veraltet. Der CSV-Export verwendet dann diese Liste und die aktiven Filter. Beim Fehler nach einer gespeicherten Änderung zeigt Desk die Speicherbestätigung am Journal. Das erneute Laden wiederholt keine Buchung.
 
 Öffne **Projektlager → Lagerbewegungen** und wähle beim ursprünglichen Wareneingang oder Verbrauch **Korrigieren**. Gib Menge und Begründung ein und wähle **Korrektur buchen**. Die neue Bewegung enthält die Begründung und einen Link zum sichtbaren Original. Ist dessen Zeile ausgeblendet, zeigt Desk das Datum der Originalbuchung. Teilkorrekturen können zusammen höchstens die ursprüngliche Menge erreichen. Für eine Ausgabe verwendest du die Rückgabe.
 

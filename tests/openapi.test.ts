@@ -271,6 +271,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         ...(operation[1]==='costs' ? ['include','project_id'].map(name=>expect.objectContaining({name,required:false})) : []),
+        ...(operation[1]==='reservations' ? [expect.objectContaining({name:'include',required:false})] : []),
         ...(operation[1]==='projects~1{id}~1activity' ? [expect.objectContaining({name:'category',required:false})] : []),
         expect.objectContaining({name:'limit',schema:{type:'integer',minimum:1,maximum:200,default:100}}),
         expect.objectContaining({name:'offset',schema:{type:'integer',minimum:0,maximum:1_000_000,default:0}}),
@@ -429,6 +430,11 @@ test('OpenAPI beschreibt die buchbare Menge und die offene Ausgabe je Reservieru
   expect(validCursor('start')).toBe(true);
   expect(validCursor(crypto.randomUUID())).toBe(true);
   expect(validCursor('unbekannt')).toBe(false);
+  const include=parameters.find(parameter=>parameter.name==='include');
+  expect(include?.required).toBe(false);
+  expect(schemas.compile(include!.schema)('movement-history')).toBe(true);
+  expect(byPath.get(item+'/required')).not.toContain('has_movements');
+  expect(byPath.get(item+'/properties/has_movements')).toMatchObject({type:'boolean'});
   expect(byPath.get(item+'/required')).toEqual(expect.arrayContaining(['bookable_quantity','checked_out']));
   expect(byPath.get(item+'/properties/bookable_quantity')).toMatchObject({type:'integer',minimum:0,description:expect.stringContaining('physischem Bestand')});
   expect(byPath.get(item+'/properties/checked_out')).toMatchObject({type:'integer',description:expect.stringContaining('Rückgaben')});

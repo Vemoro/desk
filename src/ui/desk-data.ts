@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, ApiError, type Row } from './client';
 import { recordBrowserSessionChange } from './browser-session';
-import { loadCursorList } from './cursor-list-data';
 import { loadCalculationLines, loadNamedList } from './named-list-data';
 import { loadReservations } from './reservation-list-data';
 import type { Data } from './projects';
@@ -9,13 +8,12 @@ import type { Person } from './navigation';
 import { applyConfirmedProjectFields, projectFieldWriter } from './project-field-write';
 import { noWrite, type Run } from './widgets';
 
-const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','movements','stock'] as const;
+const collections = ['contacts','projects','tasks','users','lines','reservations','locations','items','stock'] as const;
 const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknown as Data;
 
 function loadCollection(collection:typeof collections[number]) {
   if(collection==='lines') return loadCalculationLines();
   if(collection==='reservations') return loadReservations();
-  if(collection==='movements') return loadCursorList<Row>('movements','Lagerbewegungen',undefined,'server');
   if(collection==='tasks') return api<Row[]>('tasks/kanban');
   if(collection==='users' || collection==='stock') return api<Row[]>(collection);
   return loadNamedList(collection);
@@ -111,7 +109,7 @@ export function useDeskData(resetUi:()=>void) {
   );
   const {signIn,logout,restore}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
   useEffect(()=>{void restore();},[]);
-  return {person,data:snapshot.data,dataVersion:snapshot.version,costRevision:snapshot.requestedRead,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
+  return {person,data:snapshot.data,dataVersion:snapshot.version,requestedRead:snapshot.requestedRead,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
     confirmationRequests,signIn,logout,endSession,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
 

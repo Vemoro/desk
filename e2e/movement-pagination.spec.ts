@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect,test,type APIRequestContext,type Locator,type Page,type TestInfo } from '@playwright/test';
 import pg from 'pg';
-import { signIn } from './session';
+import { holdRoute,project,projectByName,signIn } from './session';
 
 const path='/api/v1/movements';
 const pageSize=200;
@@ -11,7 +11,7 @@ const newReference='LS-MUSTER-NEUER-EINGANG';
 const correctionAction=';"Korrektur Wareneingang";';
 type Movement={id:string;action:string;quantity:number;actor_id:string};
 
-async function seedMovements() {
+async function seedMovements(count=201) {
   const database=process.env.DATABASE_URL;
   if(!database || !new URL(database).pathname.endsWith('_demo')) {
     throw new Error('Der Browserfall benötigt eine isolierte DATABASE_URL mit Endung _demo.');
@@ -30,7 +30,7 @@ async function seedMovements() {
       left join movements on true group by stamp`);
     expect(before,'Vor den Testdaten verbleibt Platz auf Seite eins').toBeLessThan(pageSize);
     const beforeCorrection=pageSize-before-1;
-    const ids=Array.from({length:201},(_,index)=>id(index+1));
+    const ids=Array.from({length:count},(_,index)=>id(index+1));
     const correctionId=ids[beforeCorrection];
     const originalId=id(0);
     ids[beforeCorrection+1]=originalId;
@@ -62,8 +62,9 @@ async function seedMovements() {
           'select quantity from movements where corrects_movement_id=$1 order by created_at',[originalId]);
         return rows.map(row=>row.quantity);
       },
-      async cleanup() {
+      async cleanup(taskTitle?:string) {
         try {
+          if(taskTitle) await client.query('delete from tasks where name=$1',[taskTitle]);
           await client.query("delete from stock_write_requests where request_data->>'originalId'=$1 or request_data->>'item_id'=$2",
             [originalId,itemId]);
           await client.query('delete from movements where item_id=any($1::uuid[])',[[itemId,fillerId]]);
@@ -127,6 +128,92 @@ async function captureLedger(page:Page,ledger:Locator,info:TestInfo) {
   await page.getByRole('button',{name:'Helles Design'}).click();
 }
 
+test('Anmeldung und Projektarbeit warten bei 1700 Lagerbewegungen nicht auf das Lagerjournal',async({page})=>{
+  const data=await seedMovements(1700);
+  const taskTitle='Material für Journalprüfung '+data.originalId;
+  const requestedPages:string[]=[];
+  page.on('request',request=>{
+    const url=new URL(request.url());
+    if(isMovementPage(url)) requestedPages.push(url.searchParams.get('cursor') ?? '');
+  });
+  try {
+    await signIn(page);
+    expect(requestedPages,'Die Anmeldung lädt keine Lagerbewegungen').toHaveLength(0);
+    const target=await projectByName(page,'Büroinstallation Westflügel');
+    await page.goto('/#projects/'+target.id+'/tasks');
+    await page.reload();
+    const open=page.getByRole('region',{name:'Offen',exact:true});
+    await open.getByText('Karte hinzufügen',{exact:true}).click();
+    await open.getByLabel('Kartentitel',{exact:true}).fill(taskTitle);
+    await open.getByRole('button',{name:'Karte anlegen',exact:true}).click();
+    await expect(open.getByRole('button',{name:taskTitle,exact:true})).toBeVisible();
+    expect(requestedPages,'Die Kanban-Aktualisierung lädt keine Lagerbewegungen').toHaveLength(0);
+
+    const held=holdRoute();
+    await page.route(isMovementPage,held.resolve,{times:1});
+    const ledger=await openLedger(page);
+    const firstPage=await held.request;
+    await expect(page.getByRole('heading',{name:'Bestand je Lagerort',exact:true})).toBeVisible();
+    await expect(ledger.getByRole('button',{name:'CSV herunterladen',exact:true})).toBeDisabled();
+    await firstPage.fulfill({status:503,json:{error:'Musterfehler beim Journalabruf'}});
+    await expect(ledger.getByRole('alert')).toBeVisible();
+    await expect(ledger.locator('tbody tr')).toHaveCount(0);
+    await ledger.getByRole('button',{name:'Lagerbewegungen erneut laden',exact:true}).click();
+    await expect(ledger.getByText(`${data.total} von ${data.total} Bewegungen`,{exact:true})).toBeVisible();
+    await expect(ledger.getByRole('button',{name:'CSV herunterladen',exact:true})).toBeEnabled();
+    expect(requestedPages.filter(cursor=>cursor==='start')).toHaveLength(2);
+  } finally { await data.cleanup(taskTitle); }
+});
+
+async function switchAccount(other:Page) {
+  await other.goto('/');
+  await other.getByRole('heading',{name:'Übersicht',exact:true}).waitFor();
+  await other.getByRole('button',{name:'Abmelden',exact:true}).click();
+  await expect(other.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+  await signIn(other,'noah@example.test');
+}
+
+test('Ein in einem anderen Tab gewechseltes Konto verwirft den ausstehenden Journalabruf',async({page,context})=>{
+  await signIn(page);
+  const held=holdRoute();
+  await page.route(isMovementPage,held.resolve,{times:1});
+  await openLedger(page);
+  const previous=await held.request;
+  const requestDone=Promise.race([
+    page.waitForEvent('requestfinished',request=>request===previous.request()),
+    page.waitForEvent('requestfailed',request=>request===previous.request()),
+  ]);
+  const other=await context.newPage();
+  try {
+    await switchAccount(other);
+    await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+    const oldReference='Musterbeleg aus früherer Sitzung';
+    await previous.fulfill({json:[{
+      id:crypto.randomUUID(),created_at:'2028-04-30T12:00:00Z',action:'receive',quantity:1,delivery_reference:oldReference,
+    }]}).catch(()=>{});
+    await requestDone;
+    await page.reload();
+    await expect(page.getByText('Noah Beispiel',{exact:true})).toBeVisible();
+    const ledger=await openLedger(page);
+    await expect(ledger.getByRole('button',{name:'CSV herunterladen',exact:true})).toBeEnabled();
+    await expect(ledger.getByText(oldReference,{exact:true})).toHaveCount(0);
+  } finally { await other.close(); }
+});
+
+test('Kontowechsel außerhalb des Projektlagers beendet die vorherige Sitzung vor dem ersten Journalabruf',async({page,context})=>{
+  await signIn(page);
+  await project(page,'Büroinstallation Westflügel');
+  const requests:string[]=[];
+  page.on('request',request=>{if(isMovementPage(new URL(request.url()))) requests.push(request.method());});
+  const other=await context.newPage();
+  try {
+    await switchAccount(other);
+    await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
+    expect(requests).toEqual([]);
+  } finally { await other.close(); }
+});
+
 test('Wareneingang zwischen Bewegungsseiten erhält alle IDs, CSV und die buchbare Restkorrektur',async({page,request,baseURL},info)=>{
   const data=await seedMovements();
   try {
@@ -152,9 +239,11 @@ test('Wareneingang zwischen Bewegungsseiten erhält alle IDs, CSV und die buchba
       await route.fulfill({response});
     });
     await signIn(page);
+    expect(pages).toHaveLength(0);
+    const ledger=await openLedger(page);
+    await expect(ledger.getByText(`${data.total} von ${data.total} Bewegungen`,{exact:true})).toBeVisible();
     await page.unroute(isMovementPage);
     expect(newReceipt).toBeDefined();
-    const ledger=await openLedger(page);
     const expected=new Set(data.ids);
     const delivered=pages.flat().map(row=>row.id);
     const fixtureIds=delivered.filter(id=>expected.has(id));
@@ -195,6 +284,7 @@ test('Wareneingang zwischen Bewegungsseiten erhält alle IDs, CSV und die buchba
       await correct.click();
       await submitRemainder(page,original,data.originalId);
       await expect(original.getByText('Vollständig korrigiert',{exact:true})).toBeVisible();
+      await expect(original.locator('#bewegung-'+data.originalId)).toBeFocused();
       expect(await data.corrections()).toEqual([1,1]);
     }
 
@@ -240,10 +330,11 @@ test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte volls
 
     await correct.click();
     await submitRemainder(page,original,data.originalId);
-    const notice=page.getByText('Die Änderung wurde gespeichert. Die Ansicht konnte nicht aktualisiert werden.');
-    const retry=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
+    const notice=ledger.getByRole('alert').filter({hasText:'Die angezeigten Bewegungen können veraltet sein.'});
+    const retry=ledger.getByRole('button',{name:'Lagerbewegungen erneut laden',exact:true});
     async function expectPreviousSnapshot() {
       await expect(notice).toBeVisible();
+      await expect(notice).toContainText('Die Änderung wurde gespeichert.');
       await expect(ledger.getByText('2 von '+data.total+' Bewegungen',{exact:true})).toBeVisible();
       await expect(correct).toBeVisible();
       expect(await downloadCsv(page,ledger)).toBe(before);
@@ -268,7 +359,43 @@ test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte volls
     await expect(notice).toBeHidden();
     await expect(ledger.getByText('3 von '+(data.total+1)+' Bewegungen',{exact:true})).toBeVisible();
     await expect(original.getByText('Vollständig korrigiert',{exact:true})).toBeVisible();
+    await expect(original.locator('#bewegung-'+data.originalId)).toBeFocused();
     expect((await downloadCsv(page,ledger)).split(correctionAction)).toHaveLength(3);
+    expect(await data.corrections()).toEqual([1,1]);
+  } finally { await data.cleanup(); }
+});
+
+test('Letzter vollständiger Journalstand übersteht Ansichtswechsel und Serverfehler nach einer Buchung',async({page})=>{
+  const data=await seedMovements();
+  try {
+    await signIn(page);
+    const ledger=await openLedger(page);
+    const original=movementRow(ledger,data.originalId);
+    const correct=original.getByRole('button',{name:'Korrigieren',exact:true});
+    await ledger.getByRole('searchbox',{name:'Lagerbewegungen suchen'}).fill(itemName);
+    await expect(correct).toBeVisible();
+    const before=await downloadCsv(page,ledger);
+    await page.route(isMovementPage,route=>route.fulfill({status:503}));
+    await correct.click();
+    await submitRemainder(page,original,data.originalId);
+    const notice=ledger.getByRole('alert');
+    await expect(notice).toContainText('Die Änderung wurde gespeichert.');
+
+    await project(page,'Büroinstallation Westflügel');
+    const failedReload=page.waitForResponse(response=>isMovementPage(new URL(response.url())) && response.status()===503);
+    await openLedger(page);
+    await failedReload;
+    await expect(notice).toContainText('Die angezeigten Bewegungen können veraltet sein.');
+    await expect(correct).toBeVisible();
+    expect(await downloadCsv(page,ledger)).toBe(before);
+
+    await correct.click();
+    await original.getByLabel('Korrekturmenge').fill('1');
+    await original.getByLabel('Begründung').fill('Musterprüfung eines alten Journalstands');
+    const rejected=page.waitForResponse(response=>response.request().method()==='POST'
+      && new URL(response.url()).pathname===path+'/'+data.originalId+'/corrections');
+    await original.getByRole('button',{name:'Korrektur buchen',exact:true}).click();
+    expect((await rejected).status()).toBe(409);
     expect(await data.corrections()).toEqual([1,1]);
   } finally { await data.cleanup(); }
 });
