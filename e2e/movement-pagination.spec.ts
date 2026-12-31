@@ -360,22 +360,38 @@ test('Korrekturentwurf und gewählte Seite bleiben beim Blättern und beim Neuab
     expect(await data.corrections()).toEqual([1,1]);
   } finally { await data.cleanup(); }
 });
-test('Nach einer Korrektur folgt der Fokus dem Original über die Seitengrenze',async({page})=>{
-  const data=await seedMovements(50);
-  try {
-    await signIn(page);
-    const ledger=await openLedger(page);
-    await ledger.getByRole('combobox',{name:'Lagerort filtern'}).selectOption(data.locationId);
-    const pager=ledger.getByRole('navigation',{name:'Seiten der Lagerbewegungen'});
-    await expect(pager).toHaveCount(0);
-    const original=movementRow(ledger,data.originalId);
-    await original.getByRole('button',{name:'Korrigieren',exact:true}).click();
-    await submitRemainder(page,original,data.originalId);
-    await expect(pager).toContainText('Bewegungen 51–51 von 51');
-    await expect(original.locator('#bewegung-'+data.originalId)).toBeFocused();
-    expect(await data.corrections()).toEqual([1,1]);
-  } finally { await data.cleanup(); }
-});
+for(const keepFilterFocus of [false,true]) {
+  const name=keepFilterFocus?'Ein fokussierter Filter behält bei einem Seitenwechsel seinen Fokus':
+    'Nach einer Korrektur folgt der Fokus dem Original über die Seitengrenze';
+  test(name,async({page})=>{
+    const data=await seedMovements(50);
+    try {
+      await signIn(page);
+      const ledger=await openLedger(page);
+      const filter=ledger.getByRole('combobox',{name:'Lagerort filtern'});
+      await filter.selectOption(data.locationId);
+      const pager=ledger.getByRole('navigation',{name:'Seiten der Lagerbewegungen'});
+      await expect(pager).toHaveCount(0);
+      const original=movementRow(ledger,data.originalId);
+      await original.getByRole('button',{name:'Korrigieren',exact:true}).click();
+      const held=holdRoute();
+      await page.route(isMovementPage,held.resolve,{times:1});
+      await submitRemainder(page,original,data.originalId);
+      const firstPage=await held.request;
+      if(keepFilterFocus) await filter.focus();
+      const response=await firstPage.fetch();
+      await firstPage.fulfill({response});
+      if(keepFilterFocus) {
+        await expect(pager).toContainText('Bewegungen 1–50 von 51');
+        await expect(filter).toBeFocused();
+      } else {
+        await expect(pager).toContainText('Bewegungen 51–51 von 51');
+        await expect(original.locator('#bewegung-'+data.originalId)).toBeFocused();
+      }
+      expect(await data.corrections()).toEqual([1,1]);
+    } finally { await data.cleanup(); }
+  });
+}
 test('Eine abgelehnte ausgeblendete Korrektur zeigt ihren Fehler oberhalb der Tabelle',async({page})=>{
   const data=await seedMovements();
   try {
@@ -414,6 +430,12 @@ test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte volls
     await expect(ledger.getByText('2 von '+data.total+' Bewegungen',{exact:true})).toBeVisible();
     const before=await downloadCsv(page,ledger);
     expect(before.split(correctionAction)).toHaveLength(2);
+    let correctionPosts=0;
+    page.on('request',request=>{
+      if(request.method()==='POST' && new URL(request.url()).pathname===path+'/'+data.originalId+'/corrections') {
+        correctionPosts++;
+      }
+    });
     let answeredPages=0;
     let failure:'http'|'duplicate'='http';
     let firstPage:Movement[]=[];
@@ -466,6 +488,7 @@ test('Fehler und doppelte IDs auf Bewegungsfolgeseiten erhalten die letzte volls
     await expect(original.getByText('Vollständig korrigiert',{exact:true})).toBeVisible();
     await expect(original.locator('#bewegung-'+data.originalId)).toBeFocused();
     expect((await downloadCsv(page,ledger)).split(correctionAction)).toHaveLength(3);
+    expect(correctionPosts).toBe(1);
     expect(await data.corrections()).toEqual([1,1]);
   } finally { await data.cleanup(); }
 });

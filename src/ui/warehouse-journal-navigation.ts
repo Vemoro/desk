@@ -28,12 +28,14 @@ export function useMovementPages(visible:Row[],journal:Row[],opened:string,writi
     const pending=restore.current;
     if(!pending || opened===pending.id || writing || status==='loading') return;
     const anchor=movementAnchor(pending.id);
-    if(choice.current!==pending.choice || (document.activeElement!==document.body && document.activeElement!==anchor)) {
+    const destination=positions.get(pending.id);
+    const userFocus=document.activeElement!==document.body && document.activeElement!==anchor;
+    const userPage=destination!==undefined && choice.current!==pending.choice;
+    if(userFocus || userPage) {
       if(status==='ready') restore.current=undefined;
       return;
     }
 
-    const destination=positions.get(pending.id);
     if(destination!==undefined && destination!==page) {
       setPage(destination);
       return;
