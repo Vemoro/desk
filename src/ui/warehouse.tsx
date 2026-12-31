@@ -18,6 +18,7 @@ import { PhysicalStock, WarehouseMinimum } from './warehouse-minimum';
 import { WarehouseTransfer } from './warehouse-transfer';
 import { TransferMovementAction,TransferMovementDialog,type OpenTransferMovement } from './warehouse-transfer-details';
 import { downloadWarehouseStock } from './warehouse-stock-export';
+import { StockLoadNotice } from './warehouse-stock-read';
 import { OpenCheckouts } from './warehouse-open-checkouts';
 import type { ReservationLookup } from './linked-reservation';
 import type { WarehousePreparationLink } from './warehouse-preparation-link';
@@ -25,6 +26,7 @@ import { useMovementPages } from './warehouse-journal-navigation';
 import { ListPages } from './list-pages';
 
 type WarehouseProps={data:Data;run:Run;accountId:string;preparationLookup?:ReservationLookup<WarehousePreparationLink>};
+type StockReadProps={stockLoad:ScopedRead<Row[]>;inventoryReady:boolean};
 type WarehouseMovementProps=WarehouseProps & {
   initiallyOnlyEnded?:boolean;filters:MovementFilterValues;onFilter:(filters:MovementFilterValues)=>void;
   movementLoad:ScopedRead<Row[]>;savedChange:boolean;
@@ -49,7 +51,7 @@ export function useWarehouseJournal(run:Run,session:number|undefined,enabled:boo
   return {movementLoad,run:runWarehouse,savedChange:revision>(movementLoad.loadedRevision ?? 0)};
 }
 
-export function Warehouse(props:WarehouseMovementProps) {
+export function Warehouse(props:WarehouseMovementProps & StockReadProps) {
   const prepareReturn=useRef<PrepareReturn>(null);
   const bookings=props.data.reservations.filter(row=>row.item_id&&(row.status==='firm'||row.checked_out>0));
   return <>
@@ -62,11 +64,12 @@ export function Warehouse(props:WarehouseMovementProps) {
 
 type Bookings=Data['reservations'];
 
-function WarehouseStock({data,run,accountId,bookings,prepareReturn,preparationLookup}:WarehouseProps & {bookings:Bookings;prepareReturn:React.Ref<PrepareReturn>}) {
+function WarehouseStock({data,run,accountId,bookings,prepareReturn,preparationLookup,stockLoad,inventoryReady}:WarehouseProps & StockReadProps & {bookings:Bookings;prepareReturn:React.Ref<PrepareReturn>}) {
   const addLocation=useRef<HTMLDetailsElement>(null);
   const addItem=useRef<HTMLDetailsElement>(null);
   const receive=useRef<HTMLDetailsElement>(null);
   const stockSearch=useRef<HTMLInputElement>(null);
+  const stockStatusId=useId();
   const [stockQuery,setStockQuery]=useState('');
   const [stockLocation,setStockLocation]=useState('');
   const [onlyAvailable,setOnlyAvailable]=useState(false);
@@ -74,7 +77,7 @@ function WarehouseStock({data,run,accountId,bookings,prepareReturn,preparationLo
   const itemsById=new Map(data.items.map((item)=>[item.id,item]));
   const stockTerm=stockQuery.trim().toLowerCase();
   const stockFilterActive=Boolean(stockTerm || stockLocation || onlyAvailable || onlyBelowMinimum);
-  const visibleStock=data.stock.filter((row)=>{
+  const visibleStock=(stockLoad.value ?? []).filter((row)=>{
     const item=itemsById.get(row.item_id);
     return (!onlyAvailable || row.free>0)
       && (!onlyBelowMinimum || row.below_minimum===true)
@@ -95,6 +98,7 @@ function WarehouseStock({data,run,accountId,bookings,prepareReturn,preparationLo
       <WarehouseMinimum key={accountId} items={data.items} locations={data.locations} run={run} accountId={accountId}/>
       <WarehouseCount key={`count:${accountId}`} data={data} run={run} accountId={accountId}/>
     </div>}>
+    <StockLoadNotice id={stockStatusId} {...stockLoad} inventoryReady={inventoryReady} focusAfterRetry={stockSearch}/>
     <div className="panel-body compact-actions">
       <Expand title="Lagerort anlegen" detailsRef={addLocation}><Form caption="Lagerort speichern" fields={[{name:'name',label:'Lagerort',required:true}]}
         submit={(input)=>run(()=>api('locations','POST',input),'Lagerort angelegt.')}/></Expand>
@@ -129,14 +133,16 @@ function WarehouseStock({data,run,accountId,bookings,prepareReturn,preparationLo
           setStockQuery('');setStockLocation('');setOnlyAvailable(false);setOnlyBelowMinimum(false);stockSearch.current?.focus();
         }}>Filter zurücksetzen</button>
       <div className="form-action">
-        <button type="button" disabled={!visibleStock.length} onClick={()=>downloadWarehouseStock(visibleStock,data)}>
+        <button type="button" disabled={!inventoryReady || stockLoad.status!=='ready' || !visibleStock.length}
+          aria-describedby={inventoryReady && stockLoad.status==='ready'?undefined:stockStatusId}
+          onClick={()=>downloadWarehouseStock(visibleStock,data)}>
           Sichtbaren Bestand als CSV herunterladen
         </button>
       </div>
     </div>
     {visibleStock.length ? <Table numeric={[2,3,4]} headers={['Artikel','Lagerort','Physisch','Reserviert','Frei']} rows={visibleStock.map((row)=>({key:`${row.item_id}/${row.location_id}`,cells:[
       inventoryName(data.items,row.item_id),name(data.locations,row.location_id),<PhysicalStock row={row}/>,row.reserved,<strong>{row.free}</strong>,
-    ]}))}/> : stockFilterActive ? <ListEmpty>Kein Bestand für diese Filter.</ListEmpty>
+    ]}))}/> : !inventoryReady || stockLoad.status!=='ready' ? null : stockFilterActive ? <ListEmpty>Kein Bestand für diese Filter.</ListEmpty>
       : <ListEmpty action={<button type="button" onClick={openNext}>{next.label}</button>}>{next.hint}</ListEmpty>}
     </Panel>
   </>;

@@ -259,7 +259,7 @@ test('Die bestätigte Buchung gibt das erneut geöffnete Formular nach einem Les
     if(route.request().method()==='POST' && response.ok()) writes++;
     await route.fulfill({response});
   });
-  await page.route('**/api/v1/stock',route=>{
+  await page.route('**/api/v1/tasks/kanban',route=>{
     if(writes===1 && !held){
       held=true;
       release(route);

@@ -215,6 +215,7 @@ for(const resource of resources) {
       const refresh=page.getByRole('button',{name:'Ansicht aktualisieren',exact:true});
       await expect(refresh).toBeVisible();
       await expect(cells).toHaveText([data.target.item.name,data.target.location.name,'5','0','5']);
+      await expect(view.stock.getByRole('button',{name:'Sichtbaren Bestand als CSV herunterladen',exact:true})).toBeDisabled();
       await refresh.press('Enter');
       await expect(refresh).toBeHidden();
       await expect(cells).toHaveText([data.target.item.name,data.target.location.name,'6','0','6']);
