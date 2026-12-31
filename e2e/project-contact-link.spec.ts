@@ -137,13 +137,14 @@ test.describe('Kontaktauswahl per Touch',()=>{
 
 test('Eine Haben-Rückmeldung bleibt beim zugehörigen Kontakt',async({page})=>{
   const origin='https://haben.example.test';
+  const desk={name:contactName,email:'zwei@example.test',phone:''};
+  const haben={name:'Kontor aus Haben',email:'kontakt@example.test',phone:''};
   const confirmation=holdRoute();
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
   await page.route('**/api/v1/contacts/second/haben',route=>route.request().postDataJSON().prefer
     ? confirmation.resolve(route)
     : route.fulfill({json:{
-      action:'conflict',haben_id:'muster',origin,desk:{name:contactName,email:'zwei@example.test'},
-      haben:{name:'Kontor aus Haben',email:'kontakt@example.test'},
+      action:'conflict',haben_id:'muster',origin,desk,haben,
     }}));
   const {panel}=await openTarget(page);
   await panel.getByRole('link',{name:contactName,exact:true}).click();
@@ -160,7 +161,8 @@ test('Eine Haben-Rückmeldung bleibt beim zugehörigen Kontakt',async({page})=>{
   await expect(detail.getByText('Abgeglichen mit '+origin,{exact:true})).toBeVisible();
   await detail.getByRole('button',{name:'Haben übernehmen'}).click();
   const request=await confirmation.request;
-  expect(request.request().postDataJSON()).toEqual({prefer:'haben',link_id:'muster',expected_origin:origin});
+  expect(request.request().postDataJSON()).toEqual({prefer:'haben',link_id:'muster',expected_origin:origin,
+    expected_comparison:{desk,haben}});
   await settleResponse(page,request,{action:'pulled'});
   await page.goBack();
   await expect(detail.getByLabel('E-Mail')).toHaveValue('eins@example.test');
@@ -168,12 +170,49 @@ test('Eine Haben-Rückmeldung bleibt beim zugehörigen Kontakt',async({page})=>{
   await expect(detail.getByRole('button',{name:'Haben übernehmen'})).toHaveCount(0);
 });
 
+test('Eine veraltete Haben-Auswahl zeigt neue Werte und wartet auf eine neue Tastaturbestätigung',async({page})=>{
+  const origin='https://haben.example.test';
+  const desk={name:contactName,email:'eins@example.test',phone:''};
+  const haben={name:'Kontor aus Haben',email:'kontakt@example.test',phone:''};
+  const updated={...haben,email:'zentrale@example.test'};
+  const requests:unknown[]=[];
+  await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:true,zammad:false}}));
+  await page.route('**/api/v1/contacts/first/haben',async route=>{
+    const request=route.request().postDataJSON();
+    requests.push(request);
+    if(!request.prefer) return route.fulfill({json:{action:'conflict',haben_id:'muster',origin,desk,haben}});
+    if(requests.length===2) return route.fulfill({json:{
+      action:'conflict',haben_id:'muster',origin,desk,haben:updated,comparison_changed:true,
+    }});
+    return route.fulfill({json:{action:'pushed'}});
+  });
+  const {panel}=await openTarget(page);
+  await panel.getByRole('link',{name:contactName,exact:true}).click();
+  const detail=page.getByRole('region',{name:contactName,exact:true});
+  await detail.getByText('Haben-Kontakt',{exact:true}).press('Enter');
+  await detail.getByRole('button',{name:'Abgleichen',exact:true}).press('Enter');
+  const choose=detail.getByRole('button',{name:'Desk übernehmen',exact:true});
+  await expect(detail.getByRole('cell',{name:haben.email,exact:true})).toBeVisible();
+  await choose.press('Enter');
+  await expect(detail.getByRole('status')).toContainText('inzwischen geändert');
+  await expect(detail.getByRole('cell',{name:updated.email,exact:true})).toBeVisible();
+  expect(requests).toEqual([{},{
+    prefer:'desk',link_id:'muster',expected_origin:origin,expected_comparison:{desk,haben},
+  }]);
+  await expect(choose).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(detail.getByRole('status')).toHaveText('Abgleich abgeschlossen.');
+  expect(requests[2]).toEqual({
+    prefer:'desk',link_id:'muster',expected_origin:origin,expected_comparison:{desk,haben:updated},
+  });
+});
+
 for(const returnToFirst of [false,true]) test(returnToFirst
   ? 'Browser-Zurück zeigt den noch ausstehenden Haben-Konflikt des ersten Kontakts'
   : 'Verspätete Haben-Rückmeldung lässt den Konflikt des geöffneten Kontakts stehen',async({page})=>{
   const conflict=(email:string)=>({
-    action:'conflict',haben_id:'muster',desk:{name:contactName,email},
-    haben:{name:'Kontor aus Haben',email:'kontakt@example.test'},
+    action:'conflict',haben_id:'muster',origin:'https://haben.example.test',desk:{name:contactName,email,phone:''},
+    haben:{name:'Kontor aus Haben',email:'kontakt@example.test',phone:''},
   });
   const firstPending=holdRoute();
   const secondPending=holdRoute();

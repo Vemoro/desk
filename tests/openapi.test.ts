@@ -335,7 +335,17 @@ test('OpenAPI verlangt die angezeigte Haben-Adresse bei einer Konfliktentscheidu
   expect(input({})).toBe(true);
   expect(input({prefer:'desk'})).toBe(false);
   expect(input({prefer:'desk',expected_origin:origin})).toBe(true);
+  const link_id=crypto.randomUUID();
+  const expected_comparison={desk:fields,haben:fields};
+  const confirmed={link_id,prefer:'haben',expected_origin:origin,expected_comparison};
+  expect(input(confirmed)).toBe(true);
+  expect(input({...confirmed,link_id:undefined})).toBe(false);
+  expect(input({...confirmed,prefer:undefined})).toBe(false);
+  expect(input({...confirmed,expected_origin:undefined})).toBe(false);
+  expect(input({...confirmed,expected_comparison:{desk:fields}})).toBe(false);
+  expect(input({...confirmed,expected_comparison:{...expected_comparison,haben:{...fields,unknown:true}}})).toBe(false);
   expect(response({action:'conflict',haben_id:crypto.randomUUID(),origin,desk:fields,haben:fields})).toBe(true);
+  expect(response({action:'conflict',haben_id:link_id,origin,desk:fields,haben:fields,comparison_changed:true})).toBe(true);
   expect(response({action:'conflict',haben_id:crypto.randomUUID(),desk:fields,haben:fields})).toBe(false);
 });
 

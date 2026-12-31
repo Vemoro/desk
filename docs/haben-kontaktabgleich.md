@@ -69,7 +69,11 @@ Die Vorschau enthält interne IDs und bleibt bei der Administration.
 - **Verknüpften Kontakt abgleichen.** Desk vergleicht die drei Felder auf beiden Seiten mit dem zuletzt bestätigten gemeinsamen Stand. Hat nur eine Seite Änderungen, übernimmt Desk deren Stand. Haben beide Seiten unterschiedliche Änderungen, wählt das Team **Desk übernehmen** oder **Haben übernehmen**. Die Auswahl gilt für die drei gemeinsamen Felder zusammen. Gleiche Werte benötigen keine Änderung in Haben.
 - **Archivierte oder fehlende Haben-Kontakte.** Desk behält den lokalen Kontakt und seine Zuordnungen. Ein archivierter Kontakt wird beim Einzelabgleich abgewiesen. Wenn Haben einen verknüpften Kontakt nicht mehr findet, zeigt Desk den Fehler zur bestehenden Zuordnung.
 
+Ändert sich einer der angezeigten Stände vor deiner Auswahl, zeigt Desk den aktualisierten Vergleich. Prüfe beide Seiten und wähle erneut **Desk übernehmen** oder **Haben übernehmen**. Die alte Auswahl übernimmt keine Felder.
+
 API-Aufrufer verwenden bei einer Konfliktentscheidung mit `prefer` die in der Konfliktantwort gelieferte Adresse `origin` unverändert als `expected_origin`. Ohne dieses Feld lehnt Desk die Eingabe ab. Stimmt die Adresse inzwischen nicht mehr, antwortet Desk mit HTTP 409. Lade dann den Kontaktvergleich erneut.
+
+Für dieselbe Prüfung wie in der Oberfläche übergib `haben_id` als `link_id` und beide vollständigen Feldstände aus dem Vergleich als `expected_comparison` mit `desk` und `haben`. Beide enthalten `name`, `email` und `phone`. Bei einem inzwischen geänderten Stand antwortet Desk mit `action: "conflict"`, `comparison_changed: true` und den aktuell gelesenen Werten. Entscheide erneut anhand dieser Werte. Bei einer vorbereiteten Erstverknüpfung kann die bestätigte Haben-ID dabei bereits gespeichert sein. Bestehende Aufrufe ohne `expected_comparison` behalten ihren bisherigen Vertrag.
 
 ## Nach Fehlern wiederholen
 

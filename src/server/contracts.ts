@@ -310,16 +310,23 @@ export const costAssignment = z.strictObject({
 });
 export const habenOfferInput = z.strictObject({ id });
 const habenOrigin=z.url().max(500);
-export const habenContactInput = z.union([
-  z.strictObject({link_id:id.optional(),prefer:z.never().optional(),expected_origin:z.never().optional()}),
-  z.strictObject({link_id:id.optional(),prefer:z.enum(['desk','haben']),expected_origin:habenOrigin}),
-]);
 const habenContactFields=z.strictObject({name:z.string(), email:z.string(), phone:z.string()});
+const habenComparison=z.strictObject({desk:habenContactFields,haben:habenContactFields});
+const habenContactPreference={prefer:z.enum(['desk','haben']),expected_origin:habenOrigin};
+export const habenContactInput = z.union([
+  z.strictObject({link_id:id.optional(),prefer:z.never().optional(),expected_origin:z.never().optional(),expected_comparison:z.never().optional()}),
+  z.strictObject({link_id:id.optional(),...habenContactPreference,expected_comparison:z.never().optional()}),
+  z.strictObject({link_id:id,...habenContactPreference,expected_comparison:habenComparison
+    .describe('Beide vollständigen Feldstände aus dem zuletzt angezeigten Kontaktvergleich.')}),
+]);
 export const habenContactResponse = z.union([
   z.strictObject({action:z.enum(['exported','linked','pulled','pushed'])}),
   z.strictObject({action:z.literal('error'),message:z.string()}),
-  z.strictObject({action:z.literal('conflict'),haben_id:id,origin:habenOrigin,desk:habenContactFields,haben:habenContactFields}),
+  habenComparison.extend({action:z.literal('conflict'),haben_id:id,origin:habenOrigin,
+    comparison_changed:z.literal(true).optional().describe('Der bestätigte Vergleich war veraltet. Desk hat keine Kontaktfelder übernommen.')}),
 ]);
+export type HabenContactRequest=z.infer<typeof habenContactInput>;
+export type HabenContactResult=z.infer<typeof habenContactResponse>;
 export const zammadRecordId = z.number().int().positive();
 export const ticketId = zammadRecordId.max(2_147_483_647);
 export const zammadRevision = z.uuid();
