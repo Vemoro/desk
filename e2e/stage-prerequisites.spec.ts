@@ -71,7 +71,7 @@ test('Fehlende Referenzen sperren nur den betreffenden Projektübergang bis zum 
     new URL(response.url()).pathname===path+'/stage' && response.request().method()==='PATCH');
   await page.keyboard.press('Enter');
   const conflict=await rejected;
-  expect(conflict.request().postDataJSON()).toEqual({stage:'complete'});
+  expect(conflict.request().postDataJSON()).toEqual({stage:'complete',expected_stage:'running'});
   expect(conflict.status()).toBe(409);
   await expect(dialog.getByRole('alert')).toHaveText('Zuerst eine Rechnungsreferenz erfassen.');
   await expect(page.getByText('Projektstatus: Abgerechnet.',{exact:true})).toHaveCount(0);
@@ -89,7 +89,7 @@ test('Fehlende Referenzen sperren nur den betreffenden Projektübergang bis zum 
   const confirmed=page.waitForResponse(response=>
     new URL(response.url()).pathname===path+'/stage' && response.request().method()==='PATCH');
   await page.keyboard.press('Enter');
-  expect((await confirmed).request().postDataJSON()).toEqual({stage:'complete'});
+  expect((await confirmed).request().postDataJSON()).toEqual({stage:'complete',expected_stage:'running'});
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('status').getByText('Projektstatus: Abgerechnet.')).toBeVisible();
   expect(await (await page.request.get(path)).json()).toMatchObject({stage:'complete',offer_ref:'ANG-22',invoice_ref:'RE-22'});

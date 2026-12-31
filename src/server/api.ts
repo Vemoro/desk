@@ -5,10 +5,10 @@ import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
 import { accountAccessInput, changeAccountAccess, withAccountAccess } from './accounts';
-import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadCreateInput, zammadMessage } from './contracts';
+import { schemas, id, planningRange, planningResponse, projectHistoryResponse, projectResponse, projectStage, projectStageConflictResponse, reservationInput, reservationStatus, costBatch, costAssignment, costAssignmentConflictResponse, projectCostInput, manualCostInput, habenOfferInput, habenContactInput, zammadCreateInput, zammadMessage } from './contracts';
 import { zammadConversationResponse, zammadNoteInput, zammadRevision, zammadTicketCreationStatus, zammadTicketLinkInput, zammadTicketResponse, zammadUnlinkInput } from './contracts';
 import { kanbanMove, kanbanMoveConflictResponse, kanbanMoveResponse, kanbanTaskResponse, taskFieldConflictResponse, taskPatch, taskResponse } from './contracts';
-import { assignCost, changeStage, controlling, CostAssignmentConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
+import { assignCost, changeStage, controlling, CostAssignmentConflict, ProjectStageConflict, createContact, createTask, getCore, getProject, importCosts, listCore, listCosts, saveCore, saveManualCost, type Collection } from './core';
 import { lineProjectFilter,listCursor,listWithCursor,readListCursor } from './api-list';
 import { createProjectWithPreparation } from './project-preparation';
 import { projectCreationInput,projectPreparationConflict } from './project-preparation-contract';
@@ -138,7 +138,9 @@ operations.push({ method:'DELETE', path:'/tokens/{id}', summary:'API-Token wider
   requireAdmin(actor);
   return required(await first(db,'DELETE FROM api_tokens WHERE id=$1 RETURNING id',[path[1]]));
 }});
-action('PATCH','/projects/{id}/stage','Projektstatus ändern',projectStage,({actor,path},input)=>changeStage(path[1],input.stage,actor.id));
+action('PATCH','/projects/{id}/stage','Projektstatus ändern',projectStage,({actor,path},input)=>
+  changeStage(path[1],input.stage,actor.id,input.expected_stage),
+  {conflictResponse:projectStageConflictResponse.or(z.strictObject({error:z.string()}))});
 get('/tasks/kanban','Aufgaben mit Kanban-Positionen aus einem Datenstand laden',()=>listKanbanTasks(),{response:z.array(kanbanTaskResponse)});
 action('PATCH','/projects/{id}/kanban/{taskId}','Kanban-Karte vor eine Zielkarte oder ans Spaltenende verschieben',kanbanMove,
   ({path},input)=>moveKanbanTask(path[1],path[3],input.status,input.before_task_id,input.expected_status),
@@ -325,6 +327,9 @@ export async function handle(request: Request) {
     },error.status);
     if(error instanceof ContactFieldConflict || error instanceof TaskFieldConflict || error instanceof ProjectFieldConflict) return json({
       error:error.message,code:error.code,current_fields:error.currentFields,
+    },error.status);
+    if(error instanceof ProjectStageConflict) return json({
+      error:error.message,code:error.code,current_stage:error.currentStage,
     },error.status);
     if(error instanceof ReservationBatchConflict) return json({
       error:error.message,code:error.code,reservation_id:error.reservationId,reason:error.reason,

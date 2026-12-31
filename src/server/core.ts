@@ -3,7 +3,7 @@ import { missingStageReference } from '../project-references';
 import { db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { requireAvailableAssignee } from './accounts';
-import { schemas, type CheckedCostEntry, type CostAssignmentState, type CostEntry, type CostImportDocument, type CostImportKey, type projectCostInput, type projectStage, type stages, type TaskStatus } from './contracts';
+import { schemas, type CheckedCostEntry, type CostAssignmentState, type CostEntry, type CostImportDocument, type CostImportKey, type projectCostInput, type stages, type TaskStatus } from './contracts';
 import { appendKanbanPosition, lockKanban, setKanbanPosition } from './kanban-order';
 import { recordStage, releaseProjectReservations } from './project-history';
 import { writeCreationOnce,type CreateWriteRequest } from './create-write';
@@ -218,11 +218,18 @@ export async function lockPlanning(query: Query,mode:'exclusive'|'shared'='exclu
   await query.unsafe(mode==='shared'?'SELECT pg_advisory_xact_lock_shared(61274)':'SELECT pg_advisory_xact_lock(61274)');
 }
 
-export async function changeStage(id: string, stage: z.infer<typeof projectStage>['stage'], actorId?: string) {
+export class ProjectStageConflict extends DeskError {
+  constructor(public readonly currentStage:Stage) {
+    super(409,'Der Projektstatus hat sich inzwischen geändert.','project_stage_conflict');
+  }
+}
+
+export async function changeStage(id:string,stage:Stage,actorId?:string,expectedStage?:Stage) {
   return db.begin(async (transaction) => {
     await lockPlanning(transaction);
     const existing = await getProject(id, transaction);
     if (stage === existing.stage) return existing;
+    if (expectedStage!==undefined && existing.stage!==expectedStage) throw new ProjectStageConflict(existing.stage);
     if (!transitions[existing.stage].includes(stage)) throw new DeskError(409, 'Dieser Projektstatus folgt auf eine andere Phase.');
     const reference=missingStageReference(stage,existing);
     if(reference) throw new DeskError(409, `Zuerst eine ${reference} erfassen.`);
