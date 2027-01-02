@@ -44,8 +44,7 @@ export function Desk() {
   const {section,detailId,view,cardLink,reservationLink,warehouseLink,warehouseOnlyEnded,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
-  const costProjectId=project && view==='finance' ? project.id : undefined;
-  const {costLoad,costCount}=useDeskCosts(costProjectId,section,person ? session : undefined,requestedRead,endSession);
+  const {costLoad,costCount}=useDeskCosts(view==='finance' ? project?.id : undefined,section,person ? session : undefined,requestedRead,endSession);
   const calculationAccess={session,endSession};
   const {lineLoad,runCalculation}=useProjectCalculation(project?.id,person ? calculationAccess : undefined,view==='planning' || view==='finance',run);
   const journal=useWarehouseJournal(run,person ? session : undefined,section==='warehouse',endSession);
