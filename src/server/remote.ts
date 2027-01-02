@@ -24,7 +24,7 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
 
 export function habenCostIntegration() {
   const { HABEN_URL: base, HABEN_COSTS_TOKEN: token } = process.env;
-  if (!base || !token) throw new DeskError(503, 'Haben-Ist-Kosten sind nicht eingerichtet. Prüfe HABEN_URL und HABEN_COSTS_TOKEN.');
+  if (!base?.trim() || !token?.trim()) throw new DeskError(503, 'Haben-Ist-Kosten sind nicht eingerichtet. Prüfe HABEN_URL und HABEN_COSTS_TOKEN.');
   return remoteClient('HABEN', base, token);
 }
 
@@ -79,7 +79,7 @@ function remoteClient(service: 'HABEN' | 'ZAMMAD', base: string, token: string) 
 export function integrationStatus() {
   return {
     haben: Boolean(process.env.HABEN_URL && process.env.HABEN_TOKEN),
-    habenCosts: Boolean(process.env.HABEN_URL && process.env.HABEN_COSTS_TOKEN
+    habenCosts: Boolean(process.env.HABEN_URL?.trim() && process.env.HABEN_COSTS_TOKEN?.trim()
       && ['kost1', 'kost2'].includes(process.env.HABEN_COSTS_DIMENSION ?? '')),
     zammad: Boolean(process.env.ZAMMAD_URL && process.env.ZAMMAD_TOKEN),
   };

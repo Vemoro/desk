@@ -25,9 +25,9 @@ function check(headers:Record<string,string>) {
     headers:{Origin:origin,'Content-Type':'application/json',...headers},body:'{}'}));
 }
 
-async function withHaben(fetch:(request:Request)=>Response,run:(habenOrigin:string)=>Promise<void>) {
+async function withHaben(fetch:(request:Request)=>Response|Promise<Response>,run:(habenOrigin:string)=>Promise<void>) {
   const config=settings.map(key=>[key,process.env[key]] as const);
-  const service=Bun.serve({hostname:'127.0.0.1',port:0,fetch});
+  const service=Bun.serve({hostname:'127.0.0.1',port:0,idleTimeout:20,fetch});
   Object.assign(process.env,{HABEN_URL:service.url.origin,HABEN_TOKEN:'kontakt-token',
     HABEN_COSTS_TOKEN:remoteToken,HABEN_COSTS_DIMENSION:'kost2'});
   try {
@@ -108,14 +108,49 @@ test('Ist-Kosten-Check meldet Konfiguration, Rechte und ungültige Antworten ohn
       expect(body).not.toContain(remoteToken);
     }
     expect(calls).toBe(8);
+    const validOrigin=process.env.HABEN_URL;
+    process.env.HABEN_URL=validOrigin+'/unerwarteter-pfad';
+    const base=await check({Cookie:admin.cookie});
+    expect(base.status).toBe(503);
+    expect(await base.text()).toContain('HABEN_URL');
+    process.env.HABEN_URL=validOrigin;
     process.env.HABEN_COSTS_DIMENSION='falsch';
     const dimension=await check({Cookie:admin.cookie});
     expect(dimension.status).toBe(503);
     expect(await dimension.text()).toContain('HABEN_COSTS_DIMENSION');
-    delete process.env.HABEN_COSTS_TOKEN;
-    const token=await check({Cookie:admin.cookie});
-    expect(token.status).toBe(503);
-    expect(await token.text()).toContain('HABEN_COSTS_TOKEN');
+    process.env.HABEN_COSTS_DIMENSION='kost2';
+    for (const tokenValue of [undefined,'   ']) {
+      if(tokenValue===undefined) delete process.env.HABEN_COSTS_TOKEN;
+      else process.env.HABEN_COSTS_TOKEN=tokenValue;
+      const token=await check({Cookie:admin.cookie});
+      expect(token.status).toBe(503);
+      expect(await token.text()).toContain('HABEN_COSTS_TOKEN');
+    }
     expect(calls).toBe(8);
   });
 });
+
+test('Ist-Kosten-Check beendet einen zu langsamen Abruf ohne Rohantwort',async()=>{
+  const admin=await person('admin');
+  let calls=0;
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  await withHaben(()=>{
+    calls++;
+    return new Promise(resolve=>{
+      timer=setTimeout(()=>resolve(Response.json({secret:remoteToken})),14_000);
+    });
+  },async()=>{
+    try {
+      const started=performance.now();
+      const response=await check({Cookie:admin.cookie});
+      expect(performance.now()-started).toBeGreaterThanOrEqual(11_000);
+      expect(response.status).toBe(502);
+      const body=await response.text();
+      expect(body).toContain('Erreichbarkeit');
+      expect(body).not.toContain(remoteToken);
+      expect(calls).toBe(1);
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+},17_000);
