@@ -1,5 +1,5 @@
 import { expect,test,type Page } from '@playwright/test';
-import { project,signIn } from './session';
+import { project,signIn,suppressSessionSignals } from './session';
 
 const path='/api/v1/tasks';
 const projectName='Büroinstallation Westflügel';
@@ -82,6 +82,7 @@ async function logout(page:Page) {
 }
 
 test('Ein Kontowechsel im zweiten Tab legt keine Karte unter dem neuen Konto an',async({context,page})=>{
+  await suppressSessionSignals(page);
   await signIn(page);
   await openKanban(page);
   const saved=await loseSavedResponse(page);

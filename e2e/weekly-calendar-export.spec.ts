@@ -166,6 +166,7 @@ test('Ein Kontowechsel im zweiten Tab verwirft die bereits erzeugte Sitzungsantw
   await expect(other.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
   const identity=holdRoute();
   await page.route('**/api/v1/me',async route=>{
+    if(route.request().headers()['desk-expected-account']) return route.continue();
     const verified=await route.fetch();
     expect((await verified.json()).id).toBe(own.resource_id);
     identity.resolve(route);

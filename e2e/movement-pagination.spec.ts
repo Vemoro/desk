@@ -209,7 +209,6 @@ test('Kontowechsel außerhalb des Projektlagers beendet die vorherige Sitzung vo
   const other=await context.newPage();
   try {
     await switchAccount(other);
-    await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Projektlager',exact:true}).click();
     await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toBeVisible();
     expect(requests).toEqual([]);
   } finally { await other.close(); }

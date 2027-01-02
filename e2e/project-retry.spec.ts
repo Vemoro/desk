@@ -1,5 +1,5 @@
 import { expect,test,type Page } from '@playwright/test';
-import { chooseObject,signIn } from './session';
+import { chooseObject,signIn,suppressSessionSignals } from './session';
 
 const contact='Kontor West';
 const due='2026-12-18';
@@ -154,6 +154,7 @@ test('Projektanlage lässt nach einem Konflikt bei der Wiederholung einen bewuss
 });
 
 test('Erster Projektentwurf bleibt nach einem Kontowechsel im zweiten Tab bearbeitbar',async({page,context})=>{
+  await suppressSessionSignals(page);
   const name=`Muster Erstentwurf ${crypto.randomUUID()}`;
   await signIn(page);
   await fillForm(page,name);
@@ -180,6 +181,7 @@ test('Erster Projektentwurf bleibt nach einem Kontowechsel im zweiten Tab bearbe
 });
 
 test('Projektwiederholung behält Schlüssel und Projekt-ID beim Kontowechsel im zweiten Tab',async({page,context})=>{
+  await suppressSessionSignals(page);
   const name=`Muster Wiederholung ${crypto.randomUUID()}`;
   const retry=page.getByRole('button',{name:'Letzten Vorgang erneut senden',exact:true});
   let key:string|undefined;

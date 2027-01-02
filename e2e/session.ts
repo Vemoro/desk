@@ -15,6 +15,16 @@ export async function settleResponse(page:Page,route:Route,json:unknown,status=2
   await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
 }
 
+// Exercise server-side account guards when an already open tab received no session signals.
+export async function suppressSessionSignals(page:Page) {
+  await page.addInitScript(()=>{
+    window.addEventListener('storage',event=>{
+      if(event.key==='desk-session-change') event.stopImmediatePropagation();
+    },true);
+    document.addEventListener('visibilitychange',event=>event.stopImmediatePropagation(),true);
+  });
+}
+
 export async function signIn(page:Page,email='mira@example.test') {
   const password=process.env.DESK_DEMO_PASSWORD;
   if(!password) throw new Error('DESK_DEMO_PASSWORD fehlt.');
