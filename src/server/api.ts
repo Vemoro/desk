@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { expectedAccountHeader, requestKeyHeader } from '../write-headers';
+import { accountChangedCode, expectedAccountHeader, requestKeyHeader } from '../write-headers';
 import { calculationLineListEntry, contactListEntry, habenContactResponse, projectActivityResponse, projectTimelineResponse, reservationListResponse, reservationMovementHistory, reservationPeriodInput, reservationPeriodResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
@@ -65,7 +65,7 @@ const movementCursor=listCursor.describe(
   'Optionale Fortsetzung nach Buchungszeitpunkt absteigend und ID aufsteigend. Mit start beginnen, dann die letzte Bewegungs-ID als cursor senden. offset muss 0 bleiben. Unbekannte Bewegungs-IDs ergeben HTTP 400.',
 );
 
-function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'|'notFound'|'upstreamFailureResponse'> = {}) {
+function get(path: string, summary: string, run: (context: Context) => Promise<unknown>, options: Pick<Operation,'adminSession'|'pageOrder'|'response'|'fileResponse'|'queryParameters'|'notFound'|'upstreamFailureResponse'|'expectAccount'> = {}) {
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
@@ -84,6 +84,7 @@ for (const name of Object.keys(schemas) as Collection[]) {
     response:listEntry ? z.array(listEntry) : undefined,
     queryParameters:name==='lines' ? {cursor:listCursor,project_id:lineProjectFilter} : supportsCursor ? {cursor:listCursor} : undefined,
     notFound:name==='lines' ? 'Projekt nicht gefunden.' : undefined,
+    expectAccount:supportsCursor && name!=='lines',
   });
   get(`${path}/{id}`,'Eintrag lesen',({path})=>getCore(name,path[1]),{response});
   if(name!=='projects' && name!=='contacts' && name!=='tasks' && name!=='lines') action('POST',path,'Eintrag anlegen',schema,(context,input)=>saveCore(name,input));
@@ -116,7 +117,7 @@ action('POST','/lines/{id}/remove','Bestätigten Stand einer Kalkulationspositio
     expectAccount:true,successStatus:200,response:z.strictObject({id}),
     conflictResponse:calculationRemovalConflictResponse,notFound:'Die Position wurde nicht gefunden.',
   });
-get('/me','Aktuelles Konto',async ({actor})=>actor);
+get('/me','Aktuelles Konto',async ({actor})=>actor,{expectAccount:true});
 action('PATCH','/me/password','Eigenes Passwort ändern',passwordChangeInput,
   ({actor,sessionId,query},input)=>{
     if (!sessionId) throw new DeskError(403,'Eine Browsersitzung ist erforderlich.');
@@ -124,7 +125,7 @@ action('PATCH','/me/password','Eigenes Passwort ändern',passwordChangeInput,
   },{browserSession:true,accountAccess:'exclusive'});
 export type IntegrationRouteRegistration = { get: typeof get; action: typeof action };
 registerIntegrationRoutes({ get, action });
-get('/users','Team auflisten',()=>rows(db,'SELECT id,name,role,blocked FROM users ORDER BY name,id'));
+get('/users','Team auflisten',()=>rows(db,'SELECT id,name,role,blocked FROM users ORDER BY name,id'),{expectAccount:true});
 action('POST','/users','Teamkonto anlegen',accountInput,({actor},input)=>{
   requireAdmin(actor);
   return createAccount(input);
@@ -146,7 +147,7 @@ operations.push({ method:'DELETE', path:'/tokens/{id}', summary:'API-Token wider
 action('PATCH','/projects/{id}/stage','Projektstatus ändern',projectStage,({actor,path},input)=>
   changeStage(path[1],input.stage,actor.id,input.expected_stage),
   {conflictResponse:projectStageConflictResponse.or(z.strictObject({error:z.string()}))});
-get('/tasks/kanban','Aufgaben mit Kanban-Positionen aus einem Datenstand laden',()=>listKanbanTasks(),{response:z.array(kanbanTaskResponse)});
+get('/tasks/kanban','Aufgaben mit Kanban-Positionen aus einem Datenstand laden',()=>listKanbanTasks(),{response:z.array(kanbanTaskResponse),expectAccount:true});
 action('PATCH','/projects/{id}/kanban/{taskId}','Kanban-Karte vor eine Zielkarte oder ans Spaltenende verschieben',kanbanMove,
   ({path},input)=>moveKanbanTask(path[1],path[3],input.status,input.before_task_id,input.expected_status),
   {response:kanbanMoveResponse,conflictResponse:kanbanMoveConflictResponse});
@@ -187,7 +188,7 @@ get('/reservations','Reservierungen auflisten',context=>listReservations(context
   reservationMovementHistory.parse(context.searchParams.get('include') ?? undefined)==='movement-history'),{
   pageOrder:'Startzeit, bei gleichem Start Personal vor Geräten und Material, ID ohne cursor',
   queryParameters:{cursor:listCursor,include:reservationMovementHistory},
-  response:reservationListResponse,
+  response:reservationListResponse,expectAccount:true,
 });
 get('/planning/reservations','Offene Reservierungen im Zeitfenster lesen',context=>{
   const {searchParams,limit,offset}=context;
@@ -289,7 +290,8 @@ export async function handle(request: Request) {
       if (!route) throw new DeskError(404,'API-Endpunkt nicht gefunden.');
       const expectedAccount=route.expectAccount ? request.headers.get(expectedAccountHeader) : null;
       if(expectedAccount!==null && id.parse(expectedAccount).toLowerCase()!==actor.id) {
-        throw new DeskError(403,'Das angemeldete Konto hat gewechselt. Melde dich mit dem ursprünglichen Konto an.');
+        throw new DeskError(403,'Das angemeldete Konto hat gewechselt. Melde dich mit dem ursprünglichen Konto an.',
+          request.method==='GET' ? accountChangedCode : undefined);
       }
       const pagination = pageSchema.parse(Object.fromEntries(url.searchParams));
       const requestKey=route.keyed ? requestKeySchema.parse(request.headers.get(requestKeyHeader) ?? undefined) : undefined;

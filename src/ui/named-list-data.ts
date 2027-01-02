@@ -14,8 +14,8 @@ function compareNames(left:NamedRow,right:NamedRow) {
   return nameOrder.compare(left.name,right.name) || left.id.localeCompare(right.id,'de-DE');
 }
 
-export async function loadNamedList(resource:'contacts'|'projects'|'items'|'locations') {
-  return (await loadCursorList<NamedRow>(resource,listLabels[resource])).sort(compareNames);
+export async function loadNamedList(resource:'contacts'|'projects'|'items'|'locations',expectedAccount?:string) {
+  return (await loadCursorList<NamedRow>(resource,listLabels[resource],undefined,'id',undefined,expectedAccount)).sort(compareNames);
 }
 
 export async function loadCalculationLines(projectId:string,signal:AbortSignal) {

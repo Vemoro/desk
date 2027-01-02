@@ -10,6 +10,6 @@ function compareReservations(left:Reservation,right:Reservation) {
     || left.id.localeCompare(right.id,'en');
 }
 
-export async function loadReservations() {
-  return (await loadCursorList<Reservation>('reservations','Reservierungen',{include:'movement-history'})).sort(compareReservations);
+export async function loadReservations(expectedAccount?:string) {
+  return (await loadCursorList<Reservation>('reservations','Reservierungen',{include:'movement-history'},'id',undefined,expectedAccount)).sort(compareReservations);
 }

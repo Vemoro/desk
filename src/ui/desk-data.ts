@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { api, ApiError, type Row } from './client';
-import { recordBrowserSessionChange } from './browser-session';
+import { accountChangedCode } from '../write-headers';
+import { observeBrowserSessionChanges, recordBrowserSessionChange } from './browser-session';
 import { loadNamedList } from './named-list-data';
 import { loadReservations } from './reservation-list-data';
 import type { Data } from './projects';
@@ -11,21 +12,25 @@ import { noWrite, type Run } from './widgets';
 const collections = ['contacts','projects','tasks','users','reservations','locations','items'] as const;
 const initialData=Object.fromEntries(collections.map((key)=>[key,[]])) as unknown as Data;
 
-function loadCollection(collection:typeof collections[number]) {
-  if(collection==='reservations') return loadReservations();
-  if(collection==='tasks') return api<Row[]>('tasks/kanban');
-  if(collection==='users') return api<Row[]>(collection);
-  return loadNamedList(collection);
+function loadCollection(collection:typeof collections[number],expectedAccount?:string) {
+  if(collection==='reservations') return loadReservations(expectedAccount);
+  if(collection==='tasks' || collection==='users') return api<Row[]>(
+    collection==='tasks' ? 'tasks/kanban' : collection,'GET',undefined,undefined,expectedAccount);
+  return loadNamedList(collection,expectedAccount);
 }
 
-async function loadDeskCollections() {
-  const [integrations,...result]=await Promise.all([api('integrations'),...collections.map(loadCollection)]);
+async function loadDeskCollections(expectedAccount?:string) {
+  const [integrations,...result]=await Promise.all([
+    api('integrations','GET',undefined,undefined,expectedAccount),
+    ...collections.map(collection=>loadCollection(collection,expectedAccount)),
+  ]);
   const data=Object.fromEntries(collections.map((key,index)=>[key,result[index]])) as unknown as Data;
   return {data,integrations};
 }
 
 export function useDeskData(resetUi:()=>void) {
   const [person,setPerson]=useState<Person|null>();
+  const [startup,setStartup]=useState<StartupFailure>();
   const [snapshot,setSnapshot]=useState({data:initialData,version:0,requestedRead:0,appliedRead:0,failedRead:0});
   const visibleProjects=useRef<Row[]>([]);
   const [flags,setFlags]=useState({haben:false,habenCosts:false,zammad:false});
@@ -38,17 +43,20 @@ export function useDeskData(resetUi:()=>void) {
   const sessionVersion=useRef(0);
   const signInPending=useRef(false);
   const logoutPending=useRef(false);
+  const startupPending=useRef<number|undefined>(undefined);
   const confirmationRequests=useRef(new Map<string,Promise<boolean>>());
   const projectFieldRequests=useRef(new Map<string,Promise<void>>());
 
-  async function load(session:number) {
+  async function load(session:number,startupContext?:StartupContext) {
     if(session!==sessionVersion.current) return false;
     const request=++loadVersion.current;
     setSnapshot(previous=>({...previous,requestedRead:request}));
     const saved=savedVersion.current;
-    const isCurrent=()=>session===sessionVersion.current && request===loadVersion.current && saved===savedVersion.current;
+    const isCurrent=()=>session===sessionVersion.current && request===loadVersion.current && saved===savedVersion.current && (startupContext?.canApply() ?? true);
     try {
-      const {data,integrations}=await loadDeskCollections();
+      const {data,integrations}=await loadDeskCollections(startupContext?.accountId);
+      if(!isCurrent()) return false;
+      if(startupContext) await api<Person>('me','GET',undefined,undefined,startupContext.accountId);
       if(!isCurrent()) return false;
       setFlags(integrations);
       visibleProjects.current=data.projects;
@@ -71,6 +79,7 @@ export function useDeskData(resetUi:()=>void) {
     visibleProjects.current=[];
     displayedSavedVersion.current=savedVersion.current;
     setPerson(null);
+    setStartup(undefined);
     setSnapshot({data:initialData,version:savedVersion.current,requestedRead:0,appliedRead:0,failedRead:0});
     resetUi();
     setFlags({haben:false,habenCosts:false,zammad:false});
@@ -106,13 +115,18 @@ export function useDeskData(resetUi:()=>void) {
       setSnapshot(previous=>({...previous,data:{...previous.data,projects}}));
     },
   );
-  const {signIn,logout,restore}=deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice});
+  const {signIn,logout,restore,retryStartup}=deskAuthentication({
+    sessionVersion,signInPending,logoutPending,startupPending,startup,setStartup,load,endSession,setPerson,setNotice,
+  });
   useEffect(()=>{void restore();},[]);
+  const startupRetry=startup?.session===sessionVersion.current ? {pending:startup.pending,retry:retryStartup} : undefined;
   return {person,data:snapshot.data,dataVersion:snapshot.version,requestedRead:snapshot.requestedRead,appliedRead:snapshot.appliedRead,failedRead:snapshot.failedRead,session:sessionVersion.current,flags,notice,setNotice,refreshRequired,refreshing,
-    confirmationRequests,signIn,logout,endSession,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
+    confirmationRequests,signIn,logout,endSession,startupRetry,retryRefresh:deskRefresh(sessionVersion,setRefreshing,refreshSavedData),loadLinkedReservation:()=>refreshSavedData(sessionVersion.current,'reservation'),run,writeFieldsForProject};
 }
 
 type LoadDeskData = (session:number)=>Promise<boolean>;
+type StartupFailure = {person:Person;session:number;pending:boolean};
+type StartupContext = {accountId:string;canApply:()=>boolean};
 type DeskNotice = {message:string;error:boolean};
 
 function deskAction({sessionVersion,savedVersion,displayedSavedVersion,load,refreshSavedData,endSession,setNotice}:{
@@ -160,10 +174,59 @@ function deskRefresh(sessionVersion:RefObject<number>,setRefreshing:(refreshing:
   }
 }
 
-function deskAuthentication({sessionVersion,signInPending,logoutPending,load,endSession,setPerson,setNotice}:{
+type DeskAuthenticationOptions = {
   sessionVersion:RefObject<number>; signInPending:RefObject<boolean>; logoutPending:RefObject<boolean>;
-  load:LoadDeskData; endSession:()=>void; setPerson:(person:Person)=>void; setNotice:(notice:DeskNotice)=>void;
-}) {
+  startupPending:RefObject<number|undefined>; startup?:StartupFailure;
+  setStartup:Dispatch<SetStateAction<StartupFailure|undefined>>;
+  load:(session:number,context:StartupContext)=>Promise<boolean>; endSession:()=>void;
+  setPerson:(person:Person)=>void; setNotice:(notice:DeskNotice)=>void;
+};
+
+function deskStartupLoad({sessionVersion,logoutPending,load,endSession,setPerson,setNotice,setStartup}:DeskAuthenticationOptions) {
+  return async function loadInitialData(person:Person,session:number,checkAccount=false) {
+    const canApply=()=>session===sessionVersion.current && !logoutPending.current;
+    function accountChanged() {
+      if(!canApply()) return;
+      endSession();
+      setNotice({message:'Das angemeldete Konto hat gewechselt. Melde dich erneut an.',error:true});
+    }
+    const stopObserving=observeBrowserSessionChanges(accountChanged);
+    try {
+      if(!canApply()) return;
+      if(checkAccount) await api<Person>('me','GET',undefined,undefined,person.id);
+      if(!await load(session,{accountId:person.id,canApply}) || !canApply()) return;
+      setPerson(person);
+      setStartup(undefined);
+      setNotice({message:'',error:false});
+    } catch(error) {
+      if(!canApply()) return;
+      if(error instanceof ApiError && error.status===401) {
+        endSession();
+        setNotice({message:'Bitte erneut anmelden, um Desk-Daten zu laden.',error:false});
+      } else if(error instanceof ApiError && error.code===accountChangedCode) accountChanged();
+      else setStartup({person,session,pending:false});
+    } finally {
+      stopObserving();
+    }
+  };
+}
+
+function deskAuthentication(options:DeskAuthenticationOptions) {
+  const {sessionVersion,signInPending,logoutPending,startupPending,startup,setStartup,endSession,setNotice}=options;
+  const loadInitialData=deskStartupLoad(options);
+
+  async function retryStartup() {
+    const session=sessionVersion.current;
+    if(!startup || startup.session!==session || startupPending.current===session || logoutPending.current) return;
+    startupPending.current=session;
+    setStartup({...startup,pending:true});
+    try { await loadInitialData(startup.person,session,true); }
+    finally {
+      if(startupPending.current===session) startupPending.current=undefined;
+      setStartup(previous=>previous?.session===session ? {...previous,pending:false} : previous);
+    }
+  }
+
   async function signIn(authenticate:()=>Promise<unknown>) {
     if(logoutPending.current) throw new Error('Die Abmeldung läuft noch. Versuche es gleich erneut.');
     if(signInPending.current) throw new Error('Eine Anmeldung läuft bereits.');
@@ -173,11 +236,7 @@ function deskAuthentication({sessionVersion,signInPending,logoutPending,load,end
       await authenticate();
       recordBrowserSessionChange();
       if(session!==sessionVersion.current) return;
-      const current=await api<Person>('me');
-      if(await load(session)) {
-        setPerson(current);
-        setNotice({message:'',error:false});
-      }
+      await loadInitialData(await api<Person>('me'),session);
     } finally {
       signInPending.current=false;
     }
@@ -201,7 +260,7 @@ function deskAuthentication({sessionVersion,signInPending,logoutPending,load,end
   }
   async function restore() {
     const session=sessionVersion.current;
-    try {const current=await api<Person>('me'); if(await load(session)) setPerson(current);}
+    try { await loadInitialData(await api<Person>('me'),session); }
     catch(error) {
       if(session!==sessionVersion.current) return;
       endSession();
@@ -209,5 +268,5 @@ function deskAuthentication({sessionVersion,signInPending,logoutPending,load,end
     }
   }
 
-  return {signIn,logout,restore};
+  return {signIn,logout,restore,retryStartup};
 }

@@ -221,13 +221,16 @@ for(const resource of resources) {
       await expect(cells).toHaveText([data.target.item.name,data.target.location.name,'6','0','6']);
       expect.soft(calls).toEqual(['start',data.before[resource][199].id,'start',data.before[resource][199].id]);
 
-      await page.route(isInventoryPage(resource),route=>route.fulfill({status:503,json:{error:'Musterfehler beim Erstabruf'}}),{times:1});
+      let initialReadFails=true;
+      await page.route(isInventoryPage(resource),route=>initialReadFails
+        ? route.fulfill({status:503,json:{error:'Musterfehler beim Erstabruf'}})
+        : route.fallback());
       await page.reload();
       await expect(page.getByRole('alert')).toHaveText('Desk-Daten konnten nicht geladen werden.');
       await expect(view.stock).toBeHidden();
-      await page.getByLabel('E-Mail').fill('mira@example.test');
-      await page.getByLabel('Passwort').fill(process.env.DESK_DEMO_PASSWORD!);
-      await page.getByRole('button',{name:'Anmelden',exact:true}).press('Enter');
+      await expect(page.getByRole('button',{name:'Anmelden',exact:true})).toHaveCount(0);
+      initialReadFails=false;
+      await page.getByRole('button',{name:'Erneut laden',exact:true}).press('Enter');
       await view.search.fill(data.target.item.code);
       await expect(cells).toHaveText([data.target.item.name,data.target.location.name,'6','0','6']);
     } finally { await data.cleanup(); }

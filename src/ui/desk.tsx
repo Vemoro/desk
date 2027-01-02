@@ -10,7 +10,7 @@ import { useProjectCalculation } from './calculation-read';
 import { loadActualCosts, loadUnassignedCosts } from './named-list-data';
 import { finishBrowserOidc } from './browser-session';
 import { Contacts,useHabenContactImport } from './contacts';
-import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
+import { BuildInfo, Dashboard, DeskLoading, DeskLogin } from './desk-home';
 import { Costs, Settings, useHabenContactCheck } from './desk-admin';
 import { WeeklyPlanning } from './weekly-planning';
 import { ConfirmationRequests } from './widgets';
@@ -33,7 +33,7 @@ export function Desk() {
   const [theme,setTheme]=useDeskTheme();
   const contactDraft=useRef<RequestContactSwitch>(null);
   const closeSearch=useRef<()=>void>(null);
-  const {person,data,dataVersion,requestedRead,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
+  const {person,data,dataVersion,requestedRead,appliedRead,failedRead,session,flags,notice,setNotice,refreshRequired,refreshing,confirmationRequests,signIn,logout,endSession,startupRetry,retryRefresh,loadLinkedReservation,run,writeFieldsForProject}=useDeskData(()=>{
     setProjectFilters(defaultProjectFilters);
     setMovementFilters(defaultMovementFilters);
     setPlanningWeek(undefined);
@@ -72,7 +72,7 @@ export function Desk() {
   const alert=<DeskNotice message={notice.message} error={notice.error}/>;
   const themeButton=<button className="theme" onClick={()=>setTheme(theme==='light'?'dark':'light')} aria-label={theme==='light'?'Dunkles Design':'Helles Design'}><Icon name={theme==='light'?'moon':'sun'}/></button>;
 
-  if(person===undefined) return <main className="login"><p>Desk wird geladen …</p></main>;
+  if(startupRetry || person===undefined) return <DeskLoading startup={startupRetry} alert={alert} themeButton={themeButton} logout={logout}/>;
   if(!person) return <DeskLogin alert={alert} themeButton={themeButton} signIn={signIn}/>;
 
   return <ConfirmationRequests value={confirmationRequests.current}><ReservationStatusProvider key={session}><div className="frame">

@@ -80,16 +80,39 @@ export function Dashboard({data,costCount,accountId,select,open}:{data:Data;cost
 }
 
 
-export function DeskLogin({alert,themeButton,signIn}:{alert:ReactNode;themeButton:ReactNode;signIn:(authenticate:()=>Promise<unknown>)=>Promise<void>}) {
+function DeskEntry({themeButton,children}:{themeButton:ReactNode;children:ReactNode}) {
   return <main className="login">
     <div className="login-box"><div className="login-brand"><img className="mark" src="/desk-bildmarke.svg" alt=""/><strong>Desk</strong>{themeButton}</div>
-      <h1>Anmelden</h1>{alert}
-      <Form caption="Anmelden" fields={[
-        {name:'email',label:'E-Mail',type:'email',required:true,autoComplete:'username'},
-        {name:'password',label:'Passwort',type:'password',required:true,autoComplete:'current-password'},
-      ]} submit={(input)=>signIn(()=>api('login','POST',input))}/>
-      <PasskeyLogin onSignIn={signIn}/>
-      <OidcLogin/>
-      <SourceLink/>
-    </div></main>;
+      {children}<SourceLink/>
+    </div>
+  </main>;
+}
+
+export function DeskLoading({startup,alert,themeButton,logout}:{
+  startup?:{pending:boolean;retry:()=>Promise<void>};alert:ReactNode;themeButton:ReactNode;logout:()=>Promise<void>;
+}) {
+  if(!startup) return <main className="login"><p role="status">Desk wird geladen …</p></main>;
+  return <DeskEntry themeButton={themeButton}>
+    <h1>Desk-Daten laden</h1>
+    <p className="notice error" role="alert">Desk-Daten konnten nicht geladen werden.</p>
+    {alert}
+    <div className="actions">
+      <button type="button" className="primary" disabled={startup.pending} onClick={()=>void startup.retry()}>
+        {startup.pending ? 'Desk-Daten werden geladen …' : 'Erneut laden'}
+      </button>
+      <button type="button" onClick={()=>void logout()}>Abmelden</button>
+    </div>
+  </DeskEntry>;
+}
+
+export function DeskLogin({alert,themeButton,signIn}:{alert:ReactNode;themeButton:ReactNode;signIn:(authenticate:()=>Promise<unknown>)=>Promise<void>}) {
+  return <DeskEntry themeButton={themeButton}>
+    <h1>Anmelden</h1>{alert}
+    <Form caption="Anmelden" fields={[
+      {name:'email',label:'E-Mail',type:'email',required:true,autoComplete:'username'},
+      {name:'password',label:'Passwort',type:'password',required:true,autoComplete:'current-password'},
+    ]} submit={(input)=>signIn(()=>api('login','POST',input))}/>
+    <PasskeyLogin onSignIn={signIn}/>
+    <OidcLogin/>
+  </DeskEntry>;
 }

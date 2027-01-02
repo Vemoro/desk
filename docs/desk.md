@@ -6,6 +6,10 @@
 
 Starte Desk danach über das blaue Desk-Symbol im Startmenü oder auf dem Home-Bildschirm und melde dich wie gewohnt an. Die installierte App benötigt eine Verbindung zu deiner Desk-Instanz.
 
+## Startdaten erneut laden
+
+Wenn Desk die Anmeldesitzung erkennt und die Startdaten vorübergehend nicht laden kann, erscheint **Desk-Daten laden**. Wähle **Erneut laden**, um den ursprünglich geöffneten Bereich in derselben Sitzung zu öffnen. Bis der Abruf gelingt, stehen keine Arbeitsfunktionen zur Verfügung. Mit **Abmelden** kannst du die Sitzung beenden. Ist sie bereits abgelaufen, öffnet Desk die Anmeldung.
+
 ## In Desk navigieren und suchen
 
 Öffne **Suchen** in der Seitenleiste oder verwende **Strg+K** beziehungsweise **⌘ K** auf einem Mac. Die Suche findet Arbeitsbereiche, Projekte und Kontakte. Suche ein Projekt auch über Teile seiner Angebots- oder Rechnungsreferenz. Bei Telefonnummern kannst du Leerzeichen, Klammern und Bindestriche weglassen. Bei gleichen Namen helfen Angaben wie Kontakt, Kostenstelle, E-Mail oder Telefonnummer bei der Auswahl. Mit den Pfeiltasten wechselst du zwischen Treffern. Mit **Enter** wählst du den Treffer aus. **Escape** schließt die Suche.
