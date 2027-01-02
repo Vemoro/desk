@@ -4,7 +4,7 @@ import { createAccount, createToken } from '../src/server/auth';
 import { saveCore } from '../src/server/core';
 import { db, first } from '../src/server/db';
 import { required } from '../src/server/errors';
-import type { HabenCostDayInput, HabenCostDayResponse } from '../src/server/haben-cost-day-contract';
+import type { HabenCostDayInput, HabenCostDayResponse, HabenCostDayStatus } from '../src/server/haben-cost-day-contract';
 import type { HabenCostLine } from '../src/server/haben-cost-preview-contract';
 
 const database = process.env.DATABASE_URL;
@@ -555,6 +555,107 @@ test('Ein während des Haben-Abrufs gesperrtes Administratorkonto kann nicht meh
       }
       expect((await pending).status).toBe(403);
       expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[line.id])).toBeUndefined();
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+});
+
+
+function dayStatus(headers:Record<string,string> = {}) {
+  return handle(new Request(origin+'/api/v1/integrations/haben/costs/day/status',{headers}));
+}
+
+test('Tagesimportstatus ist sitzungsgebunden, lesend und nach Bestätigung mit null Zeilen sichtbar',async()=>{
+  const adminAccount=await account('admin');
+  const admin=await session(adminAccount.email);
+  const otherSession=await session(adminAccount.email);
+  const member=await session((await account('member')).email);
+  const bearer=await createToken(adminAccount,{label:'Muster Tagesstatus',scope:'write'});
+  const line=fixtureLine(1500,null,null);
+  let calls=0;
+  await withHaben(()=>{
+    calls++;
+    return Response.json({data:[line],nextCursor:null});
+  },async()=>{
+    try {
+      expect((await dayStatus()).status).toBe(401);
+      expect((await dayStatus(member)).status).toBe(403);
+      expect((await dayStatus({Authorization:'Bearer '+bearer.token})).status).toBe(403);
+      expect(await (await dayStatus(admin)).json()).toEqual({operation:null});
+      const day=await dayStep(admin,{action:'start',day:line.bookingDate});
+      expect(await (await dayStatus(admin)).json()).toEqual({operation:null});
+      await dayStep(admin,{action:'advance',id:day.id});
+      await dayStep(admin,{action:'confirm',id:day.id});
+      const before=await first(db,'SELECT expires_at FROM haben_cost_day_previews WHERE id=$1',[day.id]);
+      expect(await (await dayStatus(admin)).json()).toEqual({operation:{id:day.id,day:day.day,phase:'verify',imported:null}});
+      expect(await (await dayStatus(otherSession)).json()).toEqual({operation:null});
+      const wrongAccount={...admin,'Desk-Expected-Account':crypto.randomUUID()};
+      expect((await dayStatus(wrongAccount)).status).toBe(403);
+      expect((await call('/integrations/haben/costs/day',{action:'start',day:day.day,expected:null},wrongAccount)).status).toBe(403);
+      expect(await first(db,'SELECT expires_at FROM haben_cost_day_previews WHERE id=$1',[day.id])).toEqual(before);
+      expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[line.id])).toBeUndefined();
+      expect(calls).toBe(1);
+
+      process.env.HABEN_COSTS_DIMENSION='kost1';
+      const changedSource=await call('/integrations/haben/costs/day',{action:'advance',id:day.id},admin);
+      expect(changedSource.status).toBe(409);
+      expect(await changedSource.json()).toMatchObject({code:'haben_day_source_changed'});
+      expect(calls).toBe(1);
+      process.env.HABEN_COSTS_DIMENSION='kost2';
+      expect(await dayStep(admin,{action:'advance',id:day.id})).toMatchObject({phase:'done',imported:1});
+      const done=await (await dayStatus(admin)).json();
+      expect(done).toEqual({operation:{id:day.id,day:day.day,phase:'done',imported:1}});
+      const replay=await dayStep(admin,{action:'start',day:day.day});
+      await dayStep(admin,{action:'advance',id:replay.id});
+      await dayStep(admin,{action:'confirm',id:replay.id});
+      expect(await dayStep(admin,{action:'advance',id:replay.id})).toMatchObject({phase:'done',imported:0});
+      expect(await (await dayStatus(admin)).json()).toEqual({operation:{id:replay.id,day:day.day,phase:'done',imported:0}});
+      expect(calls).toBe(4);
+
+      await db.unsafe("UPDATE haben_cost_day_previews SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[replay.id]);
+      expect(await (await dayStatus(admin)).json()).toEqual({operation:null});
+      const expired=await call('/integrations/haben/costs/day',{action:'confirm',id:replay.id},admin);
+      expect(expired.status).toBe(409);
+      expect(await expired.json()).toMatchObject({code:'haben_day_stale'});
+      expect(calls).toBe(4);
+      expect((await call('/logout',{},admin)).status).toBe(200);
+      expect((await dayStatus(admin)).status).toBe(401);
+    } finally {
+      await removeHabenCosts();
+    }
+  });
+});
+
+test('Bedingter Tagesstart schützt einen neuen oder unter derselben ID abgeschlossenen Stand',async()=>{
+  const admin=await session((await account('admin')).email);
+  const line=fixtureLine(1500,null,null);
+  await withHaben(()=>Response.json({data:[line],nextCursor:null}),async()=>{
+    try {
+      const idle=await (await dayStatus(admin)).json() as HabenCostDayStatus;
+      expect(idle.operation).toBeNull();
+      const day=await dayStep(admin,{action:'start',day:line.bookingDate,expected:null});
+      await dayStep(admin,{action:'advance',id:day.id});
+      await dayStep(admin,{action:'confirm',id:day.id});
+      const record=()=>first(db,'SELECT id,phase,imported,expires_at FROM haben_cost_day_previews WHERE id=$1',[day.id]);
+      const verifying=await record();
+      const staleStart=await call('/integrations/haben/costs/day',{action:'start',day:line.bookingDate,expected:null},admin);
+      expect(staleStart.status).toBe(409);
+      expect(await staleStart.json()).toMatchObject({code:'haben_day_state_changed'});
+      expect(await record()).toEqual(verifying);
+
+      const observed={id:day.id,phase:'verify'};
+      expect(await dayStep(admin,{action:'advance',id:day.id})).toMatchObject({phase:'done',imported:1});
+      const completed=await record();
+      const newDay='2026-02-02';
+      const outdated=await call('/integrations/haben/costs/day',{action:'start',day:newDay,expected:observed},admin);
+      expect(outdated.status).toBe(409);
+      expect(await record()).toEqual(completed);
+      expect(await (await dayStatus(admin)).json()).toEqual({operation:{id:day.id,day:day.day,phase:'done',imported:1}});
+      const replacement=await dayStep(admin,{action:'start',day:newDay,expected:{id:day.id,phase:'done'}});
+      expect(replacement).toMatchObject({phase:'prepare',day:newDay});
+      expect(replacement.id).not.toBe(day.id);
+      expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[line.id])).toBeDefined();
     } finally {
       await removeHabenCosts();
     }

@@ -52,7 +52,7 @@ export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLo
   return <Panel title="Belege und Zuordnung" action={costLoad.status==='ready' && <span className="subtle" role="status">
     {visibleCosts.length} von {costs.length} {costs.length===1?'Beleg':'Belegen'}
   </span>}><div className={habenCosts?'panel-body compact-actions haben-cost-actions':'panel-body compact-actions'}>
-    {habenCosts && <HabenCostImport projects={choices} run={run}/>}
+    {habenCosts && <HabenCostImport projects={choices} run={run} accountId={accountId}/>}
     <CostImport run={run}/>
     <ManualCostForm projects={choices} run={run}/>
   </div><div className="panel-body form-grid">

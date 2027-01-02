@@ -9,8 +9,8 @@ import {
 import { first } from './db';
 import { DeskError, required } from './errors';
 import { checkHabenContactConnection } from './haben';
-import { handleHabenCostDay } from './haben-cost-day';
-import { habenCostDayInput, habenCostDayResponse } from './haben-cost-day-contract';
+import { handleHabenCostDay, readHabenCostDayStatus } from './haben-cost-day';
+import { habenCostDayInput, habenCostDayResponse, habenCostDayStatusResponse } from './haben-cost-day-contract';
 import { checkHabenCostConnection } from './haben-cost-preview';
 import { confirmHabenCosts, previewHabenCosts } from './haben-cost-import';
 import { habenCostConfirmInput, habenCostConfirmResponse, habenCostDimension, habenCostLine, habenCostPreviewInput, habenCostPreviewResponse } from './haben-cost-preview-contract';
@@ -71,12 +71,18 @@ export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegis
       if (!sessionId) throw new DeskError(403,'Eine Administratorsitzung ist erforderlich.');
       return confirmHabenCosts(input,actor.id,sessionId,signal);
     },{adminSession:true,response:habenCostConfirmResponse,successStatus:200});
+  get('/integrations/haben/costs/day/status','Bestätigungs- oder Abschlussstand des Haben-Tagesimports lesen',
+    async ({actor,sessionId})=>{
+      requireAdmin(actor);
+      if (!sessionId) throw new DeskError(403,'Eine Administratorsitzung ist erforderlich.');
+      return readHabenCostDayStatus({accountId:actor.id,sessionId});
+    },{adminSession:true,expectAccount:true,response:habenCostDayStatusResponse});
   action('POST','/integrations/haben/costs/day','Einen Haben-Buchungstag schrittweise prüfen und gemeinsam übernehmen',
     habenCostDayInput,({actor,sessionId,signal},input)=>{
       requireAdmin(actor);
       if (!sessionId) throw new DeskError(403,'Eine Administratorsitzung ist erforderlich.');
       return handleHabenCostDay(input,{accountId:actor.id,sessionId},signal);
-    },{adminSession:true,response:habenCostDayResponse,successStatus:200});
+    },{adminSession:true,expectAccount:true,response:habenCostDayResponse,successStatus:200});
   const groupPath = '/integrations/haben/costs/{id}/assignment';
   const unavailableGroup = 'Zu dieser Zeile ist keine gemeinsame Haben-Zuordnung verfügbar.';
   get(groupPath,'Gespeicherte Haben-Aufwands- und Gegenzeilen für die Zuordnung lesen',
