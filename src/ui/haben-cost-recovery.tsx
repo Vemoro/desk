@@ -51,10 +51,11 @@ export function HabenRecoveryStatus({state,pending,resumeBlocked,reload,resume,s
   const operation=state.operation;
   if(!operation) return null;
   const day=calendarDate(operation.day);
+  const progress=resumeBlocked ? `Für den Buchungstag ${day} ist eine neue Vorschau erforderlich.`
+    : `Die Bestätigungsprüfung für den Buchungstag ${day} kann fortgesetzt werden.`;
   return <>
     <p role="status">{operation.phase==='done'
-      ? `Buchungstag ${day} abgeschlossen. Neu übernommene Zeilen: ${operation.imported}.`
-      : `Die Bestätigungsprüfung für den Buchungstag ${day} kann fortgesetzt werden.`}</p>
+      ? `Buchungstag ${day} abgeschlossen. Neu übernommene Zeilen: ${operation.imported}.` : progress}</p>
     <div className="actions">
       {operation.phase==='verify' && !resumeBlocked && <button type="button" className="primary" disabled={pending}
         onClick={()=>resume(operation)}>{pending?'Wird übernommen …':'Übernahme fortsetzen'}</button>}

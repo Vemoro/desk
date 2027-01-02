@@ -92,7 +92,9 @@ async function advanceDay(session:AdminSession, id:string, signal:AbortSignal) {
   const before = await withDayAccess(session,query=>readDay(query,session.sessionId,id));
   if (before.phase === 'ready' || before.phase === 'done') return daySummary(before);
   const source = habenCostSource();
-  if (source.origin !== before.origin || source.dimension !== before.dimension) throw staleDay();
+  if (source.origin !== before.origin || source.dimension !== before.dimension) {
+    throw new DeskError(409,'Die Haben-Verbindung wurde seit der Vorschau geändert.','haben_day_source_changed');
+  }
   const page = await fetchHabenCostDayPage(source,before.day_text,before.cursor,signal);
   signal.throwIfAborted();
   return withDayAccess(session,async query=>{

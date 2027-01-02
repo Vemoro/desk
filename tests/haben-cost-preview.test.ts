@@ -597,6 +597,12 @@ test('Tagesimportstatus ist sitzungsgebunden, lesend und nach Bestätigung mit n
       expect(await first(db,'SELECT cost_id FROM haben_cost_entries WHERE line_id=$1',[line.id])).toBeUndefined();
       expect(calls).toBe(1);
 
+      process.env.HABEN_COSTS_DIMENSION='kost1';
+      const changedSource=await call('/integrations/haben/costs/day',{action:'advance',id:day.id},admin);
+      expect(changedSource.status).toBe(409);
+      expect(await changedSource.json()).toMatchObject({code:'haben_day_source_changed'});
+      expect(calls).toBe(1);
+      process.env.HABEN_COSTS_DIMENSION='kost2';
       expect(await dayStep(admin,{action:'advance',id:day.id})).toMatchObject({phase:'done',imported:1});
       const done=await (await dayStatus(admin)).json();
       expect(done).toEqual({operation:{id:day.id,day:day.day,phase:'done',imported:1}});

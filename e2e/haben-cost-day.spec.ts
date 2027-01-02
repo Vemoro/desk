@@ -234,6 +234,7 @@ test('Bei Statusfehler und neuerem Tagesimport muss Desk erst den gültigen Stan
 for(const scenario of [
   {code:'haben_day_stale',message:'Die Tagesvorschau wurde geändert oder ist abgelaufen. Lade sie erneut.'},
   {code:'haben_cost_preview_conflict',message:'Die Ist-Kosten haben sich seit der Vorschau geändert.'},
+  {code:'haben_day_source_changed',message:'Die Haben-Verbindung wurde seit der Vorschau geändert.'},
 ]) {
   test(`Wiederaufnahme meldet ${scenario.code} und ermöglicht einen neuen Abruf`,async({page})=>{
     let reads=0;
@@ -247,8 +248,9 @@ for(const scenario of [
     await resume.click();
     await expect(dialog.getByRole('alert')).toContainText(scenario.message);
     await expect(resume).toHaveCount(0);
-    if(scenario.code==='haben_cost_preview_conflict') {
+    if(scenario.code!=='haben_day_stale') {
       expect(reads).toBe(1);
+      await expect(dialog.getByRole('status')).toContainText('neue Vorschau erforderlich');
       await dialog.getByRole('button',{name:'Neuen Abruf beginnen'}).click();
     } else {
       expect(reads).toBe(2);
