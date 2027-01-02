@@ -8,6 +8,7 @@ import {
 } from './contracts';
 import { first } from './db';
 import { DeskError, required } from './errors';
+import { checkHabenContactConnection } from './haben';
 import { handleHabenCostDay } from './haben-cost-day';
 import { habenCostDayInput, habenCostDayResponse } from './haben-cost-day-contract';
 import { confirmHabenCosts, previewHabenCosts } from './haben-cost-import';
@@ -28,6 +29,11 @@ export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegis
       requireAdmin(actor);
       return checkZammadConnection(input.id);
     },{adminSession:true});
+  action('POST','/integrations/haben/check','Haben-Kontaktzugriff prüfen (Administratorsitzung)',z.strictObject({}),({actor})=>{
+    requireAdmin(actor);
+    return checkHabenContactConnection();
+  },{adminSession:true,successStatus:200,response:z.strictObject({origin:z.url()}),
+    upstreamFailureResponse:z.strictObject({error:z.string()})});
   get('/projects/{id}/zammad','Ticket, Verlauf und Desk-Sendeversuche',({path})=>conversations(path[1]),{response:zammadConversationResponse,upstreamFailureResponse:zammadHistoryUnavailableResponse});
   const attachmentId=z.coerce.number().int().positive();
   const attachmentQuery=z.strictObject({ticket:attachmentId,article:attachmentId,attachment:attachmentId,revision:zammadRevision});

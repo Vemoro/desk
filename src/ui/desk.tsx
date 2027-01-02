@@ -11,7 +11,7 @@ import { loadActualCosts, loadUnassignedCosts } from './named-list-data';
 import { finishBrowserOidc } from './browser-session';
 import { Contacts,useHabenContactImport } from './contacts';
 import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
-import { Costs, Settings } from './desk-admin';
+import { Costs, Settings, useHabenContactCheck } from './desk-admin';
 import { WeeklyPlanning } from './weekly-planning';
 import { ConfirmationRequests } from './widgets';
 import { ReservationStatusProvider } from './project-reservations';
@@ -40,17 +40,16 @@ export function Desk() {
     setPlanningSearch('');
   });
   const habenImport=useHabenContactImport(run,session);
+  const habenCheck=useHabenContactCheck(run,session);
   const {section,detailId,view,cardLink,reservationLink,warehouseLink,warehouseOnlyEnded,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
-  const costProjectId=project && view==='finance' ? project.id : undefined;
-  const {costLoad,costCount}=useDeskCosts(costProjectId,section,person ? session : undefined,requestedRead,endSession);
+  const {costLoad,costCount}=useDeskCosts(view==='finance' ? project?.id : undefined,section,person ? session : undefined,requestedRead,endSession);
   const calculationAccess={session,endSession};
   const {lineLoad,runCalculation}=useProjectCalculation(project?.id,person ? calculationAccess : undefined,view==='planning' || view==='finance',run);
   const journal=useWarehouseJournal(run,person ? session : undefined,section==='warehouse',endSession);
   const stock=useWarehouseStock(person ? session : undefined,section==='warehouse',
     {appliedRead,requestedRead,failedRead,refreshRequired},endSession);
-
   const lookup=useReservationLookup(reservationLink,person ? session : undefined,
     Boolean(project && reservationLink && data.reservations.some(row=>row.id===reservationLink.id && row.project_id===project.id)),
     appliedRead,failedRead,loadLinkedReservation);
@@ -112,7 +111,7 @@ export function Desk() {
       {section==='costs' && <Costs data={data} costLoad={costLoad} run={run} accountId={person.id} habenCosts={person.role==='admin' && flags.habenCosts}/>}
       {section==='account' && <><AccountPassword/><PasskeySettings run={run}/><BuildInfo/></>}
       {section==='settings' && (person.role==='admin' ?
-        <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)}/> :
+        <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)} habenCheck={habenCheck}/> :
         <p className="notice" role="status">Die Einstellungen sind der Administration vorbehalten.</p>)}
     </main>
   </div></ReservationStatusProvider></ConfirmationRequests>;
