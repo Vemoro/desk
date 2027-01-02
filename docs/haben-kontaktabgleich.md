@@ -27,7 +27,11 @@ Desk speichert am Kontakt die UUID des zugehörigen Haben-Kontakts sowie die bes
 | Notiz, Projekte und Zuordnungen | | Desk |
 | Kontakt-, Kunden- und Lieferantennummern, Anschrift, Steuer- und Bankdaten, Status, Ansprechpartner | | Haben |
 
-Die API von Haben kann mehrere E-Mail-Adressen für einen Kontakt zurückgeben. Desk überspringt solche Kontakte beim Sammelimport und bricht einen Einzelabgleich mit einem Hinweis auf die Feldgrenzen ab. Dasselbe gilt für andere Werte, die nicht in die Desk-Kontaktfelder passen. Fehlt in einer API-Antwort ein benötigtes Feld oder hat es den falschen Datentyp, meldet Desk einen Schnittstellenfehler. Ein Einzelabgleich behält dabei die bisherigen Werte. Ein Import verarbeitet die betroffene Seite erst nach einer gültigen Antwort. Desk sendet nur die drei gemeinsamen Felder. [Kontaktfelder in Haben](https://haben.app/kontakte.html) · [Haben-OpenAPI](https://haben.app/api.html)
+Die API von Haben kann mehrere E-Mail-Adressen für einen Kontakt zurückgeben. Desk überspringt solche Kontakte beim Sammelimport und bricht einen Einzelabgleich mit einem Hinweis auf die Feldgrenzen ab. Dasselbe gilt für andere Werte, die nicht in die Desk-Kontaktfelder passen. Fehlt in einer API-Antwort ein benötigtes Feld oder hat es den falschen Datentyp, meldet Desk einen Schnittstellenfehler. Ein Einzelabgleich behält dabei die bisherigen Werte. Ein Import verarbeitet die betroffene Seite erst nach einer gültigen Antwort. Ändert sich die gemeldete Gesamtzahl, wiederholt sich eine Kontakt-ID oder weicht die Seitenlänge von der erwarteten Anzahl ab, meldet Desk einen unvollständigen Import. Bereits übernommene Kontakte bleiben gespeichert. Starte den Import erneut, um fehlende Kontakte zu ergänzen. Die Offset-Schnittstelle kann Änderungen übersehen, bei denen Gesamtzahl und gelesene IDs unauffällig bleiben.
+
+`POST /api/v1/haben/contacts/import` liefert bei diesem Teilabbruch HTTP 409, den Code `haben_contact_import_incomplete` sowie einen Meldungstext in `error` und die Anzahl neu gespeicherter Kontakte dieses Abrufs in `imported`. Wenn noch kein Kontakt übernommen wurde, ist `imported` gleich 0.
+
+Beim Schreiben nach Haben sendet Desk nur die drei gemeinsamen Felder. [Kontaktfelder in Haben](https://haben.app/kontakte.html) · [Haben-OpenAPI](https://haben.app/api.html)
 
 ## Ursprüngliche Haben-Adresse für Altbestand bestätigen
 

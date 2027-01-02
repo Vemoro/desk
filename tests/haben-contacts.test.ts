@@ -5,6 +5,8 @@ if (!database || !new URL(database).pathname.endsWith('_test')) throw new Error(
 const { db,first }=await import('../src/server/db');
 const { saveCore }=await import('../src/server/core');
 const { pullContacts,syncContact }=await import('../src/server/haben');
+const { handle }=await import('../src/server/api');
+const { createAccount,createToken }=await import('../src/server/auth');
 
 async function withHaben(fetch:(request:Request)=>Response | Promise<Response>,run:(origin:string)=>Promise<void>) {
   const service=Bun.serve({hostname:'127.0.0.1',port:0,fetch});
@@ -179,6 +181,55 @@ test('Sammelimport überspringt archivierte und inkompatible Haben-Kontakte sowi
     expect(await contactState(local.id)).toMatchObject({haben_id:null});
     await expect(syncContact(local.id,{link_id:rows[2].id,prefer:'desk',expected_origin:origin}))
       .rejects.toMatchObject({status:409});
+  });
+});
+
+test('Kontaktimport meldet Teilfortschritt bei veränderter Liste und kann danach ergänzt werden',async()=>{
+  const suffix=crypto.randomUUID();
+  const account=await createAccount({role:'admin',name:'Muster Kontaktimport',email:suffix+'@example.test',password:'muster-test-passwort'});
+  const apiToken=await createToken(account!,{label:'Muster Kontaktimport',scope:'write'});
+  const origin=process.env.DESK_ORIGIN ?? 'http://127.0.0.1';
+  const trigger=()=>handle(new Request(origin+'/api/v1/haben/contacts/import',{method:'POST',
+    headers:{Origin:origin,Authorization:'Bearer '+apiToken.token,'Content-Type':'application/json'},body:'{}'}));
+  const remote=Array.from({length:102},(_,index)=>({
+    id:crypto.randomUUID(),name:`Muster ${suffix} Kontakt ${index+1}`,email:'',telefon:'',archived:false,
+  }));
+  let stable=false;
+  await withHaben(request=>{
+    const offset=Number(new URL(request.url).searchParams.get('offset'));
+    const contacts=stable || offset>0 ? remote.slice(1) : remote;
+    return Response.json({data:contacts.slice(offset,offset+100),total:contacts.length});
+  },async habenOrigin=>{
+    const result=await trigger();
+    expect(result.status).toBe(409);
+    expect(await result.json()).toEqual({error:expect.any(String),code:'haben_contact_import_incomplete',imported:100});
+    const count=async()=>await first<{total:number}>(db,'SELECT count(*)::int AS total FROM contacts WHERE haben_origin=$1',[habenOrigin]);
+    expect(await count()).toEqual({total:100});
+    for(const entry of remote.slice(100)) expect(await first(db,'SELECT id FROM contacts WHERE haben_id=$1',[entry.id])).toBeUndefined();
+    stable=true;
+    const retry=await trigger();
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toEqual({imported:2});
+    expect(await count()).toEqual({total:102});
+    expect(await (await trigger()).json()).toEqual({imported:0});
+  });
+});
+
+test('Kontaktimport meldet wiederholte IDs und vorzeitig endende Seiten vor der Übernahme',async()=>{
+  for(const kind of ['duplicate','short','empty'] as const) {
+    const row=(name:string)=>({id:crypto.randomUUID(),name:`Muster ${kind} ${name}`,email:'',telefon:'',archived:false});
+    const contacts=Array.from({length:102},(_,index)=>row(String(index)));
+    const affected=kind==='duplicate' ? [contacts[99],contacts[101]] : kind==='short' ? [contacts[100]] : [];
+    await withHaben(request=>{
+      const offset=Number(new URL(request.url).searchParams.get('offset'));
+      return Response.json({total:102,data:offset===0?contacts.slice(0,100):affected});
+    },async origin=>{
+      await expect(pullContacts()).rejects.toMatchObject({status:409,code:'haben_contact_import_incomplete',imported:100});
+      expect(await first(db,'SELECT count(*)::int AS total FROM contacts WHERE haben_origin=$1',[origin])).toEqual({total:100});
+    });
+  }
+  await withHaben(()=>Response.json({total:0,data:[]}),async()=>{
+    expect(await pullContacts()).toEqual({imported:0});
   });
 });
 

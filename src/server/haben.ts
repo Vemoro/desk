@@ -187,14 +187,36 @@ export async function syncContact(id: string, input: HabenContactRequest):Promis
   return prepared;
 }
 
+export const habenContactImportConflict=z.strictObject({
+  error:z.string(),code:z.literal('haben_contact_import_incomplete'),imported:z.number().int().nonnegative(),
+});
+
+export class HabenContactImportIncomplete extends DeskError {
+  constructor(public readonly imported:number) {
+    const progress=imported===1 ? '1 Kontakt wurde übernommen.' : `${imported} Kontakte wurden übernommen.`;
+    super(409,`Haben-Kontaktimport unvollständig. ${progress} Starte den Import erneut.`,'haben_contact_import_incomplete');
+  }
+}
+
 export async function pullContacts() {
   const haben = integration('HABEN');
   const page = z.object({ data: z.array(contactSchema), total: z.number().int().nonnegative() });
+  const pageSize=100;
+  const seen=new Set<string>();
+  let total:number|undefined;
   let imported = 0;
-  for (let offset = 0; offset < 100_000; offset += 100) {
-    const result = page.safeParse(await haben.request(`/kontakte?limit=100&offset=${offset}`));
+  for (let offset = 0; offset < 100_000; offset += pageSize) {
+    const result = page.safeParse(await haben.request(`/kontakte?limit=${pageSize}&offset=${offset}`));
     if (!result.success) throw new RemoteError('Ungültige Kontaktliste von Haben.');
-    for (const remote of result.data.data) {
+    const {data,total:reportedTotal}=result.data;
+    total??=reportedTotal;
+    if(reportedTotal!==total || data.length!==Math.min(pageSize,total-offset)) throw new HabenContactImportIncomplete(imported);
+    for(const remote of data) {
+      const id=remote.id.toLowerCase();
+      if(seen.has(id)) throw new HabenContactImportIncomplete(imported);
+      seen.add(id);
+    }
+    for (const remote of data) {
       if (remote.archived) continue;
       const value = fields(remote);
       if (!sharedFields.safeParse(value).success) continue;
@@ -208,7 +230,7 @@ export async function pullContacts() {
       });
       if (saved) imported++;
     }
-    if (offset + result.data.data.length >= result.data.total || !result.data.data.length) return { imported };
+    if (offset+data.length>=total) return { imported };
   }
   throw new RemoteError('Die Kontaktliste überschreitet den unterstützten Umfang.');
 }
