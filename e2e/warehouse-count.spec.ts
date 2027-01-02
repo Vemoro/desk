@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { expect,test,type Locator,type Page } from '@playwright/test';
+import { expect,test,type Locator,type Page,type Route } from '@playwright/test';
 import type { StockCountEntry,StockCountResult,StockCountState } from '../src/server/stock-count-contracts';
 import { holdRoute,settleResponse,signIn } from './session';
 
 type Entity={id:string;name:string};
 
-async function warehouseApi<T>(page:Page,path:string,method='GET',data?:object):Promise<T> {
-  const response=await page.request.fetch('/api/v1/'+path,{method,data,headers:{Origin:new URL(page.url()).origin}});
+async function warehouseApi<T>(page:Page,path:string,method='GET',data?:object,headers?:Record<string,string>):Promise<T> {
+  const response=await page.request.fetch('/api/v1/'+path,{method,data,headers:{Origin:new URL(page.url()).origin,...headers}});
   expect(response.ok(),await response.text()).toBeTruthy();
   return response.json();
 }
@@ -59,6 +59,13 @@ async function chooseArticle(page:Page,dialog:Locator,label:string,phone=false) 
   else await search.press('Enter');
   await expect(picker).toBeHidden();
   await expect(field).toHaveValue(label);
+}
+
+async function openCountHistory(page:Page,ui:Awaited<ReturnType<typeof openWarehouse>>,item:Entity,phone=false) {
+  await activate(ui.stock.getByRole('button',{name:'Zählverlauf',exact:true}),phone);
+  const history=page.getByRole('dialog',{name:'Zählverlauf',exact:true});
+  await chooseArticle(page,history,item.name,phone);
+  return history;
 }
 
 async function enterCount(page:Page,ui:Awaited<ReturnType<typeof openWarehouse>>,item:Entity,location:Entity,
@@ -126,8 +133,85 @@ for(const {width,height,theme,phone} of [
       await activate(entry.getByRole('button',{name:'Schließen',exact:true}),phone);
       await expect(movement.getByRole('button',{name:'Zählung ansehen',exact:true})).toBeFocused();
     });
+
+    test('Zählverlauf behält die Seitengrenze bei einer neuen Zählung',async({page})=>{
+      await page.addInitScript(value=>localStorage.setItem('desk-theme',value),theme);
+      await signIn(page);
+      const {item,empty,stocked,path}=await fixture(page);
+      const account=await warehouseApi<Entity>(page,'me');
+      async function count(number:number) {
+        const state=await warehouseApi<StockCountState>(page,path(stocked));
+        await warehouseApi<StockCountResult>(page,path(stocked),'POST',
+          {expected_revision:state.revision,counted:0,reason:'Musterzählung '+number},
+          {'Desk-Expected-Account':account.id,'Idempotency-Key':crypto.randomUUID()});
+      }
+      for(let number=1;number<=22;number++) await count(number);
+
+      const ui=await openWarehouse(page);
+      const history=await openCountHistory(page,ui,item,phone);
+      const location=history.getByRole('combobox',{name:'Lagerort',exact:true});
+      const heading=history.getByRole('heading',{name:'Zählungen am gewählten Lagerort'});
+      const rows=history.getByRole('listitem');
+      const older=history.getByRole('button',{name:'Ältere Zählungen',exact:true});
+      const newer=history.getByRole('button',{name:'Neuere Zählungen',exact:true});
+      const reason=(number:number)=>history.getByText('Begründung: Musterzählung '+number,{exact:true});
+
+      await location.selectOption(stocked.id);
+      await expect(rows).toHaveCount(10);
+      await expect(rows.last()).toContainText('Musterzählung 13');
+      await count(23);
+      await activate(older,phone);
+      await expect(heading).toBeFocused();
+      await expect(rows.first()).toContainText('Musterzählung 12');
+      await expect(reason(13)).toHaveCount(0);
+      await activate(older,phone);
+      await expect(rows).toHaveCount(2);
+      await expect(rows.first()).toContainText('Musterzählung 2');
+      await expect(older).toHaveCount(0);
+      await activate(newer,phone);
+      await expect(rows.first()).toContainText('Musterzählung 12');
+      await activate(newer,phone);
+      await expect(rows.first()).toContainText('Musterzählung 23');
+      await expect(newer).toHaveCount(0);
+
+      await location.selectOption(empty.id);
+      await expect(history.getByRole('status')).toContainText('gibt es keine Zählungen');
+      await expect(rows).toHaveCount(0);
+    });
   });
 }
+
+test('Zählverlauf ignoriert verspätete Antworten und erlaubt Wiederholung nach Ladefehler',async({page})=>{
+  await signIn(page);
+  const {item,empty,stocked,path}=await fixture(page);
+  const ui=await openWarehouse(page);
+  const history=await openCountHistory(page,ui,item);
+  const location=history.getByRole('combobox',{name:'Lagerort',exact:true});
+  const first=holdRoute();
+  const stale:Route[]=[];
+  let failRead=true;
+  await page.route('**/api/v1/stock/counts/**/history?*',route=>{
+    const routePath=new URL(route.request().url()).pathname;
+    if(routePath===`/api/v1/${path(stocked)}/history`) {
+      stale.push(route);
+      return first.resolve(route);
+    }
+    if(failRead) return route.fulfill({status:503,json:{error:'Synthetischer Ladefehler'}});
+    return route.fulfill({json:[]});
+  });
+  await location.selectOption(stocked.id);
+  await first.request;
+  await location.selectOption(empty.id);
+  await expect(history.getByRole('alert')).toHaveText('Die Zähldaten konnten nicht geladen werden.');
+  await Promise.all(stale.map(route=>settleResponse(page,route,[{
+    id:'alter-eintrag',created_at:'2026-01-09T10:00:00Z',physical:0,counted:0,reason:'Verspätete Musterzählung',
+  }])));
+  await expect(history.getByText('Begründung: Verspätete Musterzählung')).toHaveCount(0);
+  await expect(history.getByRole('alert')).toBeVisible();
+  failRead=false;
+  await activate(history.getByRole('button',{name:'Erneut laden',exact:true}));
+  await expect(history.getByRole('status')).toContainText('gibt es keine Zählungen');
+});
 
 test('Konflikt erhält den Zählentwurf und verlangt eine neue Vorschau',async({page})=>{
   await signIn(page);

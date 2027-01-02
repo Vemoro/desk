@@ -122,6 +122,45 @@ test('Zählverlauf und Journal zeigen Minder- und Mehrbestand am gezählten Ort 
   ]);
 });
 
+test('Cursor setzt den Zählverlauf trotz späterer Zählung in stabiler Reihenfolge fort',async()=>{
+  const desk=await warehouse();
+  const ids:string[]=[];
+  async function count(number:number,location=desk.source) {
+    const current=await desk.read(location);
+    const receipt=await body<CountReceipt>(await desk.submit(current.revision,0,{location,note:'Musterzählung '+number}),201);
+    return receipt.id;
+  }
+  for(let number=1;number<=22;number++) {
+    const id=await count(number);
+    ids.push(id);
+    const timestamp=number===13 ? '2026-01-09T10:12:00.000002Z'
+      : number===11 || number===12 ? '2026-01-09T10:12:00.000001Z'
+      : `2026-01-09T10:${String(number).padStart(2,'0')}:00Z`;
+    await db.unsafe('UPDATE stock_counts SET created_at=$2 WHERE id=$1',[id,timestamp]);
+  }
+  const cursorPage=(anchor:string,limit=10)=>desk.history(desk.source,`?limit=${limit}&cursor=${anchor}`).then(entries=>entries.map(entry=>entry.id));
+  const first=await cursorPage('start');
+  expect(first).toEqual(ids.slice(12).reverse());
+  const added=await count(23);
+  const middle=await cursorPage(first.at(-1)!);
+  const [firstTie,secondTie]=ids.slice(10,12).sort();
+  expect(middle).toEqual([firstTie,secondTie,...ids.slice(2,10).reverse()]);
+  expect(await cursorPage(first.at(-1)!,1)).toEqual([firstTie]);
+  expect(await cursorPage(firstTie,1)).toEqual([secondTie]);
+  expect(await cursorPage(middle.at(-1)!)).toEqual(ids.slice(0,2).reverse());
+  expect(await cursorPage(first.at(-1)!)).toEqual(middle);
+  expect((await cursorPage('start'))[0]).toBe(added);
+  expect((await desk.history(desk.source,'?limit=10&offset=10')).map(entry=>entry.id)).toEqual([first.at(-1)!,...middle.slice(0,9)]);
+
+  const otherPlace=await count(1,desk.destination);
+  const otherArticle=(await saveCore('items',{name:'Muster Draht',kind:'consumable',code:crypto.randomUUID()})).id;
+  for(const cursor of [otherPlace,crypto.randomUUID(),'ungültig']) {
+    await body(await desk.request(desk.path()+'/history?cursor='+encodeURIComponent(cursor)),400);
+  }
+  await body(await desk.request(desk.path(desk.source,otherArticle)+'/history?cursor='+first[0]),400);
+  await body(await desk.request(desk.path()+'/history?cursor=start&offset=1'),400);
+});
+
 test('Eine leere Zählung erhält eine Revision und erscheint auch ohne Bestandszeile im Verlauf',async()=>{
   const desk=await warehouse();
   const empty=await desk.read();
@@ -502,6 +541,7 @@ test('Die versionierte REST-Beschreibung weist Zählzustand, Bestätigung, Verla
     parameters:expect.arrayContaining([
       expect.objectContaining({name:'limit',in:'query'}),
       expect.objectContaining({name:'offset',in:'query'}),
+      expect.objectContaining({name:'cursor',in:'query',required:false}),
     ]),
     responses:{200:jsonSchema({type:'array'})},
   });

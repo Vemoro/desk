@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { StockRouteRegistration } from './api';
+import { listCursor } from './api-list';
 import { movementInput, movementCorrection, stockTransferInput, stockTransferResponse } from './contracts';
 import { correctMovement, createMovement, listStock } from './stock';
 import { listMovements } from './stock-ledger';
@@ -10,6 +11,10 @@ import { confirmStockCount, listStockCountHistory, readStockCount, readStockCoun
 import {
   stockCountConflictResponse, stockCountEntry, stockCountHistory, stockCountInput, stockCountResult, stockCountState,
 } from './stock-count-contracts';
+
+const stockCountCursor=listCursor.describe(
+  'Mit start beginnen, dann die letzte Zählungs-ID desselben Artikels und Lagerorts senden. Reihenfolge nach Zeitpunkt absteigend und ID. offset muss 0 bleiben.',
+);
 
 export function registerStockRoutes({get,action,readListCursor,movementCursor}:StockRouteRegistration) {
   get('/stock','Lagerbestand je Lagerort',()=>listStock(),{response:stockResponse});
@@ -39,8 +44,9 @@ export function registerStockRoutes({get,action,readListCursor,movementCursor}:S
     {keyed:true,expectAccount:true,accountAccess:'shared',response:stockCountResult,
       conflictResponse:z.union([stockCountConflictResponse,z.strictObject({error:z.string(),code:z.literal('stock_count_capacity').optional()})]),notFound});
   get(countPair+'/history','Zählverlauf lesen',
-    ({path,query,limit,offset})=>listStockCountHistory(query,path[2],path[3],limit,offset),
-    {response:stockCountHistory,pageOrder:'Zeitpunkt absteigend, ID',notFound});
+    context=>listStockCountHistory(context.query,context.path[2],context.path[3],context.limit,context.offset,
+      readListCursor(context,stockCountCursor)),
+    {response:stockCountHistory,pageOrder:'Zeitpunkt absteigend, ID',queryParameters:{cursor:stockCountCursor},notFound});
   get('/stock/counts/{id}','Bestätigte Zählung lesen',
     ({query,path})=>readStockCountEntry(query,path[2]),{response:stockCountEntry,notFound:'Zählung fehlt'});
 }

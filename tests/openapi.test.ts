@@ -363,8 +363,9 @@ test('OpenAPI verlangt die angezeigte Haben-Adresse bei einer Konfliktentscheidu
 
 test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
+  const stockCountHistory='stock~1counts~1{item_id}~1{location_id}~1history';
   const paginated=new Set(['contacts','projects','projects~1{id}~1history','projects~1{id}~1timeline','projects~1{id}~1activity','tasks','lines','locations','items','reservations','planning~1reservations','movements','costs',
-    'stock~1counts~1{item_id}~1{location_id}~1history']);
+    stockCountHistory]);
   for(const [path,value] of byPath){
     const operation=/^\/paths\/~1([^/]+)\/(?:get|post|patch|delete)\/parameters$/.exec(path);
     if(!operation) continue;
@@ -376,7 +377,7 @@ test('Der API-Vertrag beschreibt Seitennavigation nur für paginierte Listen',as
         expect.objectContaining({name,required:true,schema:expect.objectContaining({type:'string',format:'date-time'})})) : [];
       expect(parameters).toEqual([
         ...interval,
-        ...(['contacts','projects','projects~1{id}~1timeline','projects~1{id}~1activity','lines','costs','reservations','planning~1reservations','movements','items','locations'].includes(operation[1]) ? [
+        ...(['contacts','projects','projects~1{id}~1timeline','projects~1{id}~1activity','lines','costs','reservations','planning~1reservations','movements','items','locations',stockCountHistory].includes(operation[1]) ? [
           expect.objectContaining({name:'cursor',required:false,schema:expect.any(Object)}),
         ] : []),
         ...(operation[1]==='costs' ? ['include','project_id'].map(name=>expect.objectContaining({name,required:false})) : []),
