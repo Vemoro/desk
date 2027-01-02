@@ -3,7 +3,7 @@ import { api } from './client';
 const pageSize=200;
 
 export async function loadCursorList<T extends {id:string}>(resource:string,label:string,query?:Record<string,string>,
-  order:'id'|'server'='id',signal?:AbortSignal):Promise<T[]> {
+  order:'id'|'server'='id',signal?:AbortSignal,expectedAccount?:string):Promise<T[]> {
   const entries:T[]=[];
   const params=new URLSearchParams(query);
   params.set('limit',String(pageSize));
@@ -12,7 +12,7 @@ export async function loadCursorList<T extends {id:string}>(resource:string,labe
   let cursor='start';
   for(;;) {
     params.set('cursor',cursor);
-    const page=await api<T[]>(`${resource}?${params}`,'GET',undefined,undefined,undefined,signal);
+    const page=await api<T[]>(`${resource}?${params}`,'GET',undefined,undefined,expectedAccount,signal);
     if(seen) {
       for(const row of page) {
         if(!row.id || row.id==='start' || seen.has(row.id)) throw incomplete();

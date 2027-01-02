@@ -91,6 +91,15 @@ test('Ein in einem anderen Tab gewechseltes Konto übernimmt keine Startdaten de
   await expect(page.getByRole('alert')).toHaveText(failed);
   const oldLoads=failedLoads;
 
+  await switchAccount(page);
+
+  await page.getByRole('button',{name:'Erneut laden',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+  await expect(page.getByText('Das angemeldete Konto hat gewechselt. Melde dich erneut an.')).toBeVisible();
+  expect(failedLoads).toBe(oldLoads);
+});
+
+async function switchAccount(page:Page) {
   const other=await page.context().newPage();
   await other.goto('/');
   await expect(other.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
@@ -98,9 +107,61 @@ test('Ein in einem anderen Tab gewechseltes Konto übernimmt keine Startdaten de
   await expect(other.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
   await signIn(other,'noah@example.test');
   await other.close();
+}
 
-  await page.getByRole('button',{name:'Erneut laden',exact:true}).click();
+test('Verspätete Identitätsantwort kann die Daten eines anderen Kontos nicht öffnen',async({page})=>{
+  await signIn(page);
+  const firstIdentity=holdRoute();
+  await page.route('**/api/v1/me',firstIdentity.resolve,{times:1});
+  await page.reload();
+  const pending=await firstIdentity.request;
+  const oldIdentity=await pending.fetch();
+  expect(await oldIdentity.json()).toMatchObject({email:'mira@example.test'});
+  await switchAccount(page);
+  await pending.fulfill({response:oldIdentity});
   await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
   await expect(page.getByText('Das angemeldete Konto hat gewechselt. Melde dich erneut an.')).toBeVisible();
-  expect(failedLoads).toBe(oldLoads);
+  await expect(page.getByRole('navigation',{name:'Hauptnavigation'})).toHaveCount(0);
+});
+
+test('Kontowechsel während des Wiederholens wird auch ohne Browser-Speicher erkannt',async({page})=>{
+  await page.context().addInitScript(()=>{
+    const setItem=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value) {
+      if(key==='desk-session-change') throw new Error('Testspeicher gesperrt');
+      return setItem.call(this,key,value);
+    };
+  });
+  const held=holdRoute();
+  let hold=false;
+  await page.route(contacts,route=>hold ? held.resolve(route) : route.fulfill(unavailable));
+  await page.goto('/');
+  await signInFromForm(page);
+  await expect(page.getByRole('alert')).toHaveText(failed);
+  hold=true;
+  await page.getByRole('button',{name:'Erneut laden',exact:true}).click();
+  const pending=await held.request;
+  await switchAccount(page);
+  const response=await page.request.get(pending.request().url(),{
+    headers:Object.fromEntries(Object.entries(pending.request().headers()).filter(([name])=>name!=='cookie')),
+  });
+  await pending.fulfill({response});
+  expect(response.status()).toBe(403);
+  expect(await response.json()).toMatchObject({code:'desk_account_changed'});
+  await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+  await expect(page.getByRole('navigation',{name:'Hauptnavigation'})).toHaveCount(0);
+});
+
+test('Alle Startdaten-Endpunkte verweigern eine abweichende Konto-ID',async({page})=>{
+  await signIn(page);
+  const identity=await (await page.request.get('/api/v1/me')).json();
+  const endpoints=['me','integrations','contacts','projects','tasks/kanban','users','reservations','locations','items'];
+  for(const endpoint of endpoints) {
+    const path='/api/v1/'+endpoint;
+    const matched=await page.request.get(path,{headers:{'Desk-Expected-Account':identity.id}});
+    expect(matched.status(),endpoint).toBe(200);
+    const changed=await page.request.get(path,{headers:{'Desk-Expected-Account':'10000000-0000-4000-8000-000000000001'}});
+    expect(changed.status(),endpoint).toBe(403);
+    expect(await changed.json(),endpoint).toMatchObject({code:'desk_account_changed'});
+  }
 });

@@ -23,7 +23,7 @@ export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegis
   get('/costs/unassigned-count','Anzahl der Ist-Kosten ohne Projektzuordnung',
     ({query})=>first<{count:number}>(query,'SELECT COUNT(*)::float8 AS count FROM costs WHERE project_id IS NULL'),
     {response:z.object({count:z.number().int().nonnegative()})});
-  get('/integrations','Konfigurierte Integrationen',async()=>integrationStatus());
+  get('/integrations','Konfigurierte Integrationen',async()=>integrationStatus(),{expectAccount:true});
   action('POST','/integrations/zammad/check','Zammad-Verbindung mit einem bestehenden Ticket prüfen (Administratorsitzung)',
     zammadLinkInput,({actor},input)=>{
       requireAdmin(actor);
