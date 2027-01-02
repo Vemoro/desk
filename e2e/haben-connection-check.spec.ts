@@ -107,8 +107,8 @@ test('Verspätete Ist-Kosten-Prüfung zeigt nichts im neuen Administrationskonto
     await page.getByLabel('E-Mail').fill(email);
     await page.getByLabel('Passwort').fill(process.env.DESK_DEMO_PASSWORD!);
     await page.getByRole('button',{name:'Anmelden',exact:true}).click();
-    await expect(page.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
-    await openIntegrations(page);
+    await expect(page.getByRole('complementary').getByText('Muster Zweitkonto',{exact:true})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'Integrationen',exact:true})).toBeVisible();
     await settleResponse(page,pending,{origin:'https://haben.example.test',dimension:'kost1'});
     await expect(page.getByRole('status').filter({hasText:'Ist-Kosten-Zugriff'})).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Haben-Ist-Kosten-Zugriff prüfen',exact:true})).toBeEnabled();
