@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { HabenCostPreviewInput } from '../server/haben-cost-preview-contract';
 import { Field } from './field';
 import { useHabenCostDay } from './haben-cost-day';
+import { HabenRecoveryStatus, useHabenDayRecovery } from './haben-cost-recovery';
 import { HabenCostProgress, HabenDayPreview, HabenPreview } from './haben-cost-preview';
 import { useHabenCostRange } from './haben-cost-range';
 import type { ObjectOption } from './object-choice';
@@ -9,20 +10,30 @@ import { FormDialog, type Run } from './widgets';
 
 import './haben-cost-import.css';
 
-export function HabenCostImport({projects,run}:{projects:ObjectOption[];run:Run}) {
+export function HabenCostImport({projects,run,accountId}:{projects:ObjectOption[];run:Run;accountId:string}) {
   const [trigger,setTrigger]=useState<HTMLButtonElement>();
   return <div>
     <button type="button" className="primary" onClick={event=>setTrigger(event.currentTarget)}>Haben-Ist-Kosten abrufen</button>
-    {trigger && <HabenCostDialog trigger={trigger} dismiss={()=>setTrigger(undefined)} projects={projects} run={run}/>}
+    {trigger && <HabenCostDialog trigger={trigger} dismiss={()=>setTrigger(undefined)} projects={projects} run={run} accountId={accountId}/>}
   </div>;
 }
 
-function HabenCostDialog({trigger,dismiss,projects,run}:{
-  trigger:HTMLButtonElement; dismiss:()=>void; projects:ObjectOption[]; run:Run;
+function HabenCostDialog({trigger,dismiss,projects,run,accountId}:{
+  trigger:HTMLButtonElement; dismiss:()=>void; projects:ObjectOption[]; run:Run; accountId:string;
 }) {
   const [dates,setDates]=useState<HabenCostPreviewInput>({from:'',to:''});
   const range=useHabenCostRange(run);
-  const daily=useHabenCostDay(run);
+  const daily=useHabenCostDay(run,accountId);
+  const recovery=useHabenDayRecovery(run,accountId);
+  const [newImport,setNewImport]=useState(false);
+  const operation=recovery.state.status==='loaded' ? recovery.state.operation : null;
+  const expected=operation ? {id:operation.id,phase:operation.phase} : null;
+  const showRecovery=recovery.state.status!=='loaded' || (operation && !newImport);
+
+  function recoverLatest() {
+    setNewImport(false);
+    recovery.reload();
+  }
   const sameDay=dates.from!=='' && dates.from===dates.to;
   const pending=Boolean(range.pending || daily.pending);
   const error=range.error || daily.error;
@@ -46,11 +57,14 @@ function HabenCostDialog({trigger,dismiss,projects,run}:{
 
   const revision=range.preview && !range.preview.blockedReason && range.preview.rows.length ? range.preview.revision : null;
   const canConfirmDay=daily.verifying || (dayPreview && !dayPreview.blockedReason && dayPreview.count>0);
-  return <FormDialog title="Haben-Ist-Kosten abrufen" trigger={trigger} dismiss={dismiss}>{save=><>
+  return <FormDialog title="Haben-Ist-Kosten abrufen" trigger={trigger} dismiss={dismiss}>{save=>showRecovery ?
+    <HabenRecoveryStatus state={recovery.state} pending={pending} error={daily.error} reload={recoverLatest}
+      resume={operation=>void save(()=>daily.confirm(operation,recoverLatest))}
+      startNew={()=>{daily.reset();setNewImport(true);}}/> : <>
     <HabenCostDates dates={dates} change={changeDate} locked={pending || daily.verifying}
       loading={range.pending==='preview' || daily.pending==='prepare'}
       resumable={daily.day?.phase==='prepare'}
-      inspect={()=>void save(()=>sameDay ? daily.inspect(dates.from) : range.inspect(dates))}/>
+      inspect={()=>void save(()=>sameDay ? daily.inspect(dates.from,expected,recoverLatest) : range.inspect(dates))}/>
     {error && <p ref={errorMessage} tabIndex={-1} className="inline-error" role="alert">{error}</p>}
     <HabenCostProgress phase={daily.pending} count={daily.day?.phase===daily.pending ? daily.day?.count ?? 0 : 0}/>
     {range.preview && <HabenPreview preview={range.preview} projects={projects} heading={heading}/>}
@@ -67,9 +81,11 @@ function HabenCostDates({dates,change,locked,loading,resumable,inspect}:{
   dates:HabenCostPreviewInput; change:(field:keyof HabenCostPreviewInput,value:string)=>void;
   locked:boolean; loading:boolean; resumable:boolean; inspect:()=>void;
 }) {
+  const firstDate=useRef<HTMLInputElement>(null);
+  useEffect(()=>{ firstDate.current?.focus(); },[]);
   return <>
     <form className="form-grid haben-cost-dates" onSubmit={event=>{event.preventDefault();inspect();}}>
-      <Field label="Buchungsdatum von">{props=><input {...props} type="date" required disabled={locked}
+      <Field label="Buchungsdatum von">{props=><input {...props} ref={firstDate} type="date" required disabled={locked}
         value={dates.from} onChange={event=>change('from',event.currentTarget.value)}/>}</Field>
       <Field label="Buchungsdatum bis">{props=><input {...props} type="date" required disabled={locked}
         value={dates.to} onChange={event=>change('to',event.currentTarget.value)}/>}</Field>

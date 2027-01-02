@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { withAccountAccess } from './accounts';
 import { first, type Query } from './db';
 import { DeskError } from './errors';
-import { habenCostDayLimit, type HabenCostDayInput, type HabenCostDayResponse } from './haben-cost-day-contract';
+import { habenCostDayLimit, type HabenCostDayInput, type HabenCostDayResponse, type HabenCostDayStatus, type StartExpectation } from './haben-cost-day-contract';
 import { confirmLockedHabenCostFeed, previewHabenCostFeed, requireCurrentAdminSession } from './haben-cost-import';
 import { lockHabenCostImports } from './haben-cost-mode';
 import { habenCostLine, habenCostPageSize, habenCostPreviewRow } from './haben-cost-preview-contract';
@@ -47,18 +47,33 @@ function daySummary(day:Day, offset = 0) {
   return summary(day,lines.length,lines.slice(offset,offset+habenCostPageSize));
 }
 
-async function startDay(session:AdminSession, day:string) {
+export function readHabenCostDayStatus(session:AdminSession):Promise<HabenCostDayStatus> {
+  return withDayAccess(session,async query=>{
+    const operation = await first<NonNullable<HabenCostDayStatus['operation']>>(query,`
+      SELECT id,to_char(day,'YYYY-MM-DD') AS day,phase,imported FROM haben_cost_day_previews
+      WHERE session_id=$1 AND phase IN ('verify','done') AND expires_at>clock_timestamp()
+    `,[session.sessionId]);
+    return {operation:operation ?? null};
+  });
+}
+
+async function startDay(session:AdminSession, day:string, expected:StartExpectation|undefined) {
   const {origin,dimension} = habenCostSource();
   const id = crypto.randomUUID();
   return withDayAccess(session,async query=>{
     await query.unsafe('DELETE FROM haben_cost_day_previews WHERE expires_at<=clock_timestamp()');
-    await query.unsafe(`
+    const started = await first(query,`
       INSERT INTO haben_cost_day_previews(session_id,id,day,origin,dimension,phase,expires_at)
       VALUES($1,$2,$3,$4,$5,'prepare',clock_timestamp()+interval '15 minutes')
       ON CONFLICT(session_id) DO UPDATE SET id=excluded.id,day=excluded.day,origin=excluded.origin,
         dimension=excluded.dimension,phase=excluded.phase,expires_at=excluded.expires_at,
         cursor=NULL,lines='[]',revision=NULL,blocked_reason=NULL,imported=NULL
-    `,[session.sessionId,id,day,origin,dimension]);
+      WHERE NOT $6::boolean OR haben_cost_day_previews.phase NOT IN ('verify','done')
+        OR haben_cost_day_previews.expires_at<=clock_timestamp()
+        OR (haben_cost_day_previews.id=$7::uuid AND haben_cost_day_previews.phase=$8)
+      RETURNING id
+    `,[session.sessionId,id,day,origin,dimension,expected!==undefined,expected?.id ?? null,expected?.phase ?? null]);
+    if (!started) throw new DeskError(409,'Der Tagesimport hat sich inzwischen geändert. Prüfe den aktuellen Stand.','haben_day_state_changed');
     return daySummary(await readDay(query,session.sessionId,id));
   });
 }
@@ -122,7 +137,7 @@ async function finishDay(query:Query, session:AdminSession, day:Day, costs:z.inf
 
 export async function handleHabenCostDay(input:HabenCostDayInput, session:AdminSession, signal:AbortSignal) {
   switch (input.action) {
-    case 'start': return startDay(session,input.day);
+    case 'start': return startDay(session,input.day,input.expected);
     case 'advance': return advanceDay(session,input.id,signal);
     case 'confirm': return confirmDay(session,input.id);
     case 'preview': return withDayAccess(session,async query=>{

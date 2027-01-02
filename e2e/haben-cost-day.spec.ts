@@ -3,6 +3,7 @@ import type { HabenCostDayInput, HabenCostDayResponse } from '../src/server/habe
 import { holdRoute,signIn } from './session';
 
 const endpoint='**/api/v1/integrations/haben/costs/day';
+const statusEndpoint=endpoint+'/status';
 const date='2026-03-20';
 const id='11111111-1111-4111-8111-111111111111';
 const origin='https://haben.example.test';
@@ -15,12 +16,16 @@ function costRow(index:number):HabenCostDayResponse['rows'][number] {
   };
 }
 
-async function openDayImport(page:Page) {
+async function openDayDialog(page:Page) {
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,habenCosts:true,zammad:false}}));
   await signIn(page);
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
   await page.getByRole('button',{name:'Haben-Ist-Kosten abrufen'}).click();
-  const dialog=page.getByRole('dialog',{name:'Haben-Ist-Kosten abrufen'});
+  return page.getByRole('dialog',{name:'Haben-Ist-Kosten abrufen'});
+}
+
+async function openDayImport(page:Page) {
+  const dialog=await openDayDialog(page);
   await dialog.getByLabel('Buchungsdatum von').fill(date);
   await dialog.getByLabel('Buchungsdatum bis').fill(date);
   return dialog;
@@ -37,6 +42,9 @@ function simulateDay(page:Page,total:number,loseFinalResponse:boolean) {
     const rows=phase==='ready' ? Array.from({length:Math.min(100,count-offset)},(_,index)=>costRow(offset+index)) : [];
     return {phase,count,id,day:date,origin,dimension:'kost2',rows,blockedReason:null,imported:phase==='done'?count:null};
   }
+  const status=page.route(statusEndpoint,route=>route.fulfill({json:{
+    operation:phase==='verify' || phase==='done' ? {id,day:date,phase,imported:phase==='done'?count:null} : null,
+  }}));
   const route=page.route(endpoint,async route=>{
     const action=route.request().postDataJSON() as HabenCostDayInput;
     actions.push(action);
@@ -72,7 +80,7 @@ function simulateDay(page:Page,total:number,loseFinalResponse:boolean) {
     count=200;
     await request.fulfill({json:response()});
   }
-  return {route,releasePreparation,actions,commits:()=>commits};
+  return {route:Promise.all([route,status]),releasePreparation,actions,commits:()=>commits};
 }
 
 for(const total of [501,1200]) {
@@ -138,4 +146,84 @@ test('Eine abgelaufene Tagesvorschau erfordert einen neuen Start',async({page})=
   await inspect.click();
   await expect(confirm).toBeVisible();
   expect(actions).toEqual(['start','advance','confirm','start','advance']);
+});
+
+
+test('Verlorene Abschlussantwort wird nach Neuladen ohne erneute Bestätigung sichtbar',async({page})=>{
+  const simulate=simulateDay(page,1,true);
+  await simulate.route;
+  const dialog=await openDayImport(page);
+  await dialog.getByRole('button',{name:'Vorschau laden'}).click();
+  await dialog.getByRole('button',{name:'Geprüfte Zeilen übernehmen'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Setze die Übernahme fort');
+  expect(simulate.commits()).toBe(1);
+  const completedActions=[...simulate.actions];
+  await page.reload();
+  await page.getByRole('button',{name:'Haben-Ist-Kosten abrufen'}).click();
+  await expect(dialog.getByRole('status')).toContainText('Neu übernommene Zeilen: 1');
+  expect(simulate.actions).toEqual(completedActions);
+});
+
+test('Nach Neuladen zeigt der Tagesimport das gespeicherte Ergebnis ohne neuen Abruf',async({page})=>{
+  const result={id,day:date,phase:'done',imported:0};
+  let posts=0;
+  await page.route(statusEndpoint,route=>route.fulfill({json:{operation:result}}));
+  await page.route(endpoint,route=>{posts++;return route.abort();});
+  const dialog=await openDayDialog(page);
+  await expect(dialog.getByRole('status')).toContainText('Neu übernommene Zeilen: 0');
+  await page.reload();
+  await page.getByRole('button',{name:'Haben-Ist-Kosten abrufen'}).click();
+  await expect(dialog.getByRole('status')).toContainText('Buchungstag 20.03.2026 abgeschlossen.');
+  await expect(dialog.getByRole('button',{name:'Übernahme fortsetzen'})).toHaveCount(0);
+  expect(posts).toBe(0);
+});
+
+test('Ein wieder geöffneter Prüfstand wird erst auf Aktion fortgesetzt',async({page})=>{
+  const actions:HabenCostDayInput[]=[];
+  await page.route(statusEndpoint,route=>route.fulfill({json:{operation:{id,day:date,phase:'verify',imported:null}}}));
+  await page.route(endpoint,route=>{
+    const action=route.request().postDataJSON() as HabenCostDayInput;
+    actions.push(action);
+    return route.fulfill({json:{id,day:date,phase:'done',origin,dimension:'kost2',count:1,rows:[],blockedReason:null,imported:1}});
+  });
+  const dialog=await openDayDialog(page);
+  const resume=dialog.getByRole('button',{name:'Übernahme fortsetzen'});
+  await expect(resume).toBeVisible();
+  expect(actions).toEqual([]);
+  await resume.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  expect(actions).toEqual([{action:'confirm',id}]);
+});
+
+test('Bei Statusfehler und neuerem Tagesimport muss Desk erst den gültigen Stand anzeigen',async({page})=>{
+  const actions:HabenCostDayInput[]=[];
+  let reads=0;
+  await page.route(statusEndpoint,route=>{
+    reads++;
+    if(reads===1) return route.fulfill({status:503,json:{error:'Muster Fehler'}});
+    return route.fulfill({json:{operation:reads===2?null:{id,day:date,phase:'done',imported:1}}});
+  });
+  await page.route(endpoint,route=>{
+    const action=route.request().postDataJSON() as HabenCostDayInput;
+    actions.push(action);
+    if(actions.length===1) return route.fulfill({status:409,json:{error:'Der Tagesimport wurde geändert.',code:'haben_day_state_changed'}});
+    return route.fulfill({json:{id,day:date,phase:action.action==='start'?'prepare':'ready',count:1,
+      origin,dimension:'kost2',rows:[costRow(0)],blockedReason:null,imported:null}});
+  });
+  const dialog=await openDayDialog(page);
+  await expect(dialog.getByRole('alert')).toContainText('Tagesimport-Status konnte nicht geladen werden');
+  await expect(dialog.getByRole('button',{name:'Vorschau laden'})).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Status erneut laden'}).click();
+  const from=dialog.getByLabel('Buchungsdatum von');
+  const to=dialog.getByLabel('Buchungsdatum bis');
+  await from.fill(date);
+  await to.fill(date);
+  await dialog.getByRole('button',{name:'Vorschau laden'}).click();
+  await expect(dialog.getByRole('status')).toContainText('Neu übernommene Zeilen: 1');
+  expect(actions).toEqual([{action:'start',day:date,expected:null}]);
+  await dialog.getByRole('button',{name:'Neuen Abruf beginnen'}).click();
+  await dialog.getByRole('button',{name:'Vorschau laden'}).click();
+  await expect(dialog.getByRole('button',{name:'Geprüfte Zeilen übernehmen'})).toBeVisible();
+  expect(actions).toEqual([{action:'start',day:date,expected:null},
+    {action:'start',day:date,expected:{id,phase:'done'}},{action:'advance',id}]);
 });
