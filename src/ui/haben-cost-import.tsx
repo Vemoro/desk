@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { HabenCostPreviewInput } from '../server/haben-cost-preview-contract';
 import { Field } from './field';
 import { useHabenCostDay } from './haben-cost-day';
@@ -63,7 +63,7 @@ function HabenCostDialog({trigger,dismiss,projects,run,accountId}:{
     <HabenRecoveryStatus state={recovery.state} pending={pending} resumeBlocked={operation!==null && operation.id===daily.blockedOperationId} reload={recoverLatest}
       resume={operation=>void save(()=>daily.confirm(operation,recoverLatest))}
       startNew={()=>{daily.reset();setNewImport(true);}}/> : <>
-    <HabenCostDates dates={dates} change={changeDate} locked={pending || daily.verifying}
+    <HabenCostDates dates={dates} change={changeDate} locked={pending || daily.verifying} focusFirstDate={!error}
       loading={range.pending==='preview' || daily.pending==='prepare'}
       resumable={daily.day?.phase==='prepare'}
       inspect={()=>void save(()=>sameDay ? daily.inspect(dates.from,expected,recoverLatest) : range.inspect(dates))}/>
@@ -79,12 +79,15 @@ function HabenCostDialog({trigger,dismiss,projects,run,accountId}:{
   </>}</FormDialog>;
 }
 
-function HabenCostDates({dates,change,locked,loading,resumable,inspect}:{
+function HabenCostDates({dates,change,locked,focusFirstDate,loading,resumable,inspect}:{
   dates:HabenCostPreviewInput; change:(field:keyof HabenCostPreviewInput,value:string)=>void;
-  locked:boolean; loading:boolean; resumable:boolean; inspect:()=>void;
+  locked:boolean; focusFirstDate:boolean; loading:boolean; resumable:boolean; inspect:()=>void;
 }) {
   const firstDate=useRef<HTMLInputElement>(null);
-  useEffect(()=>{ firstDate.current?.focus(); },[]);
+  const focusDate=useEffectEvent(()=>{
+    if(focusFirstDate) firstDate.current?.focus();
+  });
+  useEffect(()=>{ focusDate(); },[]);
   return <>
     <form className="form-grid haben-cost-dates" onSubmit={event=>{event.preventDefault();inspect();}}>
       <Field label="Buchungsdatum von">{props=><input {...props} ref={firstDate} type="date" required disabled={locked}
