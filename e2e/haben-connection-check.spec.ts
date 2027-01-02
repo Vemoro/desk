@@ -36,6 +36,10 @@ for(const mobile of [false,true]) {
         await page.getByRole('link',{name:/^Team /}).press('Enter');
         await integrations.press('Enter');
         await expect(busy).toBeDisabled();
+        await navigation.getByRole('button',{name:'Projekte',exact:true}).press('Enter');
+        await navigation.getByRole('button',{name:'Einstellungen',exact:true}).press('Enter');
+        await integrations.press('Enter');
+        await expect(busy).toBeDisabled();
       }
       await pending.fulfill({json:{origin:'https://haben.example.test'}});
       await expect(succeeded).toHaveText('Kontaktzugriff auf https://haben.example.test bestätigt.');

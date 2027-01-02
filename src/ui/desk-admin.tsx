@@ -2,8 +2,8 @@ import { Field } from './field';
 import { CostImport } from './cost-import';
 import { ListPages, useListPages } from './list-pages';
 import { ListEmpty } from './list-page';
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { api, euros, type Row } from './client';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { api, ApiError, euros, type Row } from './client';
 import type { Data } from './projects';
 import type { ScopedRead } from './scoped-read';
 import { CostLoadNotice } from './cost-load-notice';
@@ -93,8 +93,8 @@ export function Costs({data,costLoad,run,habenCosts,accountId}:{data:Data;costLo
 
 type SettingsHeading=RefObject<HTMLHeadingElement|null>;
 
-export function Settings({data,run,flags,accountId,area}:{
-  data:Data; run:Run; flags:{haben:boolean;zammad:boolean}; accountId:string; area?:SettingsArea;
+export function Settings({data,run,flags,accountId,area,habenCheck}:{
+  data:Data; run:Run; flags:{haben:boolean;zammad:boolean}; accountId:string; area?:SettingsArea; habenCheck:HabenCheck;
 }) {
   const heading=useRef<HTMLHeadingElement>(null);
   const [issued,setIssued]=useState<{id:string;token:string}|null>(null);
@@ -123,7 +123,7 @@ export function Settings({data,run,flags,accountId,area}:{
         refreshTokens();
       }}/>}
     <div hidden={area!=='integrations'}>
-      <Integrations flags={flags} run={run} heading={area==='integrations'?heading:undefined}/>
+      <Integrations flags={flags} run={run} habenCheck={habenCheck} heading={area==='integrations'?heading:undefined}/>
     </div>
   </SettingsLayout>;
 }
@@ -193,25 +193,54 @@ function ApiAccess({run,heading,issued,creating,createToken,tokenRevision,tokenR
   </>;
 }
 
-function HabenContactCheck({run}:{run:Run}) {
-  const [checkedOrigin,setCheckedOrigin]=useState<string>();
+type HabenCheckNotice={message:string;error:boolean};
+type HabenCheck={pending:boolean;notice?:HabenCheckNotice;start:()=>Promise<void>};
+
+export function useHabenContactCheck(run:Run,session:number):HabenCheck {
+  const inFlight=useRef<number|undefined>(undefined);
+  const [state,setState]=useState<{session:number;pending:boolean;notice?:HabenCheckNotice}>();
+  const current=state?.session===session ? state : undefined;
+  function show(notice:HabenCheckNotice) {
+    setState(previous=>previous?.session===session ? {...previous,notice} : previous);
+  }
+  async function start() {
+    if(inFlight.current===session) return;
+    inFlight.current=session;
+    setState({session,pending:true});
+    try {
+      await run(async isCurrent=>{
+        const {origin}=await api<{origin:string}>('integrations/haben/check','POST',{});
+        if(isCurrent()) show({message:`Kontaktzugriff auf ${origin} bestätigt.`,error:false});
+        return noWrite;
+      },undefined,{kind:'read',reportInlineError:true});
+    } catch(error) {
+      show({message:error instanceof ApiError ? error.message : 'Desk ist nicht erreichbar. Starte die Prüfung erneut.',error:true});
+    } finally {
+      if(inFlight.current===session) inFlight.current=undefined;
+      setState(previous=>previous?.session===session ? {...previous,pending:false} : previous);
+    }
+  }
+  return {pending:current?.pending ?? false,notice:current?.notice,start};
+}
+
+function HabenContactCheck({check}:{check:HabenCheck}) {
+  const noticeId=useId();
   return <div className="panel-body">
-    <Form caption="Haben-Kontaktzugriff prüfen" busyCaption="Kontaktzugriff wird geprüft …" fields={[]} submit={()=>run(async isCurrent=>{
-      setCheckedOrigin(undefined);
-      const result=await api<{origin:string}>('integrations/haben/check','POST',{});
-      if(isCurrent()) setCheckedOrigin(result.origin);
-      return noWrite;
-    },undefined,{kind:'read',reportInlineError:true})}/>
-    {checkedOrigin && <p role="status">Kontaktzugriff auf {checkedOrigin} bestätigt.</p>}
+    <div className="form-action"><button type="button" className="primary" disabled={check.pending}
+      onClick={()=>void check.start()} aria-describedby={check.notice?.error ? noticeId : undefined}>
+      {check.pending ? 'Kontaktzugriff wird geprüft …' : 'Haben-Kontaktzugriff prüfen'}
+    </button></div>
+    {check.notice && <p id={noticeId} className={check.notice.error?'haben-check-notice inline-error':'haben-check-notice'}
+      role={check.notice.error?'alert':'status'}>{check.notice.message}</p>}
   </div>;
 }
 
-function Integrations({flags,run,heading}:{flags:{haben:boolean;zammad:boolean};run:Run;heading?:SettingsHeading}) {
+function Integrations({flags,run,heading,habenCheck}:{flags:{haben:boolean;zammad:boolean};run:Run;heading?:SettingsHeading;habenCheck:HabenCheck}) {
   const [checkedTicket,setCheckedTicket]=useState<number>();
   return <Panel title="Integrationen" headingRef={heading}><div className="panel-body actions">
       <Pill label={flags.haben?'Haben konfiguriert':'Haben optional'} tone={flags.haben?'accent':'neutral'}/>
       <Pill label={flags.zammad?'Zammad eingerichtet':'Zammad optional'} tone={flags.zammad?'accent':'neutral'}/>
-    </div><HabenContactCheck run={run}/><div className="panel-body">
+    </div><HabenContactCheck check={habenCheck}/><div className="panel-body">
       <Form caption="Zammad-Verbindung prüfen" busyCaption="Wird geprüft …" fields={[
         {name:'id',label:'Zammad-Ticket-ID',type:'number',min:1,max:2_147_483_647,required:true},
       ]} submit={({id})=>run(async(isCurrent)=>{
