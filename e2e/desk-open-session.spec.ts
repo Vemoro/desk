@@ -1,4 +1,4 @@
-import { expect,test,type BrowserContext,type Page } from '@playwright/test';
+import { expect,test,type BrowserContext,type Page,type Route } from '@playwright/test';
 import { holdRoute,projectByName,signIn } from './session';
 
 async function switchAccount(page:Page) {
@@ -81,16 +81,20 @@ test('Erneute Prüfung nach einem Netzfehler lässt eine alte Antwort nach Abmel
   await signalStorage(page);
   await expect(checkDialog(page).getByRole('alert')).toHaveText('Die Desk-Sitzung konnte nicht geprüft werden.');
   const held=holdRoute();
-  await page.route('**/api/v1/me',held.resolve,{times:1});
+  const pendingChecks:Route[]=[];
+  await page.route('**/api/v1/me',route=>{
+    pendingChecks.push(route);
+    held.resolve(route);
+  });
   await checkDialog(page).getByRole('button',{name:'Erneut prüfen'}).click();
-  const pending=await held.request;
-  const oldIdentity=await (await pending.fetch()).json();
+  await held.request;
+  const oldIdentity=await (await page.request.get('/api/v1/me')).json();
   await page.route('**/api/v1/logout',route=>route.fulfill({status:503,json:{error:'Musterfehler'}}),{times:1});
   await checkDialog(page).getByRole('button',{name:'Abmelden'}).click();
   await expect(checkDialog(page).getByText('Abmelden fehlgeschlagen.',{exact:true})).toBeVisible();
   await checkDialog(page).getByRole('button',{name:'Abmelden'}).click();
   await expect(loginHeading(page)).toBeVisible();
-  await pending.fulfill({json:oldIdentity}).catch(()=>{});
+  await Promise.all(pendingChecks.map(route=>route.fulfill({json:oldIdentity}).catch(()=>{})));
   await expect(loginHeading(page)).toBeVisible();
   await expect(checkDialog(page)).toHaveCount(0);
 });
