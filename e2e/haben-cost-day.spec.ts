@@ -240,7 +240,8 @@ for(const scenario of [
     let reads=0;
     await page.route(statusEndpoint,route=>{
       reads++;
-      return route.fulfill({json:{operation:reads===1?{id,day:date,phase:'verify',imported:null}:null}});
+      const operation=reads===1 || scenario.code==='haben_cost_preview_conflict' ? {id,day:date,phase:'verify',imported:null} : null;
+      return route.fulfill({json:{operation}});
     });
     await page.route(endpoint,route=>route.fulfill({status:409,json:{error:scenario.message,code:scenario.code}}));
     const dialog=await openDayDialog(page);
@@ -249,12 +250,80 @@ for(const scenario of [
     await expect(dialog.getByRole('alert')).toContainText(scenario.message);
     await expect(resume).toHaveCount(0);
     if(scenario.code!=='haben_day_stale') {
-      expect(reads).toBe(1);
       await expect(dialog.getByRole('status')).toContainText('neue Vorschau erforderlich');
+      expect(reads).toBe(scenario.code==='haben_cost_preview_conflict'?2:1);
       await dialog.getByRole('button',{name:'Neuen Abruf beginnen'}).click();
     } else {
       expect(reads).toBe(2);
     }
     await expect(dialog.getByRole('button',{name:'Vorschau laden'})).toBeVisible();
+  });
+}
+
+for(const afterConflict of ['same','newer','done','expired','status-error'] as const) {
+  test('Vorschaukonflikt im geöffneten Dialog: '+afterConflict,async({page})=>{
+    const newerId='22222222-2222-4222-8222-222222222222';
+    let phase:HabenCostDayResponse['phase']='prepare';
+    let reads=0;
+    const actions:HabenCostDayInput[]=[];
+    const currentId=afterConflict==='newer'?newerId:id;
+    const currentPhase=afterConflict==='done'?'done':'verify';
+    const expected=afterConflict==='expired'?null:{id:currentId,phase:currentPhase};
+    await page.route(statusEndpoint,route=>{
+      reads++;
+      if(afterConflict==='status-error' && reads===2) {
+        return route.fulfill({status:503,json:{error:'Muster-Statusfehler'}});
+      }
+      const operation=phase==='verify' && expected ? {...expected,day:date,imported:currentPhase==='done'?1:null} : null;
+      return route.fulfill({json:{operation}});
+    });
+    await page.route(endpoint,route=>{
+      const action=route.request().postDataJSON() as HabenCostDayInput;
+      actions.push(action);
+      if(action.action==='start') phase='prepare';
+      else if(action.action==='confirm') phase='verify';
+      else if(phase==='verify') return route.fulfill({status:409,json:{
+        error:'Die Haben-Vorschau ist nicht mehr aktuell. Prüfe den Zeitraum erneut.',code:'haben_cost_preview_conflict',
+      }});
+      else phase='ready';
+      return route.fulfill({json:{id,day:date,phase,origin,dimension:'kost2',count:1,
+        rows:phase==='ready'?[costRow(0)]:[],blockedReason:null,imported:null}});
+    });
+    const dialog=await openDayImport(page);
+    const inspect=dialog.getByRole('button',{name:'Vorschau laden'});
+    const confirm=dialog.getByRole('button',{name:'Geprüfte Zeilen übernehmen'});
+    await inspect.click();
+    await confirm.click();
+    const conflict=dialog.getByText('Die Haben-Vorschau ist nicht mehr aktuell.',{exact:false});
+    await expect(conflict).toBeFocused();
+    if(afterConflict==='status-error') {
+      await expect(dialog.getByText('Der Tagesimport-Status konnte nicht geladen werden.')).toBeVisible();
+      await expect(inspect).toHaveCount(0);
+      await dialog.getByRole('button',{name:'Status erneut laden'}).click();
+      await expect(conflict).toBeVisible();
+    }
+    const resume=dialog.getByRole('button',{name:'Übernahme fortsetzen'});
+    const restart=dialog.getByRole('button',{name:'Neuen Abruf beginnen'});
+    const from=dialog.getByLabel('Buchungsdatum von');
+    if(afterConflict==='expired') {
+      await expect(inspect).toBeVisible();
+      await expect(conflict).toBeFocused();
+      await expect(restart).toHaveCount(0);
+    } else {
+      await expect(restart).toBeVisible();
+      if(afterConflict==='newer') await expect(resume).toBeVisible();
+      else await expect(resume).toHaveCount(0);
+      if(afterConflict==='done') await expect(dialog.getByRole('status')).toContainText('Neu übernommene Zeilen: 1');
+      await restart.press('Enter');
+      await expect(from).toBeFocused();
+    }
+    expect(actions.map(action=>action.action)).toEqual(['start','advance','confirm','advance']);
+    await expect(from).toHaveValue(date);
+    await expect(dialog.getByLabel('Buchungsdatum bis')).toHaveValue(date);
+    await inspect.click();
+    await expect(confirm).toBeVisible();
+    expect(actions.slice(4)).toEqual([
+      {action:'start',day:date,expected},{action:'advance',id},
+    ]);
   });
 }
