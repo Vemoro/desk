@@ -1,4 +1,4 @@
-import { expect,test,type Page } from '@playwright/test';
+import { expect,test,type Page,type Route } from '@playwright/test';
 import { holdRoute,projectByName,signIn } from './session';
 
 const contacts='**/api/v1/contacts?*';
@@ -112,13 +112,21 @@ async function switchAccount(page:Page) {
 test('Verspätete Identitätsantwort kann die Daten eines anderen Kontos nicht öffnen',async({page})=>{
   await signIn(page);
   const firstIdentity=holdRoute();
-  await page.route('**/api/v1/me',firstIdentity.resolve,{times:1});
+  const pendingIdentities:Route[]=[];
+  let loading=true;
+  await page.route('**/api/v1/me',route=>{
+    if(!loading) return route.continue();
+    pendingIdentities.push(route);
+    firstIdentity.resolve(route);
+  });
   await page.reload();
-  const pending=await firstIdentity.request;
-  const oldIdentity=await pending.fetch();
-  expect(await oldIdentity.json()).toMatchObject({email:'mira@example.test'});
+  await firstIdentity.request;
+  const oldIdentity=await (await page.request.get('/api/v1/me')).json();
+  expect(oldIdentity).toMatchObject({email:'mira@example.test'});
   await switchAccount(page);
-  await pending.fulfill({response:oldIdentity});
+  expect(await (await page.request.get('/api/v1/me')).json()).toMatchObject({email:'noah@example.test'});
+  loading=false;
+  await Promise.all(pendingIdentities.map(route=>route.fulfill({json:oldIdentity})));
   await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
   await expect(page.getByText('Das angemeldete Konto hat gewechselt. Melde dich erneut an.')).toBeVisible();
   await expect(page.getByRole('navigation',{name:'Hauptnavigation'})).toHaveCount(0);
