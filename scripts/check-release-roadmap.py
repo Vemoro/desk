@@ -2,6 +2,7 @@
 """Compare exported Desk Roadmap issues with a local release candidate."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -94,8 +95,10 @@ def read_merges(path):
 
 
 def git(repo, *args):
+    # Legacy grafts can rewrite ancestry even with replacement refs disabled.
+    environment = {**os.environ, "GIT_GRAFT_FILE": os.devnull}
     result = subprocess.run(["git", "--no-replace-objects", "-C", str(repo), *args],
-                            capture_output=True, text=True)
+                            env=environment, capture_output=True, text=True)
     require(result.returncode == 0, f"Git {args[0]} fehlgeschlagen: {result.stderr.strip()}")
     return result.stdout.strip()
 
@@ -114,7 +117,10 @@ def classify(issue, prs, positions, candidate_position):
     merges = []
     for pr, oid in sorted(prs.items()):
         index = positions.get(oid)
-        status = "ungeklärt" if index is None else "enthalten" if index >= candidate_position else "später"
+        if index is None:
+            status = "ungeklärt"
+        else:
+            status = "enthalten" if index >= candidate_position else "später"
         merges.append({"pr": pr, "commit": oid, "status": status})
     statuses = {merge["status"] for merge in merges}
     if not merges:

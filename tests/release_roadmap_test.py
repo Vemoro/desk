@@ -77,6 +77,12 @@ class ReleaseRoadmapTest(unittest.TestCase):
         self.assertEqual([row["status"] for row in self.check(2)],
                          ["enthalten", "ungeklärt", "ungeklärt", "ungeklärt"])
 
+    def test_ignores_legacy_grafts(self):
+        grafts = self.repo / ".git/info/grafts"
+        grafts.write_text(f"{self.candidate} {self.side}\n{self.side}\n", encoding="utf-8")
+        self.evidence[1]["prs"] = [self.pr(4, self.side)]
+        self.assertEqual(self.check(2)[1]["status"], "ungeklärt")
+
     def test_rejects_bad_board_or_merge_evidence(self):
         self.project["id"] = "PVT_other"
         self.assertIn("Vemoro/2", self.check(1))
