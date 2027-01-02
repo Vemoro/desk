@@ -1,7 +1,7 @@
 import { phoneMatcher } from './contact-search';
 import { Field } from './field';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
+import { ApiError, api, calendarDate, downloadBlob, isOpenProject, projectStages, type Row } from './client';
 import { csvFile, csvText } from './csv';
 import type { Data } from './projects';
 import { ListEmpty, PageHeading, openListForm } from './list-page';
@@ -25,6 +25,7 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
   const [relation,setRelation]=useState<ProjectRelation>('all');
+  const habenImport=useHabenContactImport(run);
   const [comparisons,setComparisons]=useState(()=>new Map<string,HabenContactResult>());
   const contactPanel=useRef<HTMLElement>(null);
   const contactSearch=useRef<HTMLInputElement>(null);
@@ -90,7 +91,11 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
 
   return <>
     <PageHeading title="Kontakte" action={<button type="button" className="primary" onClick={openCreation}>Neuer Kontakt</button>}/>
-    <Panel title="Interessenten und Kontakte" focusRef={contactPanel} action={<ContactListActions visible={visible} importHaben={haben?()=>run(()=>api('haben/contacts/import','POST',{}),'Haben-Kontakte importiert.'):undefined}/>}>
+    <Panel title="Interessenten und Kontakte" focusRef={contactPanel} action={<ContactListActions visible={visible} importHaben={haben?habenImport.start:undefined} importing={habenImport.pending}/>}>
+      {habenImport.notice && <div className="panel-body">
+        <p className={habenImport.notice.partial?'notice error':'notice'}
+          role={habenImport.notice.partial?'alert':'status'}>{habenImport.notice.message}</p>
+      </div>}
       <div className="panel-body"><div className="form-grid">
         <Field label="Kontakte suchen" className="filter">{props=><input {...props} ref={contactSearch}
           type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)}/>}</Field>
@@ -112,14 +117,39 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
   </>;
 }
 
-function ContactListActions({visible,importHaben}:{visible:Row[];importHaben?:()=>void}) {
+function useHabenContactImport(run:Run) {
+  const [pending,setPending]=useState(false);
+  const [notice,setNotice]=useState<{message:string;partial:boolean}>();
+  async function start() {
+    if(pending) return;
+    setPending(true);
+    setNotice(undefined);
+    try {
+      await run(async isCurrent=>{
+        try {
+          await api('haben/contacts/import','POST',{});
+        } catch(error) {
+          if(!(error instanceof ApiError) || error.status!==409 || error.code!=='haben_contact_import_incomplete') throw error;
+          if(isCurrent()) setNotice({message:error.message,partial:true});
+          const {imported}=error.data as {imported:number};
+          if(!imported) return noWrite;
+          return;
+        }
+        if(isCurrent()) setNotice({message:'Haben-Kontakte importiert.',partial:false});
+      });
+    } finally {setPending(false);}
+  }
+  return {pending,notice,start};
+}
+
+function ContactListActions({visible,importHaben,importing}:{visible:Row[];importHaben?:()=>void;importing:boolean}) {
   function download() {
     const lines=visible.map(row=>[csvText(row.name),csvText(row.email??''),csvText(row.phone??'')].join(';'));
     downloadBlob('kontakte.csv',csvFile(['Name;E-Mail;Telefon',...lines]));
   }
   return <div className="actions">
     <button type="button" disabled={!visible.length} onClick={download}>Sichtbare Kontakte als CSV herunterladen</button>
-    {importHaben&&<button type="button" onClick={importHaben}>Aus Haben importieren</button>}
+    {importHaben&&<button type="button" aria-disabled={importing} onClick={importHaben}>Aus Haben importieren</button>}
   </div>;
 }
 

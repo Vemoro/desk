@@ -24,7 +24,7 @@ import { StockMinimumConflict } from './stock-minimums';
 import { StockCountConflict } from './stock-counts';
 import { registerStockRoutes } from './api-stock-routes';
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchPreviewResponse, reservationBatchResponse } from './reservation-batch-contract';
-import { habenOfferSyncConflict, pullContacts, syncContact, syncOffer } from './haben';
+import { HabenContactImportIncomplete, habenContactImportConflict, habenOfferSyncConflict, pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
 import { ZammadHistoryUnavailable } from './zammad';
 import { registerIntegrationRoutes } from './api-integration-routes';
@@ -236,7 +236,8 @@ action('PATCH','/costs/manual/checked','Manuellen Beleg anlegen oder die geprüf
 action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,
   ({path},input)=>assignCost(path[1],input.project_id,input.expected_assignment),
   {conflictResponse:costAssignmentConflictResponse.or(z.strictObject({error:z.string()}))});
-action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts());
+action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts(),
+  {response:z.strictObject({imported:z.number().int().nonnegative()}),conflictResponse:habenContactImportConflict});
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input),
   {response:habenContactResponse});
 action('POST','/projects/{id}/haben-offer','Haben-Angebot verknüpfen oder aktualisieren',habenOfferInput.partial(),
@@ -325,6 +326,7 @@ export async function handle(request: Request) {
     if (error instanceof ZammadHistoryUnavailable) return json({
       error:error.message,code:error.code,revision:error.revision,outgoing:error.outgoing,
     },error.status);
+    if (error instanceof HabenContactImportIncomplete) return json({error:error.message,code:error.code,imported:error.imported},error.status);
     if (error instanceof DeskError) return json({ error:error.message, ...(error.code ? {code:error.code} : {}) },error.status);
     if (error instanceof z.ZodError) return json({ error:error.issues.map((issue)=>`${issue.path.join('.') || 'Eingabe'}: ${issue.message}`).join('; '),code:'invalid_input' },400);
     const databaseError = error as { errno?:string; code?:string; constraint?:string };
