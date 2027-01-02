@@ -20,6 +20,45 @@ Die Anwendungs-CI führt mit dem Playwright-Projekt `core` beide Musteraufträge
 
 Die [Betriebsdoku](desk.md#betrieb) beschreibt Start, Migration und Sicherung. Die [Entwicklungsdoku](entwicklung.md#befehle-und-screenshot-workflow) nennt die Befehle für Build, Tests und Bilder. Die [Release-Notizen](../CHANGELOG.md) fassen die Änderungen für Nutzende zusammen.
 
+## Roadmap vor der Freigabe prüfen
+
+Halte den Kandidaten-Commit und den beim Export beobachteten Commit von `main` fest. Verwende einen Checkout mit vollständiger Historie und exportiere Projektinformationen und Karten direkt aus derselben öffentlichen Desk Roadmap. Stimmen die Elementzahl und `totalCount` nicht überein, erhöhe das Limit und wiederhole den Export.
+
+```sh
+gh project view 2 --owner Vemoro --format json > projekt.json
+gh project item-list 2 --owner Vemoro --limit 1000 --format json > roadmap.json
+gh pr view 569 --repo Vemoro/desk --json number,url,state,baseRefName,mergeCommit
+```
+
+Ordne in `belege.json` jedem ausgewählten Issue alle fachlich abschließenden PRs zu. Übernimm aus jeder PR-Abfrage `number` als `pr` und `mergeCommit.oid` als `commit`, zusammen mit Status, Zielbranch und PR-Adresse. Die folgende Form zeigt den Beleg für einen PR.
+
+```json
+[
+  {
+    "issue": 568,
+    "prs": [
+      {
+        "pr": 569,
+        "commit": "46c5478505a4816db7694aaabb21db23c6a7102d",
+        "url": "https://github.com/Vemoro/desk/pull/569",
+        "state": "MERGED",
+        "baseRefName": "main"
+      }
+    ]
+  }
+]
+```
+
+Prüfe die tatsächliche Issue-Zuordnung und Vollständigkeit der PRs. Die beiden Project-Exporte und die Belege sind lokale Eingaben. Der Befehl prüft ihre Struktur und die Git-Historie. Die Herkunft und Vollständigkeit der fachlichen Zuordnung bestätigt die Person, die den Abgleich vorbereitet.
+
+```sh
+python3 scripts/check-release-roadmap.py --candidate "$kandidat" --main "$main_commit" \
+  --project projekt.json --board roadmap.json --evidence belege.json > roadmap-abgleich.json
+```
+
+Setze beide Shell-Variablen auf die protokollierten vollständigen Commit-IDs. Rückgabewert 0 bedeutet, dass alle Karten als enthalten oder nachweislich später eingeordnet sind. Bei 2 enthält der Bericht ungeklärte Karten, die vor der Freigabe geprüft werden müssen. Bei 1 ist eine Eingabe oder die Git-Prüfung fehlgeschlagen. Der Abgleich arbeitet lesend. Nach der Veröffentlichung lässt er sich mit dem aufgelösten Commit des veröffentlichten Tags erneut ausführen. Für Board-Änderungen gilt weiterhin der folgende Abgleich.
+
+
 ## Roadmap nach der Veröffentlichung
 
 Gleiche die öffentliche Desk Roadmap unmittelbar nach der freigegebenen Veröffentlichung mit dem veröffentlichten Release ab.
