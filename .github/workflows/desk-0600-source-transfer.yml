@@ -1,0 +1,90 @@
+name: Desk 0.6.0.0 verified public source transfer
+on:
+  push:
+    branches:
+      - release-transfer/desk-0.6.0.0
+permissions: {}
+concurrency:
+  group: desk-0600-public-source-transfer
+  cancel-in-progress: false
+jobs:
+  transfer:
+    if: github.repository == 'Vemoro/desk' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Transfer the audited public assets to this exact public release
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import tempfile
+
+          repo = 'Vemoro/desk'
+          commit = '05968ffd6c58154503c41d42e2c23bb9e211dbc7'
+          tag = 'v0.6.0.0'
+          release_id = 505618102
+          source_prefix = 'https://github.com/Vemoro/desk/releases/download/v0.5.0.0/'
+          assets = json.loads(r'''[{"name":"bun-a7733435cf40429e3b35c36072769df2052b80f1.tar.gz","size":93028760,"sha256":"f9815b6fbf8459d39936cf42cfd1f632b0e90eb5cd56af7437cac4b540bb6cf8"},{"name":"WebKit-d6375c72affe0f70222cdcb45012b10f0bf3a9d5-complete.tar.gz","size":1993375594,"sha256":"02e8c4ddf04b2a171ad8d9093bc25c49c4bc3c54897c6b752700c2b04adf022c"},{"name":"tinycc-05f0fafaa3be31e31d7b4b5c17dc60f62c991171.tar.gz","size":1036641,"sha256":"50750680312923a59fdd36ae41f7091d8e35e51909d0e0b25b0b33ea9534bc08"},{"name":"icu4c-78.3-sources.tgz","size":27977255,"sha256":"3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0"},{"name":"node-v26.3.0-headers.tar.gz","size":9957179,"sha256":"fca113c5d5add8bfb1aa31129a24acb8d49aa69ab3c22a2cc569aec88960526d"},{"name":"rust-src-nightly.tar.xz","size":5927464,"sha256":"dee5c574fab79b4b45aa24f7260613977d820e62013a7923647c066c10bdaec5"},{"name":"boringssl-fe703e9faa3bfd22b04eb192066856557b7e015c.tar.gz","size":74856998,"sha256":"a528428eca361764a60a3f82f637239bf46dc36b7d5b03500ad870675e3cd02f"},{"name":"brotli-db24a98aed38a16de78cc05ca15cdd8dc2a0d92d.tar.gz","size":646758,"sha256":"113b9685dfc14dd2f3360d077283266eec2fbdfb0fe3e5600f11be151da0d68e"},{"name":"cares-0b88066f79ac9745d6819899f1794df91b73c873.tar.gz","size":657805,"sha256":"3707c13c56a164ca84d18d7800c7efb5fc23ab73b74a67a34063667ebfbae96e"},{"name":"hdrhistogram-18c7a324383dded1451d15621cd018b0048057d0.tar.gz","size":308777,"sha256":"427290c2067ec4c919632f9ba372ec2aac9005418578f32ef392db5f98a12a32"},{"name":"highway-2607d3b5b0113992fe84d3848859eae13b3b52c1.tar.gz","size":3692133,"sha256":"741d705781e0b3e406beda8f1f994fbae01321237ce8023a1ad90fbaf7940c25"},{"name":"libarchive-27cbc7827172698143e440801fc0ba39ccb4f1f5.tar.gz","size":6656522,"sha256":"81e981eff4746da4c80e6622dc827b232e6333ff2e27320a6ee8fde86c891b92"},{"name":"libdeflate-92e6a0db9fa848d742f9eb286c92afc60f2c3dda.tar.gz","size":198808,"sha256":"af56498149827f5a5e3f1ffb653c79c8c75557f3dc2caf6002cac38a59b844b7"},{"name":"libjpeg-turbo-c85e6b905bf237038faa936dab160ebfc5da0344.tar.gz","size":2540379,"sha256":"45209a3f315ed6156dac8d7fa451b8be62d83f2daa5581cb6b94ee9f3f82cf6f"},{"name":"libspng-fb768002d4288590083a476af628e51c3f1d47cd.tar.gz","size":159282,"sha256":"d656813290d70a750b69e768323ff3b3875adf8c2e8c2fdb4e57ca1467abf86a"},{"name":"libwebp-b7e29b9d75bd31422b00c2a446d49d7af06c328d.tar.gz","size":3834595,"sha256":"76fb89b4454ff2161bb0cca2cf832e19b8b4001b0ef42fbcc2b4a437c945b2b6"},{"name":"lolhtml-725ce499aa9b71e38b7a2d0a9fbb6d7294a4079e.tar.gz","size":570130,"sha256":"afd83edbe1a2d4accb72e869cd4218bb8665fda2b7cb2c5106fc4be80001a748"},{"name":"lshpack-cf0f70dd10b352194c97448eb5d00b4aa484f531.tar.gz","size":953540,"sha256":"b138d8fc71e5f7f353b5784942cf08ad57050d7b321121f095627f696757f9f8"},{"name":"lsqpack-91567706c41c0d97ab8dc576873ecd472d7869fa.tar.gz","size":709247,"sha256":"1e8f7a69a9aee3970cb3fa8fbc22e2df00b7daf8f2b51daf35f50001e6c6943c"},{"name":"lsquic-f52c00172e04f9b889ab9e28d21e5d1805133cfb.tar.gz","size":1984109,"sha256":"c569b3c48b59f3dfa0b8e8efde181c599317b7b969e9818ad7b7c37931e3b514"},{"name":"mimalloc-92ef6587c57b262f6e6abf513f7776a2f8d12aeb.tar.gz","size":1665660,"sha256":"1e708b1730b96b21b9daad43cd67b10cb4af138a73daf549db5fdc0caac69510"},{"name":"picohttpparser-f4d94b48b31e0abae029ebeafcfd9ca0680ede58.tar.gz","size":18726,"sha256":"bd773fad1e2c6532b7a65ef6b60dec3612a3e566e3c844272cc2cbab89dc7e9c"},{"name":"rust-argon2-ed81866f163f0c7026aa6fd8388adf37242eb32a.tar.gz","size":30025,"sha256":"e77c797444f191faf488d49c76c4f45c10b3d9275e0364ee10b6d05cfbe57baf"},{"name":"zlib-12731092979c6d07f42da27da673a9f6c7b13586.tar.gz","size":2450038,"sha256":"a0d2a5d122c84b56a793a1553a9c3327fb2eb7469bf7a86b79e3c7be5d92e8d6"},{"name":"zstd-f8745da6ff1ad1e7bab384bd1f9d742439278e99.tar.gz","size":2453329,"sha256":"4b0bd1f0cfb25e61b9103c35f27395530ff5b4c0d2513a00fd745849e85ea52c"},{"name":"bun-registry-source-review.tar.gz","size":9876040,"sha256":"bfa965500d433cecb2dd7b3b17f0221f511eef2922d4d1829ca6a1f07d1ec1d5"},{"name":"c71b7a4-apk-minimal-alpine-sources-20261229.tar.gz","size":160595219,"sha256":"3eff9eff6c008b94ba4101331fe77f0345f1c5765816dae948b2e710ae5f8a94"}]''')
+
+          def get_json(route):
+              return json.loads(subprocess.check_output(['gh', 'api', route], text=True))
+
+          def checked_release():
+              release = get_json(f'repos/{repo}/releases/{release_id}')
+              if (release['id'] != release_id or release['tag_name'] != tag or release['draft']
+                      or release['immutable'] or release['target_commitish'] != commit):
+                  raise SystemExit('Target release differs from approval.')
+              return {asset['name']: asset for asset in release['assets']}
+
+          def same_asset(remote, name, size, digest):
+              return (remote['name'], remote['state'], remote['size'], remote['digest']) == (
+                  name, 'uploaded', size, 'sha256:' + digest)
+
+          def transfer(entry):
+              name, size, digest = entry['name'], entry['size'], entry['sha256']
+              if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]+', name) or not re.fullmatch(r'[0-9a-f]{64}', digest):
+                  raise SystemExit('Incorrect approved asset identifier.')
+              match = current.get(name)
+              if match:
+                  if not same_asset(match, name, size, digest):
+                      raise SystemExit(f'Existing asset differs from approval: {name}')
+                  print(f'Already verified: {name}', flush=True)
+                  return
+              print(f'Transferring: {name}', flush=True)
+              with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as scratch:
+                  path = Path(scratch) / name
+                  subprocess.run(['curl', '--disable', '--fail', '--silent', '--show-error', '--location',
+                                  '--retry', '2', '--connect-timeout', '20', '--max-time', '600',
+                                  '--output', str(path), source_prefix + name], check=True)
+                  with path.open('rb') as stream:
+                      actual = hashlib.file_digest(stream, 'sha256').hexdigest()
+                  if (path.stat().st_size, actual) != (size, digest):
+                      raise SystemExit(f'Public source differs from approval: {name}')
+                  subprocess.run(['gh', 'release', 'upload', tag, '--repo', repo, str(path)], check=True)
+              print(f'Transferred: {name}', flush=True)
+
+          if get_json(f'repos/{repo}')['private'] or len(assets) != 27:
+              raise SystemExit('Expected public repo and 27 approved public source files.')
+          if get_json(f'repos/{repo}/commits/tags/{tag}')['sha'] != commit:
+              raise SystemExit('Target tag differs from approval.')
+          current = checked_release()
+          with ThreadPoolExecutor(max_workers=4) as executor:
+              list(executor.map(transfer, sorted(assets, key=lambda a: a['size'], reverse=True)))
+          final = checked_release()
+          for entry in assets:
+              if not same_asset(final[entry['name']], entry['name'], entry['size'], entry['sha256']):
+                  raise SystemExit(f"Uploaded file differs from approval: {entry['name']}")
+          print('All 27 source files verified on the public release.')
+          PY
