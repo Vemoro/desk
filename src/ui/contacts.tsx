@@ -19,13 +19,12 @@ function focusContactDetail(panel:HTMLElement|null) {
   panel?.querySelector(':scope > header')?.scrollIntoView({block:'nearest'});
 }
 
-export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNavigation,requestContactSwitch,selectContact,openProject}:{accountId:string;data:Data;dataVersion:number;run:Run;haben:boolean;selected:string;
+export function Contacts({accountId,data,dataVersion,run,haben,habenImport,selected,draftNavigation,requestContactSwitch,selectContact,openProject}:{accountId:string;data:Data;dataVersion:number;run:Run;haben:boolean;habenImport:ReturnType<typeof useHabenContactImport>;selected:string;
   draftNavigation:RefObject<RequestContactSwitch|null>;
   requestContactSwitch:RequestContactSwitch;
   selectContact:(id:string)=>void;openProject:(id:string)=>void}) {
   const [search,setSearch]=useState('');
   const [relation,setRelation]=useState<ProjectRelation>('all');
-  const habenImport=useHabenContactImport(run);
   const [comparisons,setComparisons]=useState(()=>new Map<string,HabenContactResult>());
   const contactPanel=useRef<HTMLElement>(null);
   const contactSearch=useRef<HTMLInputElement>(null);
@@ -92,10 +91,6 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
   return <>
     <PageHeading title="Kontakte" action={<button type="button" className="primary" onClick={openCreation}>Neuer Kontakt</button>}/>
     <Panel title="Interessenten und Kontakte" focusRef={contactPanel} action={<ContactListActions visible={visible} importHaben={haben?habenImport.start:undefined} importing={habenImport.pending}/>}>
-      {habenImport.notice && <div className="panel-body">
-        <p className={habenImport.notice.partial?'notice error':'notice'}
-          role={habenImport.notice.partial?'alert':'status'}>{habenImport.notice.message}</p>
-      </div>}
       <div className="panel-body"><div className="form-grid">
         <Field label="Kontakte suchen" className="filter">{props=><input {...props} ref={contactSearch}
           type="search" value={search} onChange={event=>setSearch(event.currentTarget.value)}/>}</Field>
@@ -117,29 +112,31 @@ export function Contacts({accountId,data,dataVersion,run,haben,selected,draftNav
   </>;
 }
 
-function useHabenContactImport(run:Run) {
-  const [pending,setPending]=useState(false);
-  const [notice,setNotice]=useState<{message:string;partial:boolean}>();
+type HabenImportState={session:number;pending:boolean;notice?:{message:string;partial:boolean}};
+
+export function useHabenContactImport(run:Run,session:number) {
+  const [state,setState]=useState<HabenImportState>();
+  const current=state?.session===session ? state : undefined;
   async function start() {
-    if(pending) return;
-    setPending(true);
-    setNotice(undefined);
+    if(current?.pending) return;
+    setState({session,pending:true});
     try {
       await run(async isCurrent=>{
         try {
           await api('haben/contacts/import','POST',{});
         } catch(error) {
           if(!(error instanceof ApiError) || error.status!==409 || error.code!=='haben_contact_import_incomplete') throw error;
-          if(isCurrent()) setNotice({message:error.message,partial:true});
-          const {imported}=error.data as {imported:number};
-          if(!imported) return noWrite;
+          if(isCurrent()) setState({session,pending:true,notice:{message:error.message,partial:true}});
+          if(!(error.data as {imported?:number}|undefined)?.imported) return noWrite;
           return;
         }
-        if(isCurrent()) setNotice({message:'Haben-Kontakte importiert.',partial:false});
+        if(isCurrent()) setState({session,pending:true,notice:{message:'Haben-Kontakte importiert.',partial:false}});
       });
-    } finally {setPending(false);}
+    } finally {
+      setState(previous=>previous?.session===session ? {...previous,pending:false} : previous);
+    }
   }
-  return {pending,notice,start};
+  return {pending:current?.pending ?? false,notice:current?.notice,start};
 }
 
 function ContactListActions({visible,importHaben,importing}:{visible:Row[];importHaben?:()=>void;importing:boolean}) {

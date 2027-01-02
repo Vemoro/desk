@@ -9,7 +9,7 @@ import { useScopedRead } from './scoped-read';
 import { useProjectCalculation } from './calculation-read';
 import { loadActualCosts, loadUnassignedCosts } from './named-list-data';
 import { finishBrowserOidc } from './browser-session';
-import { Contacts } from './contacts';
+import { Contacts,useHabenContactImport } from './contacts';
 import { BuildInfo, Dashboard, DeskLogin } from './desk-home';
 import { Costs, Settings } from './desk-admin';
 import { WeeklyPlanning } from './weekly-planning';
@@ -39,6 +39,7 @@ export function Desk() {
     setPlanningWeek(undefined);
     setPlanningSearch('');
   });
+  const habenImport=useHabenContactImport(run,session);
   const {section,detailId,view,cardLink,reservationLink,warehouseLink,warehouseOnlyEnded,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
@@ -83,6 +84,8 @@ export function Desk() {
     <main id="desk-main" tabIndex={-1} className="main">
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
       {alert}
+      {habenImport.notice && <div className={`notice ${habenImport.notice.partial?'error':''}`}
+        role={habenImport.notice.partial?'alert':'status'}>{habenImport.notice.message}</div>}
       {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
       {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
@@ -105,7 +108,7 @@ export function Desk() {
         navigate('projects',id);
         if(!data.projects.some(plan=>plan.id===id)) void run(async()=>{},undefined,{kind:'read'});
       }}/>}
-      {section==='contacts' && <Contacts accountId={person.id} data={data} dataVersion={dataVersion} run={run} haben={flags.haben} selected={detailId} draftNavigation={contactDraft}
+      {section==='contacts' && <Contacts accountId={person.id} data={data} dataVersion={dataVersion} run={run} haben={flags.haben} habenImport={habenImport} selected={detailId} draftNavigation={contactDraft}
         requestContactSwitch={requestContactSwitch} selectContact={id=>navigate('contacts',id)} openProject={id=>navigate('projects',id)}/>}
       {section==='warehouse' && <Warehouse initiallyOnlyEnded={warehouseOnlyEnded} data={data} accountId={person.id} preparationLookup={preparationLookup}
         filters={movementFilters} onFilter={setMovementFilters} {...journal} {...stock}/>}
