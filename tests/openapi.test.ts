@@ -126,6 +126,17 @@ test('OpenAPI beschreibt das Entfernen einer vollständig bestätigten Kalkulati
   expect(byPath.has('/paths/~1lines~1{id}/delete')).toBe(true);
 });
 
+test('OpenAPI beschreibt den Fortschritt beim Haben-Kontaktimport mit Abruffehler',async()=>{
+  const byPath=new Map(entries(await servedSpecification()));
+  const reply='/paths/~1haben~1contacts~1import/post/responses/502/content/application~1json/schema/anyOf';
+  expect(byPath.get(reply)).toEqual([
+    expect.objectContaining({required:['error','code','imported'],properties:expect.objectContaining({
+      imported:expect.objectContaining({type:'integer',exclusiveMinimum:0}),
+    })}),
+    expect.objectContaining({required:['error']}),
+  ]);
+});
+
 test('OpenAPI beschreibt lokale Sendeversuche bei nicht verfügbarem Zammad-Verlauf',async()=>{
   const byPath=new Map(entries(await servedSpecification()));
   const reply='/paths/~1projects~1{id}~1zammad/get/responses/502/content/application~1json/schema';

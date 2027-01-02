@@ -125,7 +125,7 @@ export function useHabenContactImport(run:Run,session:number) {
         try {
           await api('haben/contacts/import','POST',{});
         } catch(error) {
-          if(!(error instanceof ApiError) || error.status!==409 || error.code!=='haben_contact_import_incomplete') throw error;
+          if(!(error instanceof ApiError) || (error.status!==409 && error.status!==502) || error.code!=='haben_contact_import_incomplete') throw error;
           if(isCurrent()) setState({session,pending:true,notice:{message:error.message,partial:true}});
           if(!(error.data as {imported?:number}|undefined)?.imported) return noWrite;
           return;

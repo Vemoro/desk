@@ -215,6 +215,45 @@ test('Kontaktimport meldet Teilfortschritt bei veränderter Liste und kann danac
   });
 });
 
+test.each(['http','schema'] as const)('Kontaktimport meldet gespeicherte Kontakte beim Abruffehler %s',async kind=>{
+  const suffix=crypto.randomUUID();
+  const account=await createAccount({role:'admin',name:'Muster Kontaktimport',email:suffix+'@example.test',password:'muster-test-passwort'});
+  const apiToken=await createToken(account!,{label:'Muster Kontaktimport',scope:'write'});
+  const origin=process.env.DESK_ORIGIN ?? 'http://127.0.0.1';
+  const trigger=()=>handle(new Request(origin+'/api/v1/haben/contacts/import',{method:'POST',
+    headers:{Origin:origin,Authorization:'Bearer '+apiToken.token,'Content-Type':'application/json'},body:'{}'}));
+  const remote=Array.from({length:102},(_,index)=>({
+    id:crypto.randomUUID(),name:`Muster ${suffix} Kontakt ${index+1}`,email:'',telefon:'',archived:false,
+  }));
+  const description=kind==='http' ? 'HABEN antwortet mit HTTP 503.' : 'Ungültige Kontaktliste von Haben.';
+  let failAt:number|undefined=0;
+  await withHaben(request=>{
+    const offset=Number(new URL(request.url).searchParams.get('offset'));
+    if(offset===failAt) return kind==='http' ? new Response(null,{status:503}) : Response.json({data:null,total:102});
+    return Response.json({data:remote.slice(offset,offset+100),total:102});
+  },async habenOrigin=>{
+    const count=async()=>await first<{total:number}>(db,'SELECT count(*)::int AS total FROM contacts WHERE haben_origin=$1',[habenOrigin]);
+    const early=await trigger();
+    expect(early.status).toBe(502);
+    expect(await early.json()).toEqual({error:description});
+    expect(await count()).toEqual({total:0});
+
+    failAt=100;
+    const partial=await trigger();
+    expect(partial.status).toBe(502);
+    expect(await count()).toEqual({total:100});
+    expect(await partial.json()).toEqual({
+      error:expect.stringContaining(description),code:'haben_contact_import_incomplete',imported:100,
+    });
+
+    failAt=undefined;
+    expect(await (await trigger()).json()).toEqual({imported:2});
+    expect(await count()).toEqual({total:102});
+    expect(await (await trigger()).json()).toEqual({imported:0});
+  });
+});
+
+
 test('Kontaktimport meldet wiederholte IDs und vorzeitig endende Seiten vor der Übernahme',async()=>{
   for(const kind of ['duplicate','short','empty'] as const) {
     const row=(name:string)=>({id:crypto.randomUUID(),name:`Muster ${kind} ${name}`,email:'',telefon:'',archived:false});

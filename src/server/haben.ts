@@ -16,6 +16,7 @@ const offerSchema = z.object({
 const contactSchema = z.object({
   id:z.uuid(), name:z.string(), email:z.string(), telefon:z.string(), archived:z.boolean(),
 });
+const contactPage=z.object({data:z.array(contactSchema),total:z.number().int().nonnegative()});
 type RemoteContact = z.infer<typeof contactSchema>;
 type Fields = { name: string; email: string; phone: string };
 type Local = Fields & {
@@ -191,24 +192,37 @@ export const habenContactImportConflict=z.strictObject({
   error:z.string(),code:z.literal('haben_contact_import_incomplete'),imported:z.number().int().nonnegative(),
 });
 
+export const habenContactImportUpstreamFailure=habenContactImportConflict.extend({
+  imported:z.number().int().positive(),
+}).or(z.strictObject({error:z.string()}));
+
 export class HabenContactImportIncomplete extends DeskError {
-  constructor(public readonly imported:number) {
+  constructor(public readonly imported:number,upstream?:RemoteError) {
     const progress=imported===1 ? '1 Kontakt wurde übernommen.' : `${imported} Kontakte wurden übernommen.`;
-    super(409,`Haben-Kontaktimport unvollständig. ${progress} Starte den Import erneut.`,'haben_contact_import_incomplete');
+    const reason=upstream ? ` ${upstream.message}` : '';
+    super(upstream ? 502 : 409,`Haben-Kontaktimport unvollständig. ${progress}${reason} Starte den Import erneut.`,'haben_contact_import_incomplete');
+  }
+}
+
+async function readContactPage(haben:ReturnType<typeof integration>,offset:number,pageSize:number,imported:number) {
+  try {
+    const result=contactPage.safeParse(await haben.request(`/kontakte?limit=${pageSize}&offset=${offset}`));
+    if(!result.success) throw new RemoteError('Ungültige Kontaktliste von Haben.');
+    return result.data;
+  } catch(error) {
+    if(imported>0 && error instanceof RemoteError) throw new HabenContactImportIncomplete(imported,error);
+    throw error;
   }
 }
 
 export async function pullContacts() {
   const haben = integration('HABEN');
-  const page = z.object({ data: z.array(contactSchema), total: z.number().int().nonnegative() });
   const pageSize=100;
   const seen=new Set<string>();
   let total:number|undefined;
   let imported = 0;
   for (let offset = 0; offset < 100_000; offset += pageSize) {
-    const result = page.safeParse(await haben.request(`/kontakte?limit=${pageSize}&offset=${offset}`));
-    if (!result.success) throw new RemoteError('Ungültige Kontaktliste von Haben.');
-    const {data,total:reportedTotal}=result.data;
+    const {data,total:reportedTotal}=await readContactPage(haben,offset,pageSize,imported);
     total??=reportedTotal;
     if(reportedTotal!==total || data.length!==Math.min(pageSize,total-offset)) throw new HabenContactImportIncomplete(imported);
     for(const remote of data) {

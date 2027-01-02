@@ -24,7 +24,7 @@ import { StockMinimumConflict } from './stock-minimums';
 import { StockCountConflict } from './stock-counts';
 import { registerStockRoutes } from './api-stock-routes';
 import { ReservationBatchConflict, reservationBatchConflictResponse, reservationBatchInput, reservationBatchPreviewResponse, reservationBatchResponse } from './reservation-batch-contract';
-import { HabenContactImportIncomplete, habenContactImportConflict, habenOfferSyncConflict, pullContacts, syncContact, syncOffer } from './haben';
+import { HabenContactImportIncomplete, habenContactImportConflict, habenContactImportUpstreamFailure, habenOfferSyncConflict, pullContacts, syncContact, syncOffer } from './haben';
 import { confirmHabenOffer, habenOfferConfirmation, habenOfferTransferStatus, habenOfferTransferView, retryHabenOffer } from './haben-offer-drafts';
 import { ZammadHistoryUnavailable } from './zammad';
 import { registerIntegrationRoutes } from './api-integration-routes';
@@ -69,7 +69,7 @@ function get(path: string, summary: string, run: (context: Context) => Promise<u
   operations.push({ method: 'GET', path, summary, run, ...options });
 }
 
-function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'|'conflictResponse'|'successStatus'|'notFound'> = {}) {
+function action<T>(method: 'POST'|'PATCH', path: string, summary: string, input: z.ZodType<T>, run: (context: Context, input: T) => Promise<unknown>, options: Pick<Operation,'keyed'|'expectAccount'|'adminSession'|'browserSession'|'accountAccess'|'response'|'conflictResponse'|'successStatus'|'notFound'|'upstreamFailureResponse'> = {}) {
   operations.push({ method,path,summary,input,...options,run:(context,value)=>run(context,input.parse(value)) });
 }
 
@@ -237,7 +237,7 @@ action('PATCH','/costs/{id}','Ist-Kosten einem Projekt zuordnen',costAssignment,
   ({path},input)=>assignCost(path[1],input.project_id,input.expected_assignment),
   {conflictResponse:costAssignmentConflictResponse.or(z.strictObject({error:z.string()}))});
 action('POST','/haben/contacts/import','Neue Haben-Kontakte importieren',z.strictObject({}),()=>pullContacts(),
-  {response:z.strictObject({imported:z.number().int().nonnegative()}),conflictResponse:habenContactImportConflict});
+  {response:z.strictObject({imported:z.number().int().nonnegative()}),conflictResponse:habenContactImportConflict,upstreamFailureResponse:habenContactImportUpstreamFailure});
 action('POST','/contacts/{id}/haben','Kontakt mit Haben abgleichen',habenContactInput,({path},input)=>syncContact(path[1],input),
   {response:habenContactResponse});
 action('POST','/projects/{id}/haben-offer','Haben-Angebot verknüpfen oder aktualisieren',habenOfferInput.partial(),
@@ -380,7 +380,7 @@ function openApi() {
       }, 400:{description:'Ungültige Eingabe'},
         401:{description:'Anmeldung erforderlich'},403:{description:'Zugriff verweigert'},
         ...(op.fileResponse || op.notFound ? {404:{description:op.notFound ?? 'Anhang im verknüpften Ticket nicht verfügbar'}} : {}),
-        ...(op.upstreamFailureResponse ? {502:{description:'Ticketverlauf nicht verfügbar',
+        ...(op.upstreamFailureResponse ? {502:{description:'Der angebundene Dienst lieferte keine verwertbare Antwort',
           content:{'application/json':{schema:z.toJSONSchema(op.upstreamFailureResponse,{target:'draft-2020-12'})}}}} : {}),
         409:{description:'Konflikt',
           ...(op.conflictResponse ? {content:{'application/json':{schema:z.toJSONSchema(op.conflictResponse,{target:'draft-2020-12'})}}} : {})} },
