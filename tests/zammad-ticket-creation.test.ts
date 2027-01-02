@@ -33,6 +33,7 @@ async function ticketFixture() {
   const articles=new Map<number,StubArticle[]>();
   const returned=(id:number)=>Response.json({id,number:String(id),title:ticketInput.title},{status:201});
   let posts=0;
+  let replyToLogin:()=>Response|Promise<Response>=()=>Response.json({id:42});
   let replyToPost:StubPost=ticket=>{
     known.set(ticket.id,ticket);
     return returned(ticket.id);
@@ -40,6 +41,7 @@ async function ticketFixture() {
   const server=Bun.serve({port:0,hostname:'127.0.0.1',async fetch(request){
     const path=new URL(request.url).pathname;
     requests.push(request.method+' '+path);
+    if(request.method==='GET' && path==='/api/v1/users/me') return replyToLogin();
     if(request.method==='POST' && path==='/api/v1/tickets') {
       const body=await request.json() as {article:{body:string;internal:boolean;type:string};preferences:Record<string,string>};
       if (!body.article.internal || body.article.type!=='note') throw new Error('Die Erstnotiz ist intern.');
@@ -72,7 +74,7 @@ async function ticketFixture() {
   return {close,call,create:(body=ticketInput)=>call('tickets',body),link:(id:number,revision?:string)=>call('link',{id,creation_revision:revision}),
     status:async()=>await (await call('ticket-creation',undefined,read.token)).json(),
     writeToken:write.token,readToken:read.token,known,articles,base,returned,requests,projectId:project.id,
-    postCount:()=>posts,replyWith:(reply:StubPost)=>{replyToPost=reply;}};
+    postCount:()=>posts,replyToLogin:(reply:()=>Response|Promise<Response>)=>{replyToLogin=reply;},replyWith:(reply:StubPost)=>{replyToPost=reply;}};
 }
 
 test('Eine unlesbare Antwort nach externer Anlage löst keinen zweiten Ticket-POST aus',async()=>{
@@ -134,7 +136,7 @@ test('Ein anders begründetes 422 und eine fremde Instanz lassen den offenen Vor
       expect(await f.status()).toEqual({state:'different-origin'});
       expect((await f.create()).status).toBe(409);
       expect((await f.link(f.base+1)).status).toBe(409);
-      expect(f.requests).toEqual(['POST /api/v1/tickets']);
+      expect(f.requests).toEqual(['GET /api/v1/users/me','POST /api/v1/tickets']);
     } finally { foreign.stop(true); process.env.ZAMMAD_URL=original; }
     expect(await f.status()).toMatchObject({state:'pending',revision:expect.any(String)});
     expect(f.postCount()).toBe(1);
@@ -231,7 +233,7 @@ test('Ein nach Wiederherstellung veralteter Anlagenstand darf kein anderes Ticke
     expect((await f.create()).status).toBe(502);
     const {revision}=await f.status();
     expect((await f.link(f.base+1)).status).toBe(409);
-    expect(f.requests).toEqual(['POST /api/v1/tickets']);
+    expect(f.requests).toEqual(['GET /api/v1/users/me','POST /api/v1/tickets']);
     const recovered=await f.link(f.base+1,revision);
     expect(recovered.status).toBe(201);
     f.known.set(f.base+8,{id:f.base+8,note:ticketInput.note});
@@ -302,5 +304,62 @@ test('Ein altes leeres Browserformular ersetzt weder eine offene Anlage noch ein
 
     expect((await f.link(other)).status).toBe(201);
     expect((await projectTicketLink(f.projectId)).ticketId).toBe(other);
+  });
+});
+
+for(const upstream of [401,403]) {
+  test('Zammad-Anmeldeablehnung '+upstream+' reserviert keine Ticketanlage',async()=>{
+    await checkTicketCreation(async f=>{
+      f.replyToLogin(()=>Response.json({error:'Nur für den Stub bestimmt'},{status:upstream}));
+      const rejected=await f.create();
+      expect(rejected.status).toBe(502);
+      const body=await rejected.json();
+      expect(body.error).toContain('Zammad-Anmeldung für die Ticketanlage abgelehnt.');
+      expect(body.error).not.toContain('Nur für den Stub bestimmt');
+      expect(await f.status()).toEqual({state:'idle'});
+      expect((await projectTicketLink(f.projectId)).ticketId).toBeNull();
+      expect(f.requests).toEqual(['GET /api/v1/users/me']);
+      f.replyToLogin(()=>Response.json({id:42}));
+      const created=await f.create();
+      expect(created.status).toBe(201);
+      expect((await projectTicketLink(f.projectId)).ticketId).toBe(f.base+1);
+      expect(f.postCount()).toBe(1);
+      expect(f.requests).toEqual(['GET /api/v1/users/me','GET /api/v1/users/me','POST /api/v1/tickets']);
+    });
+  });
+}
+
+test('Eine nicht auswertbare Anmeldeprüfung übermittelt keine Ticketdaten',async()=>{
+  await checkTicketCreation(async f=>{
+    for(const response of [
+      () => new Response(null,{status:503}),
+      () => new Response('Keine JSON-Antwort',{status:200}),
+      () => Response.json({id:0}),
+      () => Response.json({id:42},{status:201}),
+    ]) {
+      f.replyToLogin(response);
+      expect((await f.create()).status).toBe(502);
+      expect(await f.status()).toEqual({state:'idle'});
+    }
+    expect(f.requests).toEqual(Array(4).fill('GET /api/v1/users/me'));
+    expect(f.postCount()).toBe(0);
+    expect((await projectTicketLink(f.projectId)).ticketId).toBeNull();
+  });
+});
+
+test('Zwei erfolgreiche Anmeldeprüfungen reservieren zusammen nur eine Ticketanlage',async()=>{
+  await checkTicketCreation(async f=>{
+    const checked=Promise.withResolvers<void>();
+    let checks=0;
+    f.replyToLogin(async()=>{
+      if(++checks===2) checked.resolve();
+      await checked.promise;
+      return Response.json({id:42});
+    });
+    const results=await Promise.all([f.create(),f.create()]);
+    expect(results.map(result=>result.status).sort()).toEqual([201,409]);
+    expect(checks).toBe(2);
+    expect(f.postCount()).toBe(1);
+    expect((await projectTicketLink(f.projectId)).ticketId).toBe(f.base+1);
   });
 });

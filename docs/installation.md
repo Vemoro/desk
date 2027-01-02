@@ -33,6 +33,8 @@ Vor einem Update die Desk-Datenbank und den Zammad-Stack getrennt sichern. Für 
 
 Den lesenden Verbindungstest findest du als Admin unter **Einstellungen → Integrationen**. Zeigt der Test HTTP 401, prüfe Gültigkeit und Konfiguration des API-Tokens sowie eine vorgeschaltete Anmeldung. Zeigt er HTTP 403, prüfe die Berechtigungen des Tokens und des Agentenkontos in der Ticketgruppe. Auch ein vorgeschalteter Zugang kann den Zugriff verweigern.
 
+Für die Ticketanlage muss das Agenten-Token den lesenden Zammad-Endpunkt `GET /api/v1/users/me` erreichen. Gib den Endpunkt auch in einem vorgeschalteten Proxy frei, wenn dieser die erlaubten Pfade einschränkt. Desk prüft damit die Anmeldung vor der Anlage. Die Ticketgruppenrechte gelten zusätzlich. [Zammad-API](https://docs.zammad.org/en/latest/api/user.html#me-current-user)
+
 ## C · Ohne Zammad betreiben
 
 `ZAMMAD_URL` und `ZAMMAD_TOKEN` bleiben ungesetzt. Nach dem Start in **Kommunikation** einen Vorgangslink und eine kurze Notiz im Musterprojekt speichern. Nach dem Neuladen müssen beide Angaben sichtbar sein. Der Desk-Projektablauf einschließlich Planung und Lager läuft eigenständig. [Auftragsablauf in Desk](desk.md#ein-auftrag)

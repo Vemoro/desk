@@ -660,6 +660,7 @@ describe('API und Integrationen',()=>{
     const newId=matchingId+2;
     const service=Bun.serve({port:0,hostname:'127.0.0.1',fetch(request){
       const path=new URL(request.url).pathname;
+      if(request.method==='GET' && path==='/api/v1/users/me') return Response.json({id:42});
       if(request.method==='POST' && path==='/api/v1/tickets') {
         return Response.json({id:newId,number:'TEST-NEU',title:'Neues Ticket'},{status:201});
       }
