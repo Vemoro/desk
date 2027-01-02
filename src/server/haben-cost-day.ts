@@ -14,7 +14,7 @@ type Day = Omit<HabenCostDayResponse,'rows'|'count'|'blockedReason'|'day'> & {
 type AdminSession = { accountId:string; sessionId:string };
 
 function staleDay() {
-  return new DeskError(409,'Die Tagesvorschau wurde geändert oder ist abgelaufen. Lade sie erneut.');
+  return new DeskError(409,'Die Tagesvorschau wurde geändert oder ist abgelaufen. Lade sie erneut.','haben_day_stale');
 }
 
 function withDayAccess<T>({accountId,sessionId}:AdminSession, action:(query:Query)=>Promise<T>) {

@@ -57,15 +57,16 @@ function HabenCostDialog({trigger,dismiss,projects,run,accountId}:{
 
   const revision=range.preview && !range.preview.blockedReason && range.preview.rows.length ? range.preview.revision : null;
   const canConfirmDay=daily.verifying || (dayPreview && !dayPreview.blockedReason && dayPreview.count>0);
-  return <FormDialog title="Haben-Ist-Kosten abrufen" trigger={trigger} dismiss={dismiss}>{save=>showRecovery ?
-    <HabenRecoveryStatus state={recovery.state} pending={pending} error={daily.error} reload={recoverLatest}
+  return <FormDialog title="Haben-Ist-Kosten abrufen" trigger={trigger} dismiss={dismiss}>{save=><>
+    {error && <p ref={errorMessage} tabIndex={-1} className="inline-error" role="alert">{error}</p>}
+    {showRecovery ?
+    <HabenRecoveryStatus state={recovery.state} pending={pending} resumeBlocked={daily.resumeBlocked} reload={recoverLatest}
       resume={operation=>void save(()=>daily.confirm(operation,recoverLatest))}
       startNew={()=>{daily.reset();setNewImport(true);}}/> : <>
     <HabenCostDates dates={dates} change={changeDate} locked={pending || daily.verifying}
       loading={range.pending==='preview' || daily.pending==='prepare'}
       resumable={daily.day?.phase==='prepare'}
       inspect={()=>void save(()=>sameDay ? daily.inspect(dates.from,expected,recoverLatest) : range.inspect(dates))}/>
-    {error && <p ref={errorMessage} tabIndex={-1} className="inline-error" role="alert">{error}</p>}
     <HabenCostProgress phase={daily.pending} count={daily.day?.phase===daily.pending ? daily.day?.count ?? 0 : 0}/>
     {range.preview && <HabenPreview preview={range.preview} projects={projects} heading={heading}/>}
     {dayPreview && <HabenDayPreview preview={dayPreview} projects={projects} heading={heading} offset={daily.offset}
@@ -74,6 +75,7 @@ function HabenCostDialog({trigger,dismiss,projects,run,accountId}:{
       label={daily.verifying ? daily.pending ? 'Wird übernommen …' : 'Übernahme fortsetzen' :
         range.pending==='confirm' ? 'Wird übernommen …' : 'Geprüfte Zeilen übernehmen'}
       confirm={()=>void save(()=>revision ? range.confirm(dates,revision) : daily.confirm())}/>}
+    </>}
   </>}</FormDialog>;
 }
 

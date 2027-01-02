@@ -39,8 +39,8 @@ export function useHabenDayRecovery(run:Run,accountId:string) {
   return {state,reload};
 }
 
-export function HabenRecoveryStatus({state,pending,error,reload,resume,startNew}:{
-  state:Recovery; pending:boolean; error:string; reload:()=>void;
+export function HabenRecoveryStatus({state,pending,resumeBlocked,reload,resume,startNew}:{
+  state:Recovery; pending:boolean; resumeBlocked:boolean; reload:()=>void;
   resume:(operation:Operation)=>void; startNew:()=>void;
 }) {
   if(state.status==='loading') return <p role="status">Tagesimport-Status wird geladen …</p>;
@@ -55,9 +55,8 @@ export function HabenRecoveryStatus({state,pending,error,reload,resume,startNew}
     <p role="status">{operation.phase==='done'
       ? `Buchungstag ${day} abgeschlossen. Neu übernommene Zeilen: ${operation.imported}.`
       : `Die Bestätigungsprüfung für den Buchungstag ${day} kann fortgesetzt werden.`}</p>
-    {error && <p className="inline-error" role="alert">{error}</p>}
     <div className="actions">
-      {operation.phase==='verify' && <button type="button" className="primary" disabled={pending}
+      {operation.phase==='verify' && !resumeBlocked && <button type="button" className="primary" disabled={pending}
         onClick={()=>resume(operation)}>{pending?'Wird übernommen …':'Übernahme fortsetzen'}</button>}
       <button type="button" disabled={pending} onClick={startNew}>Neuen Abruf beginnen</button>
     </div>

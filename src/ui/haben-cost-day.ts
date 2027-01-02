@@ -16,12 +16,14 @@ export function useHabenCostDay(run:Run,accountId:string) {
   const [offset,setOffset]=useState(0);
   const [pending,setPending]=useState<'prepare'|'verify'|'page'>();
   const [verifying,setVerifying]=useState(false);
+  const [resumeBlocked,setResumeBlocked]=useState(false);
   const [error,setError]=useState('');
 
   function reset() {
     setDay(undefined);
     setOffset(0);
     setVerifying(false);
+    setResumeBlocked(false);
     setError('');
   }
 
@@ -45,8 +47,8 @@ export function useHabenCostDay(run:Run,accountId:string) {
       },undefined,{kind:'read',reportInlineError:true});
     } catch(problem) {
       if(!canRetry(problem)) reset();
+      setError(problem instanceof Error ? problem.message : 'Die Tagesvorschau konnte nicht geladen werden.');
       if(problem instanceof ApiError && problem.code==='haben_day_state_changed') recoverLatest();
-      else setError(problem instanceof Error ? problem.message : 'Die Tagesvorschau konnte nicht geladen werden.');
     } finally {
       setPending(undefined);
     }
@@ -92,8 +94,13 @@ export function useHabenCostDay(run:Run,accountId:string) {
         setError(message+' Setze die Übernahme fort, um den Buchungstag abzuschließen oder den Abschluss zu prüfen.');
       } else {
         reset();
-        if(problem instanceof ApiError && problem.status===409 && recoverLatest) recoverLatest();
-        else setError(message+' Lade die Tagesvorschau erneut.');
+        if(problem instanceof ApiError && problem.code==='haben_day_stale' && recoverLatest) {
+          recoverLatest();
+          setError(message);
+        } else {
+          setResumeBlocked(true);
+          setError(message+' Lade die Tagesvorschau erneut.');
+        }
       }
       return false;
     } finally {
@@ -101,5 +108,5 @@ export function useHabenCostDay(run:Run,accountId:string) {
     }
   }
 
-  return {day,offset,pending,verifying,error,reset,inspect,showPage,confirm};
+  return {day,offset,pending,verifying,resumeBlocked,error,reset,inspect,showPage,confirm};
 }

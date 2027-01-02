@@ -19,6 +19,8 @@ function costRow(index:number):HabenCostDayResponse['rows'][number] {
 async function openDayDialog(page:Page) {
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{haben:false,habenCosts:true,zammad:false}}));
   await signIn(page);
+  const menu=page.getByRole('button',{name:'Menü',exact:true});
+  if(await menu.isVisible()) await menu.tap();
   await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Ist-Kosten',exact:true}).click();
   await page.getByRole('button',{name:'Haben-Ist-Kosten abrufen'}).click();
   return page.getByRole('dialog',{name:'Haben-Ist-Kosten abrufen'});
@@ -227,3 +229,30 @@ test('Bei Statusfehler und neuerem Tagesimport muss Desk erst den gültigen Stan
   expect(actions).toEqual([{action:'start',day:date,expected:null},
     {action:'start',day:date,expected:{id,phase:'done'}},{action:'advance',id}]);
 });
+
+
+for(const scenario of [
+  {code:'haben_day_stale',message:'Die Tagesvorschau wurde geändert oder ist abgelaufen. Lade sie erneut.'},
+  {code:'haben_cost_preview_conflict',message:'Die Ist-Kosten haben sich seit der Vorschau geändert.'},
+]) {
+  test(`Wiederaufnahme meldet ${scenario.code} und ermöglicht einen neuen Abruf`,async({page})=>{
+    let reads=0;
+    await page.route(statusEndpoint,route=>{
+      reads++;
+      return route.fulfill({json:{operation:reads===1?{id,day:date,phase:'verify',imported:null}:null}});
+    });
+    await page.route(endpoint,route=>route.fulfill({status:409,json:{error:scenario.message,code:scenario.code}}));
+    const dialog=await openDayDialog(page);
+    const resume=dialog.getByRole('button',{name:'Übernahme fortsetzen'});
+    await resume.click();
+    await expect(dialog.getByRole('alert')).toContainText(scenario.message);
+    await expect(resume).toHaveCount(0);
+    if(scenario.code==='haben_cost_preview_conflict') {
+      expect(reads).toBe(1);
+      await dialog.getByRole('button',{name:'Neuen Abruf beginnen'}).click();
+    } else {
+      expect(reads).toBe(2);
+    }
+    await expect(dialog.getByRole('button',{name:'Vorschau laden'})).toBeVisible();
+  });
+}

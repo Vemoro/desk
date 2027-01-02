@@ -609,6 +609,10 @@ test('Tagesimportstatus ist sitzungsgebunden, lesend und nach Bestätigung mit n
 
       await db.unsafe("UPDATE haben_cost_day_previews SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[replay.id]);
       expect(await (await dayStatus(admin)).json()).toEqual({operation:null});
+      const expired=await call('/integrations/haben/costs/day',{action:'confirm',id:replay.id},admin);
+      expect(expired.status).toBe(409);
+      expect(await expired.json()).toMatchObject({code:'haben_day_stale'});
+      expect(calls).toBe(4);
       expect((await call('/logout',{},admin)).status).toBe(200);
       expect((await dayStatus(admin)).status).toBe(401);
     } finally {
