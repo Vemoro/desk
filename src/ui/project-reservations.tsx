@@ -95,7 +95,7 @@ export function ProjectReservations({project,data,run,accountId,lookup}:{
     }))}/>}{confirmation && <ConfirmDialog confirmation={confirmation} run={run}
       blockedReason={rejected.has(confirmation.snapshotKey)?staleStatusMessage:undefined}
       dismiss={()=>setConfirmation(undefined)} fallbackFocus={resourceSelector}/>}
-    {periodEdit && <ReservationPeriodDialog edit={periodEdit} run={run}
+    {periodEdit && <ReservationPeriodDialog edit={periodEdit} run={run} accountId={accountId}
       dismiss={()=>setPeriodEdit(undefined)} fallbackFocus={resourceSelector}/>}
     {batch.dialog}</Panel>;
 }

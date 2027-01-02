@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { accountChangedCode, expectedAccountHeader, requestKeyHeader } from '../write-headers';
-import { calculationLineListEntry, contactListEntry, habenContactResponse, projectActivityResponse, projectTimelineResponse, reservationListResponse, reservationMovementHistory, reservationPeriodInput, reservationPeriodResponse } from './contracts';
+import { calculationLineListEntry, contactListEntry, habenContactResponse, projectActivityResponse, projectTimelineResponse, reservationListResponse, reservationMovementHistory, reservationPeriodInput, reservationPeriodResponse, reservationPeriodSnapshotResponse } from './contracts';
 import { databaseReady, db, first, rows, type Query } from './db';
 import { DeskError, required } from './errors';
 import { accountInput, authenticate, changePassword, createAccount, createToken, login, loginInput, logout, passwordChangeInput, protectOrigin, requireAdmin, tokenInput, type Actor } from './auth';
@@ -18,7 +18,7 @@ import { listKanbanTasks, moveKanbanTask } from './kanban-order';
 import { copyKanbanChecklist,kanbanChecklistInput,kanbanChecklistResponse,kanbanChecklistConflict } from './kanban-checklist';
 import { copyCalculationLines } from './calculation-copy';
 import { calculationCopyInput,calculationCopyResponse,calculationCopyConflict } from './calculation-copy-contract';
-import { createReservation, listPlanningReservations, listReservations, readReservationPeriod, rescheduleReservation, setReservation } from './stock';
+import { createReservation, listPlanningReservations, listReservations, readReservationPeriod, readReservationPeriodSnapshot, rescheduleReservation, setReservation } from './stock';
 import { confirmReservationBatch,previewReservationBatch } from './reservation-batch';
 import { StockMinimumConflict } from './stock-minimums';
 import { StockCountConflict } from './stock-counts';
@@ -207,8 +207,11 @@ action('POST','/projects/{id}/reservations/preview','Verfügbarkeit einer Sammel
   {expectAccount:true,accountAccess:'shared',successStatus:200,response:reservationBatchPreviewResponse,conflictResponse:reservationBatchConflictResponse});
 get('/reservations/{id}/period','Reservierungszeitraum und Revision lesen',
   ({path})=>readReservationPeriod(id.parse(path[1])),{response:reservationPeriodResponse});
+get('/reservations/{id}/period/snapshot','Reservierungszeitraum und Buchungsstatus gemeinsam lesen',
+  ({path})=>readReservationPeriodSnapshot(id.parse(path[1])),{response:reservationPeriodSnapshotResponse,expectAccount:true});
 action('PATCH','/reservations/{id}/period','Zeitraum einer künftigen Reservierung ändern',reservationPeriodInput,
-  ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),{response:reservationPeriodResponse});
+  ({actor,path},input)=>rescheduleReservation(id.parse(path[1]),input,actor.id),
+  {response:reservationPeriodResponse,conflictResponse:reservationStatusConflictResponse,expectAccount:true});
 export type StockRouteRegistration={
   get:typeof get;action:typeof action;readListCursor:typeof readListCursor;movementCursor:typeof movementCursor;
 };

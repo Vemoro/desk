@@ -1,20 +1,20 @@
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { microsecondsWithinMillisecond } from '../time';
-import { api } from './client';
+import { api, reservationStages } from './client';
+import type { ReservationPeriodSnapshot } from '../server/contracts';
 import { localMinute, localTimeProblem, parseLocalMinute, reservationPeriodMoment } from './reservation-period-time';
 import { Form, FormDialog, type Run } from './widgets';
 
-type Period = { revision:string; starts_at:string; ends_at:string };
 export type PeriodEdit = { id:string; resource:string; trigger:HTMLButtonElement };
 
 function exactTime(value:string,initial:string,stored:string) {
   return value===initial?stored:parseLocalMinute(value).toISOString();
 }
 
-export function ReservationPeriodDialog({edit,run,dismiss,fallbackFocus}:{
-  edit:PeriodEdit; run:Run; dismiss:()=>void; fallbackFocus:RefObject<HTMLElement|null>;
+export function ReservationPeriodDialog({edit,run,dismiss,fallbackFocus,accountId}:{
+  edit:PeriodEdit; run:Run; dismiss:()=>void; fallbackFocus:RefObject<HTMLElement|null>; accountId:string;
 }) {
-  const [period,setPeriod]=useState<Period>();
+  const [period,setPeriod]=useState<ReservationPeriodSnapshot>();
   const [problem,setProblem]=useState('');
   const [attempt,setAttempt]=useState(0);
   const fields=useRef<HTMLDivElement>(null);
@@ -26,11 +26,11 @@ export function ReservationPeriodDialog({edit,run,dismiss,fallbackFocus}:{
 
   useEffect(()=>{
     let current=true;
-    void api<Period>(path).then(value=>{if(current) setPeriod(value);},error=>{
+    void api<ReservationPeriodSnapshot>(path+'/snapshot','GET',undefined,undefined,accountId).then(value=>{if(current) setPeriod(value);},error=>{
       if(current) setProblem(error instanceof Error ? error.message : 'Der Zeitraum konnte nicht geladen werden.');
     });
     return ()=>{current=false;};
-  },[path,attempt]);
+  },[path,attempt,accountId]);
 
   useEffect(()=>{
     if(period) fields.current?.querySelector('input')?.focus();
@@ -57,12 +57,14 @@ export function ReservationPeriodDialog({edit,run,dismiss,fallbackFocus}:{
     return run(()=>api(path,'PATCH',{
       starts_at:exactTime(values.starts_at,initialStart,period.starts_at),
       ends_at:exactTime(values.ends_at,initialEnd,period.ends_at),revision:period.revision,
-    }),'Zeitraum gespeichert.',{reportInlineError:true});
+      expected_status:period.status,
+    },undefined,accountId),'Zeitraum gespeichert.',{reportInlineError:true});
   }
   return <FormDialog title="Zeitraum ändern" trigger={edit.trigger} dismiss={dismiss} fallbackFocus={fallbackFocus}>{save=>
     <div ref={fields}>
       <p>{edit.resource}</p>
       {period ? <>
+        <p>Status: {reservationStages[period.status]}</p>
         <p>Bisher {reservationPeriodMoment(period.starts_at)} bis {reservationPeriodMoment(period.ends_at)}.</p>
         <p id={hintId} className="subtle">Die Zeitzone für neue Eingaben ist {timeZone}.</p>
         <Form caption="Zeitraum speichern" fields={[
