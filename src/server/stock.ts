@@ -6,7 +6,7 @@ import { getProject, lockPlanning } from './core';
 import { recordReservation } from './project-history';
 import { physical, physicalCount, physicalDelta, requirePhysicalRoom } from './stock-balance';
 import type { StockBalance } from './stock-minimum-contracts';
-import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput, ReservationStatusExpectation } from './contracts';
+import type { movementInput, movementCorrection, reservationInput, reservationPeriodInput, ReservationPeriodSnapshot, ReservationStatusExpectation } from './contracts';
 
 export type Reservation = {
   id: string; project_id: string; user_id: string | null; item_id: string | null; location_id: string | null;
@@ -138,10 +138,15 @@ const periodBounds = `starts_at >= TIMESTAMPTZ '0001-01-01 00:00:00+00'
   AND ends_at < TIMESTAMPTZ '10000-01-01 00:00:00+00'`;
 const periodRangeMessage = 'Der Zeitraum muss in UTC zwischen den Jahren 0001 und 9999 liegen.';
 
-export async function readReservationPeriod(id: string, query: Query = db) {
-  const {supported,...period} = required(await first<Period & {id:string;supported:boolean}>(query,
-    `SELECT ${periodColumns},(${periodBounds}) AS supported FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
+export async function readReservationPeriodSnapshot(id: string, query: Query = db) {
+  const {supported,...period} = required(await first<ReservationPeriodSnapshot & {supported:boolean}>(query,
+    `SELECT ${periodColumns},status,(${periodBounds}) AS supported FROM reservations WHERE id=$1`, [id]), 'Reservierung fehlt.');
   if (!supported) throw new DeskError(409,periodRangeMessage);
+  return period;
+}
+
+export async function readReservationPeriod(id: string, query: Query = db) {
+  const {status: _status,...period} = await readReservationPeriodSnapshot(id,query);
   return period;
 }
 
@@ -169,9 +174,13 @@ async function checkReschedule(query: Query, current: Reservation, input: Period
 export async function rescheduleReservation(id: string, input: Period, actorId: string) {
   return db.begin(async transaction => {
     await lockPlanning(transaction);
-    const before = await readReservationPeriod(id,transaction);
+    const {status,...before} = await readReservationPeriodSnapshot(id,transaction);
     if (before.revision !== input.revision.toLowerCase()) {
       throw new DeskError(409,'Der Zeitraum wurde inzwischen geändert. Öffne die Reservierung erneut.');
+    }
+    if (input.expected_status !== undefined && input.expected_status !== status) {
+      throw new DeskError(409,'Der Buchungsstatus wurde inzwischen geändert. Lade den Projektstand neu und öffne den Zeitraum erneut.',
+        'reservation_status_conflict');
     }
     const current = await reservation(transaction,id);
     if (await checkReschedule(transaction,current,input)) return before;

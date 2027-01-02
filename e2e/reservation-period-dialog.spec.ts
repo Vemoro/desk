@@ -23,6 +23,8 @@ async function planningFixture(page:Page) {
   async function openPlanning() {
     await page.reload();
     await expect(page.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
+    const menu=page.getByRole('button',{name:'Menü',exact:true});
+    if(await menu.isVisible()) await menu.tap();
     await project(page,projectName);
     await page.getByRole('link',{name:'Ressourcen & Kalkulation',exact:true}).click();
   }
@@ -134,4 +136,54 @@ test('Lokales Jahr 10000 lässt einen unveränderten UTC-Zeitpunkt darstellbar',
   await expect(dialog).toBeHidden();
   const saved=await (await page.request.get('/api/v1/reservations/'+id+'/period')).json();
   expect(saved).toMatchObject({starts_at:'9999-12-30T09:00:00.000000Z',ends_at:oldEnd});
+});
+
+
+test('Zeitdialog schützt eine inzwischen fest gebuchte Vormerkung und erhält den Entwurf',async({page,isMobile})=>{
+  const {reserve,openPlanning}=await planningFixture(page);
+  const offset=isMobile ? 67 : 63;
+  const day=new Date(Date.now()+offset*86400000).toISOString().slice(0,10);
+  const next=new Date(Date.now()+(offset+1)*86400000).toISOString().slice(0,10);
+  const booking=await reserve(day+'T08:00:00Z',day+'T10:00:00Z');
+  const api=page.request;
+  const headers={Origin:new URL(page.url()).origin};
+  const path='/api/v1/reservations/'+booking+'/period';
+  await openPlanning();
+  const filter=page.getByLabel('Am Datum',{exact:true});
+  await filter.fill(day);
+  const trigger=page.getByRole('row').filter({hasText:'Mira Muster'}).getByRole('button',{name:'Zeitraum ändern',exact:true});
+  const dialog=page.getByRole('dialog',{name:'Zeitraum ändern',exact:true});
+  const start=dialog.getByLabel('Von',{exact:true});
+  const end=dialog.getByLabel('Bis',{exact:true});
+  const save=dialog.getByRole('button',{name:'Zeitraum speichern',exact:true});
+  await trigger.press('Enter');
+  await expect(dialog.getByText('Status: Vorgemerkt',{exact:true})).toBeVisible();
+  const desiredStart=next+'T'+(await start.inputValue()).slice(11);
+  const desiredEnd=next+'T'+(await end.inputValue()).slice(11);
+  await start.fill(desiredStart);
+  await end.fill(desiredEnd);
+
+  const booked=await api.patch('/api/v1/reservations/'+booking,{headers,data:{status:'firm'}});
+  expect(booked.status()).toBe(200);
+  const before=await (await api.get(path)).json();
+  await save.press('Enter');
+  await expect(save).toHaveAccessibleDescription(/Der Buchungsstatus wurde inzwischen geändert/);
+  await expect(start).toHaveValue(desiredStart);
+  await expect(end).toHaveValue(desiredEnd);
+  expect(await (await api.get(path)).json()).toEqual(before);
+
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
+  await page.goto('/');
+  await openPlanning();
+  await filter.fill(day);
+  await trigger.press('Enter');
+  await expect(dialog.getByText('Status: Fest reserviert',{exact:true})).toBeVisible();
+  await start.fill(desiredStart);
+  await end.fill(desiredEnd);
+  await save.press('Enter');
+  await expect(dialog).toBeHidden();
+  const after=await (await api.get(path)).json();
+  const expectedStart=await page.evaluate(value=>new Date(value).toISOString().replace('Z','000Z'),desiredStart);
+  expect(after.starts_at).toBe(expectedStart);
+  expect(after.revision).not.toBe(before.revision);
 });
