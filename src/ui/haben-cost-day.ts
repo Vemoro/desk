@@ -16,14 +16,14 @@ export function useHabenCostDay(run:Run,accountId:string) {
   const [offset,setOffset]=useState(0);
   const [pending,setPending]=useState<'prepare'|'verify'|'page'>();
   const [verifying,setVerifying]=useState(false);
-  const [resumeBlocked,setResumeBlocked]=useState(false);
+  const [blockedOperationId,setBlockedOperationId]=useState<string>();
   const [error,setError]=useState('');
 
   function reset() {
     setDay(undefined);
     setOffset(0);
     setVerifying(false);
-    setResumeBlocked(false);
+    setBlockedOperationId(undefined);
     setError('');
   }
 
@@ -98,7 +98,8 @@ export function useHabenCostDay(run:Run,accountId:string) {
           recoverLatest();
           setError(message);
         } else {
-          setResumeBlocked(true);
+          setBlockedOperationId(operation.id);
+          if(problem instanceof ApiError && problem.code==='haben_cost_preview_conflict') recoverLatest?.();
           setError(message+' Lade die Tagesvorschau erneut.');
         }
       }
@@ -108,5 +109,5 @@ export function useHabenCostDay(run:Run,accountId:string) {
     }
   }
 
-  return {day,offset,pending,verifying,resumeBlocked,error,reset,inspect,showPage,confirm};
+  return {day,offset,pending,verifying,blockedOperationId,error,reset,inspect,showPage,confirm};
 }

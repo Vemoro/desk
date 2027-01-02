@@ -60,7 +60,7 @@ function HabenCostDialog({trigger,dismiss,projects,run,accountId}:{
   return <FormDialog title="Haben-Ist-Kosten abrufen" trigger={trigger} dismiss={dismiss}>{save=><>
     {error && <p ref={errorMessage} tabIndex={-1} className="inline-error" role="alert">{error}</p>}
     {showRecovery ?
-    <HabenRecoveryStatus state={recovery.state} pending={pending} resumeBlocked={daily.resumeBlocked} reload={recoverLatest}
+    <HabenRecoveryStatus state={recovery.state} pending={pending} resumeBlocked={operation!==null && operation.id===daily.blockedOperationId} reload={recoverLatest}
       resume={operation=>void save(()=>daily.confirm(operation,recoverLatest))}
       startNew={()=>{daily.reset();setNewImport(true);}}/> : <>
     <HabenCostDates dates={dates} change={changeDate} locked={pending || daily.verifying}
@@ -74,7 +74,7 @@ function HabenCostDialog({trigger,dismiss,projects,run,accountId}:{
     {(revision || canConfirmDay) && <HabenCostConfirm disabled={pending}
       label={daily.verifying ? daily.pending ? 'Wird übernommen …' : 'Übernahme fortsetzen' :
         range.pending==='confirm' ? 'Wird übernommen …' : 'Geprüfte Zeilen übernehmen'}
-      confirm={()=>void save(()=>revision ? range.confirm(dates,revision) : daily.confirm())}/>}
+      confirm={()=>void save(()=>revision ? range.confirm(dates,revision) : daily.confirm(undefined,recoverLatest))}/>}
     </>}
   </>}</FormDialog>;
 }
