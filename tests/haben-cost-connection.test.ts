@@ -134,16 +134,21 @@ test('Ist-Kosten-Check beendet einen zu langsamen Abruf ohne Rohantwort',async()
   const admin=await person('admin');
   let calls=0;
   let timer:ReturnType<typeof setTimeout>|undefined;
+  let upstreamResponded=false;
   await withHaben(()=>{
     calls++;
     return new Promise(resolve=>{
-      timer=setTimeout(()=>resolve(Response.json({secret:remoteToken})),14_000);
+      timer=setTimeout(()=>{
+        upstreamResponded=true;
+        resolve(Response.json({data:[line],nextCursor:null}));
+      },14_000);
     });
   },async()=>{
     try {
       const started=performance.now();
       const response=await check({Cookie:admin.cookie});
       expect(performance.now()-started).toBeGreaterThanOrEqual(11_000);
+      expect(upstreamResponded).toBe(false);
       expect(response.status).toBe(502);
       const body=await response.text();
       expect(body).toContain('Erreichbarkeit');
