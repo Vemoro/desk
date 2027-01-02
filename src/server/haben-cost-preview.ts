@@ -77,6 +77,31 @@ export function habenCostSource() {
   return { client, origin:client.origin, dimension:dimension.data };
 }
 
+const costCheckHints: Record<number,string> = {
+  401: 'Prüfe den API-Zugang in Haben und HABEN_COSTS_TOKEN.',
+  403: 'Prüfe das Tokenrecht ist-kosten:lesen.',
+  404: 'Prüfe, ob die Haben-Version den Ist-Kosten-Endpunkt unterstützt.',
+};
+
+export async function checkHabenCostConnection(signal:AbortSignal) {
+  const {client,origin,dimension} = habenCostSource();
+  const timeout = AbortSignal.any([signal,AbortSignal.timeout(12_000)]);
+  let page: CostPage;
+  try {
+    page = await readPage(client,new URLSearchParams({limit:'1'}),timeout);
+  } catch(error) {
+    if (!(error instanceof RemoteError)) throw error;
+    const hint = costCheckHints[error.upstream ?? 0] ?? 'Prüfe die Erreichbarkeit und die Ist-Kosten-API von Haben.';
+    throw new DeskError(502,`Ist-Kosten-Zugriff auf ${origin} fehlgeschlagen. ${hint}`);
+  }
+  const line = page.data[0];
+  const lineCursor = line ? `${line.bookingDate}_${line.id}` : null;
+  if (page.data.length > 1 || (page.nextCursor !== null && page.nextCursor !== lineCursor)) {
+    throw new DeskError(502,`Ungültige Ist-Kosten-Seite von ${origin}. Prüfe die Ist-Kosten-API von Haben.`);
+  }
+  return {origin,dimension};
+}
+
 export async function fetchHabenCostDayPage(source: ReturnType<typeof habenCostSource>, day: string, after: string | null, signal: AbortSignal) {
   return validateHabenCostPage(source.client,{from:day,to:day},after,AbortSignal.any([signal,AbortSignal.timeout(12_000)]));
 }

@@ -11,8 +11,9 @@ import { DeskError, required } from './errors';
 import { checkHabenContactConnection } from './haben';
 import { handleHabenCostDay } from './haben-cost-day';
 import { habenCostDayInput, habenCostDayResponse } from './haben-cost-day-contract';
+import { checkHabenCostConnection } from './haben-cost-preview';
 import { confirmHabenCosts, previewHabenCosts } from './haben-cost-import';
-import { habenCostConfirmInput, habenCostConfirmResponse, habenCostLine, habenCostPreviewInput, habenCostPreviewResponse } from './haben-cost-preview-contract';
+import { habenCostConfirmInput, habenCostConfirmResponse, habenCostDimension, habenCostLine, habenCostPreviewInput, habenCostPreviewResponse } from './haben-cost-preview-contract';
 import { assignHabenCostGroup, readHabenCostAssignmentGroup } from './haben-cost-group-assignment';
 import { habenCostAssignmentGroup, habenCostGroupAssignment, habenCostGroupAssignmentConflict } from './haben-cost-group-contract';
 import { integrationStatus } from './remote';
@@ -52,6 +53,12 @@ export function registerIntegrationRoutes({ get, action }: IntegrationRouteRegis
   action('POST','/projects/{id}/zammad/notes','Interne Zammad-Notiz anlegen',zammadNoteInput,({path},input)=>send(path[1],input));
   action('POST','/projects/{id}/zammad/outgoing/{messageId}','Sendeversuch prüfen oder ausdrücklich erneut senden',
     z.strictObject({ retry:z.boolean(),revision:zammadRevision }),({path},input)=>reviewOutgoing(path[1],path[4],input.retry,input.revision));
+  action('POST','/integrations/haben/costs/check','Haben-Ist-Kosten-Zugriff prüfen (Administratorsitzung)',
+    z.strictObject({}),({actor,signal})=>{
+      requireAdmin(actor);
+      return checkHabenCostConnection(signal);
+    },{adminSession:true,successStatus:200,response:z.strictObject({origin:z.url(),dimension:habenCostDimension}),
+      upstreamFailureResponse:z.strictObject({error:z.string()})});
   action('POST','/integrations/haben/costs/preview','Gebuchte Haben-Ist-Kosten als Vorschau lesen',
     habenCostPreviewInput,({actor,sessionId,signal},input)=>{
       requireAdmin(actor);
