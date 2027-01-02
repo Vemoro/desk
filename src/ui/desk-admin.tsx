@@ -193,12 +193,25 @@ function ApiAccess({run,heading,issued,creating,createToken,tokenRevision,tokenR
   </>;
 }
 
+function HabenContactCheck({run}:{run:Run}) {
+  const [checkedOrigin,setCheckedOrigin]=useState<string>();
+  return <div className="panel-body">
+    <Form caption="Haben-Kontaktzugriff prüfen" busyCaption="Kontaktzugriff wird geprüft …" fields={[]} submit={()=>run(async isCurrent=>{
+      setCheckedOrigin(undefined);
+      const result=await api<{origin:string}>('integrations/haben/check','POST',{});
+      if(isCurrent()) setCheckedOrigin(result.origin);
+      return noWrite;
+    },undefined,{kind:'read',reportInlineError:true})}/>
+    {checkedOrigin && <p role="status">Kontaktzugriff auf {checkedOrigin} bestätigt.</p>}
+  </div>;
+}
+
 function Integrations({flags,run,heading}:{flags:{haben:boolean;zammad:boolean};run:Run;heading?:SettingsHeading}) {
   const [checkedTicket,setCheckedTicket]=useState<number>();
   return <Panel title="Integrationen" headingRef={heading}><div className="panel-body actions">
-      <Pill label={flags.haben?'Haben eingerichtet':'Haben optional'} tone={flags.haben?'accent':'neutral'}/>
+      <Pill label={flags.haben?'Haben konfiguriert':'Haben optional'} tone={flags.haben?'accent':'neutral'}/>
       <Pill label={flags.zammad?'Zammad eingerichtet':'Zammad optional'} tone={flags.zammad?'accent':'neutral'}/>
-    </div><div className="panel-body">
+    </div><HabenContactCheck run={run}/><div className="panel-body">
       <Form caption="Zammad-Verbindung prüfen" busyCaption="Wird geprüft …" fields={[
         {name:'id',label:'Zammad-Ticket-ID',type:'number',min:1,max:2_147_483_647,required:true},
       ]} submit={({id})=>run(async(isCurrent)=>{

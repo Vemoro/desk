@@ -3,7 +3,7 @@ import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
 import { getProject, lockPlanning, type Project } from './core';
 import { recordStage } from './project-history';
-import { integration, RemoteError } from './remote';
+import { integration, integrationStatus, RemoteError } from './remote';
 import { habenOfferStatus, schemas, type HabenContactRequest, type HabenContactResult } from './contracts';
 import { requireHabenContactOrigin } from './haben-contact-origin';
 import { lockOfferTransferUpdate, requireKnownOfferOrigin } from './haben-offer-transfers';
@@ -202,6 +202,29 @@ export class HabenContactImportIncomplete extends DeskError {
     const reason=upstream ? ` ${upstream.message}` : '';
     super(upstream ? 502 : 409,`Haben-Kontaktimport unvollständig. ${progress}${reason} Starte den Import erneut.`,'haben_contact_import_incomplete');
   }
+}
+
+const contactCheckHints:Record<number,string>={
+  401:'Prüfe den API-Zugang und das Haben-Token.',
+  403:'Prüfe das Tokenrecht kontakte:lesen.',
+};
+
+export async function checkHabenContactConnection() {
+  if(!integrationStatus().haben) throw new DeskError(503,'Haben ist nicht konfiguriert. Prüfe HABEN_URL und HABEN_TOKEN.');
+  const haben=integration('HABEN');
+  let payload:unknown;
+  try {
+    payload=await haben.request('/kontakte?limit=1&offset=0');
+  } catch(error) {
+    if(!(error instanceof RemoteError)) throw error;
+    const hint=contactCheckHints[error.upstream ?? 0] ?? 'Prüfe die Erreichbarkeit und die Kontakt-API von Haben.';
+    throw new DeskError(502,`Kontaktzugriff auf ${haben.origin} fehlgeschlagen. ${hint}`);
+  }
+  const page=contactPage.safeParse(payload);
+  if(!page.success || page.data.data.length!==Math.min(1,page.data.total)) {
+    throw new DeskError(502,`Ungültige Kontaktantwort von ${haben.origin}. Prüfe die Kontakt-API von Haben.`);
+  }
+  return {origin:haben.origin};
 }
 
 async function readContactPage(haben:ReturnType<typeof integration>,offset:number,pageSize:number,imported:number) {
