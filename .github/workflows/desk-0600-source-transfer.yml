@@ -28,6 +28,7 @@ jobs:
           import os
           from pathlib import Path
           import re
+          import shutil
           import subprocess
           import tempfile
 
@@ -52,6 +53,42 @@ jobs:
               return (remote['name'], remote['state'], remote['size'], remote['digest']) == (
                   name, 'uploaded', size, 'sha256:' + digest)
 
+          def download_source(url, path, size):
+              if size < 512 * 1024 * 1024:
+                  subprocess.run(['curl', '--disable', '--fail', '--silent', '--show-error', '--location',
+                                  '--retry', '2', '--connect-timeout', '20', '--max-time', '300',
+                                  '--output', str(path), url], check=True)
+                  return
+              chunk = 128 * 1024 * 1024
+              ranges = [(start, min(size, start + chunk) - 1) for start in range(0, size, chunk)]
+
+              def fetch_part(spec):
+                  start, end = spec
+                  part = path.with_suffix(f'.part-{start}')
+                  header = part.with_suffix(part.suffix + '.headers')
+                  status = subprocess.check_output(
+                      ['curl', '--disable', '--fail', '--silent', '--show-error', '--location',
+                       '--retry', '2', '--connect-timeout', '20', '--max-time', '240',
+                       '--range', f'{start}-{end}', '--max-filesize', str(end-start+1),
+                       '--dump-header', str(header), '--write-out', '%{http_code}',
+                       '--output', str(part), url],
+                      text=True,
+                  )
+                  expected_range = f'content-range: bytes {start}-{end}/{size}'
+                  if (status != '206' or part.stat().st_size != end-start+1
+                          or expected_range not in header.read_text().lower().splitlines()):
+                      raise SystemExit(f'Incorrect range response: {start}-{end}')
+                  print(f'Checked source range {start}-{end}', flush=True)
+                  return part
+
+              with ThreadPoolExecutor(max_workers=8) as pool:
+                  parts = list(pool.map(fetch_part, ranges))
+              with path.open('wb') as output:
+                  for part in parts:
+                      with part.open('rb') as source:
+                          shutil.copyfileobj(source, output, length=4 * 1024 * 1024)
+                      part.unlink()
+
           def transfer(entry):
               name, size, digest = entry['name'], entry['size'], entry['sha256']
               if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]+', name) or not re.fullmatch(r'[0-9a-f]{64}', digest):
@@ -65,9 +102,7 @@ jobs:
               print(f'Transferring: {name}', flush=True)
               with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as scratch:
                   path = Path(scratch) / name
-                  subprocess.run(['curl', '--disable', '--fail', '--silent', '--show-error', '--location',
-                                  '--retry', '2', '--connect-timeout', '20', '--max-time', '600',
-                                  '--output', str(path), source_prefix + name], check=True)
+                  download_source(source_prefix + name, path, size)
                   with path.open('rb') as stream:
                       actual = hashlib.file_digest(stream, 'sha256').hexdigest()
                   if (path.stat().st_size, actual) != (size, digest):
