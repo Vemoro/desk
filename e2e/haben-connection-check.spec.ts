@@ -1,5 +1,5 @@
 import { expect,test } from '@playwright/test';
-import { holdRoute,signIn } from './session';
+import { holdRoute,settleResponse,signIn } from './session';
 
 for(const mobile of [false,true]) {
   test.describe(mobile?'Haben-Prüfung am Smartphone':'Haben-Prüfung mit Tastatur',()=>{
@@ -57,4 +57,67 @@ for(const mobile of [false,true]) {
       expect(calls).toBe(3);
     });
   });
+}
+
+test('Ist-Kosten-Prüfung kann wiederholt werden und ist von der Kontaktprüfung getrennt',async({page})=>{
+  const first=holdRoute();
+  const last=holdRoute();
+  let calls=0;
+  await page.route('**/api/v1/integrations/haben/costs/check',route=>{
+    expect(route.request().postDataJSON()).toEqual({});
+    calls++;
+    return (calls===1 ? first : last).resolve(route);
+  });
+  await signIn(page);
+  await openIntegrations(page);
+  const button=page.getByRole('button',{name:'Haben-Ist-Kosten-Zugriff prüfen',exact:true});
+  const busy=page.getByRole('button',{name:'Ist-Kosten-Zugriff wird geprüft …',exact:true});
+  const success=page.getByRole('status').filter({hasText:'Ist-Kosten-Zugriff'});
+  const failure=page.getByRole('alert').filter({hasText:'ist-kosten:lesen'});
+  expect(calls).toBe(0);
+  await button.press('Enter');
+  const pending=await first.request;
+  await expect(busy).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Haben-Kontaktzugriff prüfen',exact:true})).toBeEnabled();
+  await pending.fulfill({json:{origin:'https://haben.example.test',dimension:'kost2'}});
+  await expect(success).toContainText('Kostenstellendimension: kost2');
+  await button.press('Enter');
+  await expect(success).toHaveCount(0);
+  await (await last.request).fulfill({status:502,json:{error:'Prüfe das Tokenrecht ist-kosten:lesen.'}});
+  await expect(failure).toBeVisible();
+  expect(calls).toBe(2);
+});
+
+test('Verspätete Ist-Kosten-Prüfung zeigt nichts im neuen Administrationskonto an',async({page})=>{
+  const delayed=holdRoute();
+  await page.route('**/api/v1/integrations/haben/costs/check',route=>delayed.resolve(route));
+  await signIn(page);
+  const email='muster-kostencheck-'+crypto.randomUUID()+'@example.test';
+  const account=await page.request.post('/api/v1/users',{
+    headers:{Origin:new URL(page.url()).origin},
+    data:{name:'Muster Zweitkonto',email,password:process.env.DESK_DEMO_PASSWORD,role:'admin'},
+  });
+  expect(account.ok(),await account.text()).toBeTruthy();
+  await openIntegrations(page);
+  await page.getByRole('button',{name:'Haben-Ist-Kosten-Zugriff prüfen',exact:true}).click();
+  const pending=await delayed.request;
+  try {
+    await page.getByRole('button',{name:'Abmelden',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
+    await page.getByLabel('E-Mail').fill(email);
+    await page.getByLabel('Passwort').fill(process.env.DESK_DEMO_PASSWORD!);
+    await page.getByRole('button',{name:'Anmelden',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Übersicht',exact:true})).toBeVisible();
+    await openIntegrations(page);
+    await settleResponse(page,pending,{origin:'https://haben.example.test',dimension:'kost1'});
+    await expect(page.getByRole('status').filter({hasText:'Ist-Kosten-Zugriff'})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Haben-Ist-Kosten-Zugriff prüfen',exact:true})).toBeEnabled();
+  } finally {
+    await pending.abort().catch(()=>{});
+  }
+});
+
+async function openIntegrations(page:import('@playwright/test').Page) {
+  await page.getByRole('navigation',{name:'Hauptnavigation'}).getByRole('button',{name:'Einstellungen',exact:true}).click();
+  await page.getByRole('link',{name:/^Integrationen /}).click();
 }

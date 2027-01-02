@@ -24,7 +24,7 @@ export function integration(service: 'HABEN' | 'ZAMMAD') {
 
 export function habenCostIntegration() {
   const { HABEN_URL: base, HABEN_COSTS_TOKEN: token } = process.env;
-  if (!base || !token) throw new DeskError(503, 'Haben-Ist-Kosten sind nicht eingerichtet.');
+  if (!base || !token) throw new DeskError(503, 'Haben-Ist-Kosten sind nicht eingerichtet. Prüfe HABEN_URL und HABEN_COSTS_TOKEN.');
   return remoteClient('HABEN', base, token);
 }
 

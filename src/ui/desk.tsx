@@ -12,7 +12,8 @@ import { finishBrowserOidc } from './browser-session';
 import { DeskSessionDialog,useDeskSessionVerification,type SetVerification,type Verification } from './desk-session-verification';
 import { Contacts,useHabenContactImport } from './contacts';
 import { BuildInfo, Dashboard, DeskLoading, DeskLogin } from './desk-home';
-import { Costs, Settings, useHabenContactCheck } from './desk-admin';
+import { Costs, Settings } from './desk-admin';
+import { useHabenCheck } from './haben-check';
 import { WeeklyPlanning } from './weekly-planning';
 import { ConfirmationRequests } from './widgets';
 import { ReservationStatusProvider } from './project-reservations';
@@ -49,7 +50,7 @@ function DeskView({verification,setVerification}:{verification?:Verification;set
     setPlanningSearch('');
   });
   const habenImport=useHabenContactImport(run,session);
-  const habenCheck=useHabenContactCheck(run,session);
+  const habenChecks={contact:useHabenCheck(run,session,'contact'),costs:useHabenCheck(run,session,'costs')};
   const {section,detailId,view,cardLink,reservationLink,warehouseLink,warehouseOnlyEnded,planningReturn,navigate,searchNavigate}=useDeskLocation(setNotice,closeSearch);
   const projectId=section==='projects'?detailId:'';
   const project=data.projects.find((row)=>row.id===projectId);
@@ -120,7 +121,7 @@ function DeskView({verification,setVerification}:{verification?:Verification;set
       {section==='costs' && <Costs data={data} costLoad={costLoad} run={run} accountId={person.id} habenCosts={person.role==='admin' && flags.habenCosts}/>}
       {section==='account' && <><AccountPassword/><PasskeySettings run={run}/><BuildInfo/></>}
       {section==='settings' && (person.role==='admin' ?
-        <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)} habenCheck={habenCheck}/> :
+        <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)} habenCheck={habenChecks.contact} habenCostsCheck={habenChecks.costs}/> :
         <p className="notice" role="status">Die Einstellungen sind der Administration vorbehalten.</p>)}
     </main>
   </div>{verification && <DeskSessionDialog verification={verification} logout={logout} alert={notice.error ? alert : undefined}/>}</ReservationStatusProvider></ConfirmationRequests>;
