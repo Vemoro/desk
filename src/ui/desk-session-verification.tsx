@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { accountChangedCode } from '../write-headers';
 import { observeBrowserSessionChanges } from './browser-session';
 import { api, ApiError } from './client';
@@ -41,7 +41,7 @@ export function useDeskSessionVerification(person:Person|null|undefined,session:
     }
     const stopObserving=observeBrowserSessionChanges(()=>void verify(true));
     function resumed() {
-      if(document.visibilityState==='visible') void verify(false);
+      if(document.visibilityState==='visible') void verify(true);
     }
     document.addEventListener('visibilitychange',resumed);
     return ()=>{
@@ -53,7 +53,7 @@ export function useDeskSessionVerification(person:Person|null|undefined,session:
   },[accountId,role,session,setVerification]);
 }
 
-export function DeskSessionDialog({verification,logout}:{verification:Verification;logout:()=>Promise<void>}) {
+export function DeskSessionDialog({verification,logout,alert}:{verification:Verification;logout:()=>Promise<void>;alert:ReactNode}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const title=useId();
   useEffect(()=>{
@@ -66,6 +66,7 @@ export function DeskSessionDialog({verification,logout}:{verification:Verificati
     <h2 id={title}>Sitzung prüfen</h2>
     {verification.status==='pending' ? <p role="status">Die Desk-Sitzung wird geprüft …</p> :
       <p className="notice error" role="alert">Die Desk-Sitzung konnte nicht geprüft werden.</p>}
+    {alert}
     <div className="actions">
       {verification.status==='failed' && <button className="primary" type="button" onClick={verification.retry}>Erneut prüfen</button>}
       <button type="button" onClick={()=>void logout()}>Abmelden</button>

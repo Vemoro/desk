@@ -90,7 +90,7 @@ function DeskView({verification,setVerification}:{verification?:Verification;set
       projects={data.projects} contacts={data.contacts} stale={refreshRequired} onSearch={openSearchResult} closeSearch={closeSearch}/>
     <main id="desk-main" tabIndex={-1} className="main">
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
-      <DeskNotices alert={alert} habenImport={habenImport.notice}/>
+      <DeskNotices alert={verification ? null : alert} habenImport={habenImport.notice}/>
       {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
       {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
@@ -123,7 +123,7 @@ function DeskView({verification,setVerification}:{verification?:Verification;set
         <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)} habenCheck={habenCheck}/> :
         <p className="notice" role="status">Die Einstellungen sind der Administration vorbehalten.</p>)}
     </main>
-  </div>{verification && <DeskSessionDialog verification={verification} logout={logout}/>}</ReservationStatusProvider></ConfirmationRequests>;
+  </div>{verification && <DeskSessionDialog verification={verification} logout={logout} alert={notice.error ? alert : undefined}/>}</ReservationStatusProvider></ConfirmationRequests>;
 }
 
 function DeskNotice({message,error}:{message?:string;error?:boolean}) {

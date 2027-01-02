@@ -1,4 +1,4 @@
-import { expect,test,type Page } from '@playwright/test';
+import { expect,test,type BrowserContext,type Page } from '@playwright/test';
 import { holdRoute,projectByName,signIn } from './session';
 
 async function switchAccount(page:Page) {
@@ -9,6 +9,16 @@ async function switchAccount(page:Page) {
   await expect(other.getByRole('heading',{name:'Anmelden',exact:true})).toBeVisible();
   await signIn(other,'noah@example.test');
   await other.close();
+}
+
+async function blockSessionSignal(context:BrowserContext) {
+  await context.addInitScript(()=>{
+    const write=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value) {
+      if(key==='desk-session-change') throw new DOMException('Testspeicher gesperrt','QuotaExceededError');
+      return write.call(this,key,value);
+    };
+  });
 }
 
 const signalStorage=async(page:Page)=>page.evaluate(()=>{
@@ -34,13 +44,7 @@ test('Eine offene Projektliste schließt beim Kontowechsel in einem anderen Tab'
 });
 
 test('Sichtbarkeit prüft das Konto auch ohne verfügbaren Sitzungsmarker',async({page,context})=>{
-  await context.addInitScript(()=>{
-    const write=Storage.prototype.setItem;
-    Storage.prototype.setItem=function(key,value) {
-      if(key==='desk-session-change') throw new DOMException('Testspeicher gesperrt','QuotaExceededError');
-      return write.call(this,key,value);
-    };
-  });
+  await blockSessionSignal(context);
   await signIn(page);
   await page.getByRole('button',{name:'Projekte',exact:true}).click();
   await switchAccount(page);
@@ -81,9 +85,38 @@ test('Erneute Prüfung nach einem Netzfehler lässt eine alte Antwort nach Abmel
   await checkDialog(page).getByRole('button',{name:'Erneut prüfen'}).click();
   const pending=await held.request;
   const oldIdentity=await (await pending.fetch()).json();
+  await page.route('**/api/v1/logout',route=>route.fulfill({status:503,json:{error:'Musterfehler'}}),{times:1});
+  await checkDialog(page).getByRole('button',{name:'Abmelden'}).click();
+  await expect(checkDialog(page).getByText('Abmelden fehlgeschlagen.',{exact:true})).toBeVisible();
   await checkDialog(page).getByRole('button',{name:'Abmelden'}).click();
   await expect(loginHeading(page)).toBeVisible();
   await pending.fulfill({json:oldIdentity}).catch(()=>{});
   await expect(loginHeading(page)).toBeVisible();
   await expect(checkDialog(page)).toHaveCount(0);
+});
+
+test('Ein späteres Sichtbarkeitssignal ersetzt die Prüfung mit der alten Identität',async({page,context})=>{
+  await blockSessionSignal(context);
+  await signIn(page);
+  await page.getByRole('button',{name:'Projekte',exact:true}).click();
+  const held=holdRoute();
+  await page.route('**/api/v1/me',held.resolve,{times:1});
+  await signalVisibility(page);
+  const pending=await held.request;
+  const oldIdentity=await (await pending.fetch()).json();
+  expect(oldIdentity).toMatchObject({email:'mira@example.test'});
+  await switchAccount(page);
+  await signalVisibility(page);
+  await pending.fulfill({json:oldIdentity}).catch(()=>{});
+  await expect(loginHeading(page)).toBeVisible();
+  await expect(page.getByRole('navigation',{name:'Hauptnavigation'})).toHaveCount(0);
+});
+
+test('Eine neue Rolle für dasselbe Konto schließt die alte Arbeitsansicht',async({page})=>{
+  await signIn(page);
+  const former=await (await page.request.get('/api/v1/me')).json();
+  await page.route('**/api/v1/me',route=>route.fulfill({json:{...former,role:'member'}}),{times:1});
+  await signalStorage(page);
+  await expect(loginHeading(page)).toBeVisible();
+  await expect(page.getByText('Das Konto oder seine Rolle hat gewechselt. Melde dich erneut an.')).toBeVisible();
 });
