@@ -1,6 +1,6 @@
 import { zammadTicketUrl } from '../zammad-ticket-url';
 import { z } from 'zod';
-import { ticketId, zammadRecordId, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
+import { ticketId, zammadRecordId, zammadTicketCreationLoginCode, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
 import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
 import { integration, RemoteError, type RejectionHandler } from './remote';
@@ -49,13 +49,14 @@ async function requireFreeTicketSlot(projectId:string,remote:Remote,transaction?
 
 async function checkTicketCreationLogin(remote:Remote) {
   const {data,status}=await remote.requestJson('/users/me').catch(error=>{
-    if(error instanceof RemoteError && (error.upstream===401 || error.upstream===403)) {
-      throw new DeskError(502,'Zammad-Anmeldung für die Ticketanlage abgelehnt. Prüfe den API-Token und den vorgeschalteten Zugang.');
-    }
-    throw error;
+    if(!(error instanceof RemoteError)) throw error;
+    const message=error.upstream===401 || error.upstream===403
+      ? 'Zammad-Anmeldung für die Ticketanlage abgelehnt. Prüfe den API-Token und den vorgeschalteten Zugang.'
+      : error.message;
+    throw new DeskError(502,message,zammadTicketCreationLoginCode);
   });
   if(status!==200 || !z.object({id:zammadRecordId}).safeParse(data).success) {
-    throw new RemoteError('Zammad hat die Anmeldung für die Ticketanlage nicht bestätigt.');
+    throw new DeskError(502,'Zammad hat die Anmeldung für die Ticketanlage nicht bestätigt.',zammadTicketCreationLoginCode);
   }
 }
 

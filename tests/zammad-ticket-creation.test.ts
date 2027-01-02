@@ -314,6 +314,7 @@ for(const upstream of [401,403]) {
       const rejected=await f.create();
       expect(rejected.status).toBe(502);
       const body=await rejected.json();
+      expect(body.code).toBe('zammad_ticket_create_login_unavailable');
       expect(body.error).toContain('Zammad-Anmeldung für die Ticketanlage abgelehnt.');
       expect(body.error).not.toContain('Nur für den Stub bestimmt');
       expect(await f.status()).toEqual({state:'idle'});
@@ -338,7 +339,9 @@ test('Eine nicht auswertbare Anmeldeprüfung übermittelt keine Ticketdaten',asy
       () => Response.json({id:42},{status:201}),
     ]) {
       f.replyToLogin(response);
-      expect((await f.create()).status).toBe(502);
+      const rejected=await f.create();
+      expect(rejected.status).toBe(502);
+      expect(await rejected.json()).toMatchObject({code:'zammad_ticket_create_login_unavailable'});
       expect(await f.status()).toEqual({state:'idle'});
     }
     expect(f.requests).toEqual(Array(4).fill('GET /api/v1/users/me'));

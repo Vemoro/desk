@@ -77,6 +77,7 @@ test('Abgewiesene Zammad-Anmeldung erhält die Eingaben bis zum neuen Anlagevers
   const input={title:'Anfrage zur Büroinstallation',customer:'buero@kontor.example.test',note:'Montagezeitraum abstimmen.'};
   const submissions:unknown[]=[];
   let linked=false;
+  let statusReads=0;
   await page.route('**/api/v1/integrations',route=>route.fulfill({json:{zammad:true,haben:false}}));
   await page.route(/\/api\/v1\/projects\?/,async route=>{
     const response=await route.fetch();
@@ -84,10 +85,15 @@ test('Abgewiesene Zammad-Anmeldung erhält die Eingaben bis zum neuen Anlagevers
     await route.fulfill({response,json:rows.map(row=>row.name===name
       ? {...row,zammad_ticket_id:linked?3261:null,zammad_ticket_revision:linked?ticketRevision:null}:row)});
   });
-  await page.route('**/zammad/ticket-creation',route=>route.fulfill({json:{state:'idle'}}));
+  await page.route('**/zammad/ticket-creation',route=>{
+    statusReads++;
+    if(submissions.length) return route.fulfill({status:503,json:{error:'Der Status ist nicht verfügbar.'}});
+    return route.fulfill({json:{state:'idle'}});
+  });
   await page.route('**/zammad/tickets',route=>{
     submissions.push(route.request().postDataJSON());
     if(submissions.length===1) return route.fulfill({status:502,json:{
+      code:'zammad_ticket_create_login_unavailable',
       error:'Zammad-Anmeldung für die Ticketanlage abgelehnt. Prüfe den API-Token und den vorgeschalteten Zugang.',
     }});
     linked=true;
@@ -105,12 +111,14 @@ test('Abgewiesene Zammad-Anmeldung erhält die Eingaben bis zum neuen Anlagevers
   await dialog.getByLabel('Betreff').fill(input.title);
   await dialog.getByLabel('Kunden-E-Mail').fill(input.customer);
   await dialog.getByLabel('Interne Notiz').fill(input.note);
+  const readsBeforeSubmit=statusReads;
   await submit.press('Enter');
   await expect(dialog.getByRole('alert')).toContainText('Zammad-Anmeldung für die Ticketanlage abgelehnt.');
   await expect(dialog.getByLabel('Betreff')).toHaveValue(input.title);
   await expect(dialog.getByLabel('Kunden-E-Mail')).toHaveValue(input.customer);
   await expect(dialog.getByLabel('Interne Notiz')).toHaveValue(input.note);
   expect(submissions).toEqual([input]);
+  expect(statusReads).toBe(readsBeforeSubmit);
   await submit.press('Enter');
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('link',{name:'Ticket 3261 öffnen'})).toBeVisible();
