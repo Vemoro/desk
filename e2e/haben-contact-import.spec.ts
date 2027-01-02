@@ -4,7 +4,8 @@ import { holdRoute,signIn } from './session';
 for(const mobile of [false,true]) {
   test.describe(mobile?'Kontaktimport am Smartphone':'Kontaktimport mit Tastatur',()=>{
     test.use({viewport:mobile?{width:390,height:844}:{width:1440,height:950},isMobile:mobile,hasTouch:mobile});
-    test('Teilabbruch aktualisiert die Kontakte und erlaubt einen erneuten Import',async({page})=>{
+    const status=mobile ? 502 : 409;
+    test(`Teilabbruch (HTTP ${status}) aktualisiert die Kontakte und erlaubt einen erneuten Import`,async({page})=>{
       let imports=0;
       const first=holdRoute();
       const contacts=[
@@ -41,10 +42,11 @@ for(const mobile of [false,true]) {
         await expect(start).toHaveAttribute('aria-disabled','true');
         await projectsEntry.press('Enter');
       }
-      await pending.fulfill({status:409,json:{code:'haben_contact_import_incomplete',imported:1,
-        error:'Haben-Kontaktimport unvollständig. 1 Kontakt wurde übernommen. Starte den Import erneut.'}});
+      const reason=mobile ? ' HABEN antwortet mit HTTP 503.' : '';
+      await pending.fulfill({status,json:{code:'haben_contact_import_incomplete',imported:1,
+        error:`Haben-Kontaktimport unvollständig. 1 Kontakt wurde übernommen.${reason} Starte den Import erneut.`}});
       const incomplete=page.getByRole('alert').filter({hasText:'Haben-Kontaktimport unvollständig'});
-      await expect(incomplete).toContainText('1 Kontakt wurde übernommen.');
+      await expect(incomplete).toContainText(`1 Kontakt wurde übernommen.${reason}`);
       if(!mobile) await contactsEntry.press('Enter');
       await expect(page.getByText('Haben-Kontakte importiert.',{exact:true})).toHaveCount(0);
       await expect(page.getByRole('button',{name:contacts[0].name,exact:true})).toBeVisible();
