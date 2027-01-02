@@ -1,9 +1,9 @@
 import { zammadTicketUrl } from '../zammad-ticket-url';
 import { z } from 'zod';
-import { ticketId, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
+import { ticketId, zammadRecordId, zammadTicketCreationLoginCode, type zammadCreateInput,type zammadTicketCreationStatus } from './contracts';
 import { db, first, type Query } from './db';
 import { DeskError, required } from './errors';
-import { integration, type RejectionHandler } from './remote';
+import { integration, RemoteError, type RejectionHandler } from './remote';
 import { readRequestBody } from './request-body';
 import { projectTicketLink, ticketSchema, writeTicketLink } from './zammad-ticket-link';
 
@@ -37,15 +37,32 @@ function requireCreationOrigin(creation:Creation,remote:Remote) {
   }
 }
 
+async function requireFreeTicketSlot(projectId:string,remote:Remote,transaction?:Query) {
+  const current=await projectTicketLink(projectId,transaction);
+  if(current.ticketId) throw new DeskError(409,'Das Projekt hat bereits ein Ticket.');
+  const previous=await readTicketCreation(projectId,transaction ?? db);
+  if(previous) {
+    requireCreationOrigin(previous,remote);
+    throw pendingCreation(409);
+  }
+}
+
+async function checkTicketCreationLogin(remote:Remote) {
+  const {data,status}=await remote.requestJson('/users/me').catch(error=>{
+    if(!(error instanceof RemoteError)) throw error;
+    const message=error.upstream===401 || error.upstream===403
+      ? 'Zammad-Anmeldung für die Ticketanlage abgelehnt. Prüfe den API-Token und den vorgeschalteten Zugang.'
+      : error.message;
+    throw new DeskError(502,message,zammadTicketCreationLoginCode);
+  });
+  if(status!==200 || !z.object({id:zammadRecordId}).safeParse(data).success) {
+    throw new DeskError(502,'Zammad hat die Anmeldung für die Ticketanlage nicht bestätigt.',zammadTicketCreationLoginCode);
+  }
+}
+
 async function claimTicketCreation(projectId:string,remote:Remote) {
   return db.begin(async transaction=>{
-    const current=await projectTicketLink(projectId,transaction);
-    if(current.ticketId) throw new DeskError(409,'Das Projekt hat bereits ein Ticket.');
-    const previous=await readTicketCreation(projectId,transaction);
-    if(previous) {
-      requireCreationOrigin(previous,remote);
-      throw pendingCreation(409);
-    }
+    await requireFreeTicketSlot(projectId,remote,transaction);
     const id=crypto.randomUUID();
     await transaction.unsafe('INSERT INTO zammad_ticket_creations (project_id,id,revision,origin) VALUES ($1,$2,gen_random_uuid(),$3)',
       [projectId,id,remote.origin]);
@@ -80,6 +97,8 @@ async function postTicket(remote:Remote,input:z.infer<typeof zammadCreateInput>,
 
 export async function createTicket(projectId:string,input:z.infer<typeof zammadCreateInput>) {
   const remote=integration('ZAMMAD');
+  await requireFreeTicketSlot(projectId,remote);
+  await checkTicketCreationLogin(remote);
   // The intent must survive a lost response and any rollback of the local ticket link.
   const id=await claimTicketCreation(projectId,remote);
   let ticket:z.infer<typeof ticketSchema>;

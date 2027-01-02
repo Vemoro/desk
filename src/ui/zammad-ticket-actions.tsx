@@ -1,6 +1,6 @@
 import { useEffect,useEffectEvent,useId,useRef,useState } from 'react';
 import type { z } from 'zod';
-import type { zammadTicketCreationStatus } from '../server/contracts';
+import { zammadTicketCreationLoginCode, type zammadTicketCreationStatus } from '../server/contracts';
 import { api,ApiError } from './client';
 import type { RequestZammad } from './communication-delivery';
 import { Form,FormDialog,noWrite,type Run } from './widgets';
@@ -61,7 +61,7 @@ export function ZammadTicketActions({projectId,request,run}:{projectId:string;re
       try {
         return await request('tickets',input);
       } catch(error) {
-        if(error instanceof ApiError && error.status===401) throw error;
+        if(error instanceof ApiError && (error.status===401 || error.code===zammadTicketCreationLoginCode)) throw error;
         const status=await loadStatus().catch(loadError=>{
           if(loadError instanceof ApiError && loadError.status===401) throw loadError;
           return {state:'unavailable'} as const;
