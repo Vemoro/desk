@@ -5,10 +5,11 @@ import { AccountPassword } from './account-password';
 import { defaultMovementFilters, useWarehouseJournal, Warehouse } from './warehouse';
 import { useWarehouseStock } from './warehouse-stock-read';
 import { useDeskData } from './desk-data';
-import { useScopedRead } from './scoped-read';
+import { DeskReadPaused, useScopedRead } from './scoped-read';
 import { useProjectCalculation } from './calculation-read';
 import { loadActualCosts, loadUnassignedCosts } from './named-list-data';
 import { finishBrowserOidc } from './browser-session';
+import { DeskSessionDialog,useDeskSessionVerification,type SetVerification,type Verification } from './desk-session-verification';
 import { Contacts,useHabenContactImport } from './contacts';
 import { BuildInfo, Dashboard, DeskLoading, DeskLogin } from './desk-home';
 import { Costs, Settings, useHabenContactCheck } from './desk-admin';
@@ -26,6 +27,14 @@ import { ReservationLookupNotice, useReservationLookup } from './linked-reservat
 import type { SearchTarget } from './global-search';
 
 export function Desk() {
+  const [verification,setVerification]=useState<Verification>();
+  useEffect(finishBrowserOidc,[]);
+  return <DeskReadPaused value={Boolean(verification)}>
+    <DeskView verification={verification} setVerification={setVerification}/>
+  </DeskReadPaused>;
+}
+
+function DeskView({verification,setVerification}:{verification?:Verification;setVerification:SetVerification}) {
   const [projectFilters,setProjectFilters]=useState(defaultProjectFilters);
   const [movementFilters,setMovementFilters]=useState(defaultMovementFilters);
   const [planningWeek,setPlanningWeek]=useState<string>();
@@ -56,7 +65,7 @@ export function Desk() {
   const preparationLookup=useReservationLookup(warehouseLink,person ? session : undefined,
     data.reservations.some(row=>row.id===warehouseLink?.id && row.project_id===warehouseLink.projectId),appliedRead,failedRead,loadLinkedReservation,true);
 
-  useEffect(finishBrowserOidc,[]);
+  useDeskSessionVerification(person,session,endSession,setNotice,setVerification);
 
   const requestContactSwitch:RequestContactSwitch=destination=>
     contactDraft.current?.({...destination,closeSearch:()=>closeSearch.current?.()}) ?? false;
@@ -75,13 +84,13 @@ export function Desk() {
   if(startupRetry || person===undefined) return <DeskLoading startup={startupRetry} alert={alert} themeButton={themeButton} logout={logout}/>;
   if(!person) return <DeskLogin alert={alert} themeButton={themeButton} signIn={signIn}/>;
 
-  return <ConfirmationRequests value={confirmationRequests.current}><ReservationStatusProvider key={session}><div className="frame">
+  return <ConfirmationRequests value={confirmationRequests.current}><ReservationStatusProvider key={session}><div className="frame" inert={Boolean(verification)}>
     <SkipLink/>
     <Navigation person={person} section={section} themeButton={themeButton} onNavigate={navigate} onLogout={logout}
       projects={data.projects} contacts={data.contacts} stale={refreshRequired} onSearch={openSearchResult} closeSearch={closeSearch}/>
     <main id="desk-main" tabIndex={-1} className="main">
       {section!=='projects' && section!=='contacts' && section!=='warehouse' && <PageHeading title={sections[section][0]}/>}
-      <DeskNotices alert={alert} habenImport={habenImport.notice}/>
+      <DeskNotices alert={verification ? null : alert} habenImport={habenImport.notice}/>
       {refreshRequired && <RefreshNotice refreshing={refreshing} onRefresh={retryRefresh}/>}
       {section==='dashboard' && <Dashboard data={data} costCount={costCount} accountId={person.id}
         select={(id)=>navigate('projects',id)} open={()=>navigate('projects')}/>}
@@ -114,7 +123,7 @@ export function Desk() {
         <Settings data={data} run={run} flags={flags} accountId={person.id} area={settingsArea(detailId)} habenCheck={habenCheck}/> :
         <p className="notice" role="status">Die Einstellungen sind der Administration vorbehalten.</p>)}
     </main>
-  </div></ReservationStatusProvider></ConfirmationRequests>;
+  </div>{verification && <DeskSessionDialog verification={verification} logout={logout} alert={notice.error ? alert : undefined}/>}</ReservationStatusProvider></ConfirmationRequests>;
 }
 
 function DeskNotice({message,error}:{message?:string;error?:boolean}) {

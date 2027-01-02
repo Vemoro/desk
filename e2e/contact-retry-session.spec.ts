@@ -1,5 +1,5 @@
 import { expect,test,type Page } from '@playwright/test';
-import { signIn } from './session';
+import { signIn,suppressSessionSignals } from './session';
 
 const path='/api/v1/contacts';
 const contactRoute=(url:URL)=>url.pathname===path;
@@ -75,6 +75,7 @@ async function recover(page:Page,saved:Awaited<ReturnType<typeof loseSavedContac
 }
 
 test('Kontaktwiederholung bleibt bei Kontowechsel im zweiten Tab im ursprünglichen Konto',async({page,context})=>{
+  await suppressSessionSignals(page);
   await signIn(page);
   const otherTab=await context.newPage();
   await otherTab.goto('/');
@@ -101,6 +102,7 @@ test('Kontaktwiederholung bleibt bei Kontowechsel im zweiten Tab im ursprünglic
 });
 
 test('Kontaktwiederholung behält nach fehlender Sitzung Schlüssel und Entwurf nur im ursprünglichen Konto',async({page,context})=>{
+  await suppressSessionSignals(page);
   await signIn(page);
   const otherTab=await context.newPage();
   await otherTab.goto('/');
@@ -129,6 +131,7 @@ test('Kontaktwiederholung behält nach fehlender Sitzung Schlüssel und Entwurf 
 });
 
 test('Erster Kontaktentwurf bleibt nach Sitzungsende korrigierbar',async({page,context})=>{
+  await suppressSessionSignals(page);
   await signIn(page);
   const otherTab=await context.newPage();
   await otherTab.goto('/');

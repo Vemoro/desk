@@ -54,9 +54,9 @@ export function useDeskData(resetUi:()=>void) {
     const saved=savedVersion.current;
     const isCurrent=()=>session===sessionVersion.current && request===loadVersion.current && saved===savedVersion.current && (startupContext?.canApply() ?? true);
     try {
-      const {data,integrations}=await loadDeskCollections(startupContext?.accountId);
-      if(!isCurrent()) return false;
-      if(startupContext) await api<Person>('me','GET',undefined,undefined,startupContext.accountId);
+      const accountId=startupContext?.accountId ?? person?.id;
+      const {data,integrations}=await loadDeskCollections(accountId);
+      if(accountId && isCurrent()) await api<Person>('me','GET',undefined,undefined,accountId);
       if(!isCurrent()) return false;
       setFlags(integrations);
       visibleProjects.current=data.projects;
@@ -72,7 +72,7 @@ export function useDeskData(resetUi:()=>void) {
   }
 
   function endSession(expectedSession=sessionVersion.current) {
-    if(expectedSession!==sessionVersion.current) return;
+    if(expectedSession!==sessionVersion.current) return false;
     sessionVersion.current++;
     confirmationRequests.current=new Map();
     projectFieldRequests.current=new Map();
@@ -85,6 +85,7 @@ export function useDeskData(resetUi:()=>void) {
     setFlags({haben:false,habenCosts:false,zammad:false});
     setRefreshRequired(false);
     setRefreshing(false);
+    return true;
   }
 
   async function refreshSavedData(session:number,purpose:'after-save'|'reservation'='after-save') {
@@ -93,7 +94,7 @@ export function useDeskData(resetUi:()=>void) {
       return await load(session);
     } catch(error) {
       if(session!==sessionVersion.current || version!==savedVersion.current) return false;
-      if(error instanceof ApiError && error.status===401) {
+      if(error instanceof ApiError && (error.status===401 || error.code===accountChangedCode)) {
         endSession();
         const message=purpose==='reservation' ? 'Bitte erneut anmelden, um die Reservierung zu öffnen.'
           : 'Die Änderung wurde gespeichert. Bitte erneut anmelden, um die Ansicht zu aktualisieren.';
@@ -150,7 +151,7 @@ function deskAction({sessionVersion,savedVersion,displayedSavedVersion,load,refr
     } catch(error) {
       if(!isCurrent()) return false;
       if(reportWriteRejection && error instanceof ApiError && [400,409].includes(error.status)) throw error;
-      if(error instanceof ApiError && error.status===401) endSession();
+      if(error instanceof ApiError && (error.status===401 || error.code===accountChangedCode)) endSession();
       else if(reportInlineError) throw error;
       setNotice({message:error instanceof Error?error.message:'Die Aktion ist fehlgeschlagen.',error:true});
       return false;
